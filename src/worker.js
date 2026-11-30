@@ -3594,13 +3594,15 @@ async function seoCatalog(env) {
 const altLinks = (path) => ['ka', 'ru', 'en'].map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${SITE}${path}">`;
 const ymSnippet = () => `<script>(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};m[i].l=1*new Date();for(var j=0;j<e.scripts.length;j++){if(e.scripts[j].src===r)return;}k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})(window,document,'script','https://mc.yandex.ru/metrika/tag.js','ym');ym(${YM_ID},'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true});</script><noscript><div><img src="https://mc.yandex.ru/watch/${YM_ID}" style="position:absolute;left:-9999px" alt=""></div></noscript>`;
 const SEO_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://mc.yandex.ru https://mc.yandex.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc.yandex.ru https://mc.yandex.com; connect-src 'self' https://mc.yandex.ru https://mc.yandex.com https://cloudflareinsights.com; frame-src https://mc.yandex.ru https://mc.yandex.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
+const SEO_GMAP = 'https://www.google.com/maps/search/?api=1&query=Pizza+Room+Batumi&query_place_id=ChIJC_0skNKHZ0ARK-LIGrZubc4';
+const SEO_SAME_AS = ['https://www.instagram.com/pizzaroom.batumi/', 'https://www.facebook.com/pizzaroombatumi/', 'https://madloba.info/batumi/pizzerias/pizza-room', SEO_GMAP];
 function restaurantLd(S, pizzas, l) {
   const info = (S && S.info) || {}; const T = SEO_T[l];
   return { '@context': 'https://schema.org', '@type': 'Restaurant', '@id': SITE + '/#restaurant', name: 'Pizza Room', alternateName: ['Пицца Рум', 'პიცა რუმი', 'Pizza Room Batumi'], url: homeUrl(l),
     description: T.desc, image: [SITE + '/img/og-1200.jpg'], logo: SITE + '/icon-v2-512.png', telephone: '+995514888800', email: 'pizzaroombatumi@gmail.com', priceRange: '₾₾', servesCuisine: ['Pizza', 'Italian'],
     currenciesAccepted: 'GEL', paymentAccepted: 'Cash, Credit Card', acceptsReservations: false,
     address: { '@type': 'PostalAddress', streetAddress: 'Zurab Gorgiladze St 88, Batumi Mall', addressLocality: 'Batumi', addressRegion: 'Adjara', postalCode: '6010', addressCountry: 'GE' },
-    geo: { '@type': 'GeoCoordinates', latitude: 41.64326, longitude: 41.61982 }, hasMap: 'https://www.google.com/maps/place/Pizza+Room+Batumi/@41.6432591,41.6198185,17z', areaServed: { '@type': 'City', name: 'Batumi' },
+    geo: { '@type': 'GeoCoordinates', latitude: 41.64326, longitude: 41.61982 }, hasMap: SEO_GMAP, sameAs: SEO_SAME_AS, areaServed: { '@type': 'City', name: 'Batumi' },
     openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], opens: info.open || '11:00', closes: info.close || '23:00' }],
     hasMenu: SITE + LP[l] + '/menu',
     makesOffer: pizzas.slice(0, 20).map((p) => ({ '@type': 'Offer', price: gelS(p.price_tetri), priceCurrency: 'GEL', itemOffered: { '@type': 'MenuItem', name: NM(p, l), url: `${SITE}${LP[l]}/pizza/${slugOf(p)}` } })) };
@@ -3736,10 +3738,11 @@ async function seoAbout(env, l) {
   const ld = [{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: P.about, item: `${SITE}${LP[l]}/about` }] },
     { '@context': 'https://schema.org', '@type': 'Restaurant', '@id': SITE + '/#restaurant', name: 'Pizza Room', url: SITE + '/', telephone: '+995514888800', servesCuisine: ['Pizza', 'Italian'], priceRange: '₾₾', foundingDate: '2017',
       address: { '@type': 'PostalAddress', streetAddress: 'Zurab Gorgiladze St. 88 (Batumi Mall)', addressLocality: 'Batumi', addressCountry: 'GE' }, geo: { '@type': 'GeoCoordinates', latitude: 41.64318, longitude: 41.61974 },
-      openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], opens: '11:00', closes: '23:00' }], hasMenu: `${SITE}${LP[l]}/menu` }];
+      openingHoursSpecification: [{ '@type': 'OpeningHoursSpecification', dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], opens: '11:00', closes: '23:00' }], hasMenu: `${SITE}${LP[l]}/menu`, hasMap: SEO_GMAP, sameAs: SEO_SAME_AS }];
   const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › ${escH(P.about)}</nav><h1>${escH(P.aH1)}</h1><p>${escH(P.aLead)}</p>
 ${P.aPts.map(([t, d]) => `<div class="card"><b>${escH(t)}</b><br>${escH(d)}</div>`).join('')}
-<p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a> &nbsp; <a href="https://www.google.com/maps/search/?api=1&query=41.64318,41.61974" rel="noopener">${escH(P.map)}: Google</a> · <a href="https://yandex.com/maps/?pt=41.61974,41.64318&z=17" rel="noopener">Yandex</a></p>
+<p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a> &nbsp; <a href="${escH(SEO_GMAP)}" rel="noopener">${escH(P.map)}: Google</a> · <a href="https://yandex.com/maps/?pt=41.61974,41.64318&z=17" rel="noopener">Yandex</a></p>
+<p>Instagram: <a href="https://www.instagram.com/pizzaroom.batumi/" rel="noopener">@pizzaroom.batumi</a> · <a href="https://www.facebook.com/pizzaroombatumi/" rel="noopener">Facebook</a></p>
 <p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/menu">${escH(T.menu)} →</a></p>`;
   return htmlRes(seoShell(l, { title: P.aTitle, desc: P.aDesc, path: '/about', body, ld }));
 }

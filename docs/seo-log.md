@@ -18,3 +18,11 @@
 - Улучшение: меню (/menu, /ru/menu, /en/menu) — блок FAQ (цены пицц от–до из базы, размер, доставка/самовывоз, оплата) + schema.org FAQPage и BreadcrumbList,
   ссылки на «Доставку» и «О пиццерии»; размер «33 см» → «33 cm/სმ» в меню и на страницах пицц (EN/KA).
 - Просьба владельцу: добавить Pizza Room в madloba.info (форма «Add organization»).
+
+## 2026-11-30
+- Страницы: прямой запрос из облака закрыт; по кэшу поисковика (28–30.11) /, /ru/, /en/, /menu, /ru/menu, /ru/delivery, /about, /sitemap.xml (57 адресов), /robots.txt — открываются. Тесты 415/415.
+- Поиск (Parallel, 5 запросов RU/EN/KA): pizzaroom.ge впервые в выдаче — но по старой копии главной (WordPress, «ESTd. 2018», «test menu», кэш 10.10).
+  Найдено (раньше пропускали): Tripadvisor «Best Pizza in Batumi» — Pizza Room №2 (4,6, 44 отзыва); Google Карты 4,1 (362 отзыва);
+  Wolt — Pizza Room Batumi 9,4; madloba.info — карточка ЕСТЬ (3,8, 64 отзыва) и в «ТОП-12 пиццерий Батуми». Просьба от 29.11 «добавить в madloba» была ошибочной.
+- Улучшение: schema.org sameAs (Instagram, Facebook, madloba, Google-карточка по place_id) и hasMap → точная карточка Google; на «О нас» ссылки Instagram/Facebook, «Google» ведёт в карточку с отзывами.
+- Просьба владельцу: madloba — нажать «Are you the owner?» на карточке и поднять рейтинг 3,8 ответами на отзывы.
