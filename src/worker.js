@@ -113,10 +113,17 @@ async function orderTgText(env, o, head) {
   if (cm.length) out.push(`💬 ${cm.join(' · ')}`);
   return out.join('\n').replace(/[<>&]/g, (ch) => ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;').replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>');
 }
-async function notifyOrderFull(env, o, head) {
-  try { const c = await tgConf(env); if (!c.token) return; const s = (await secretGet(env, 'tg')) || {}; const text = await orderTgText(env, o, head);
-    const to = [...new Set([c.chat, ...((s.subs || []).map((x) => x.chat))].filter(Boolean).map(String))];
-    await Promise.all(to.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '✅ Приняли заказ — больше не напоминать', callback_data: 'ack:' + o.id }]] } }))); } catch (e) { console.error('tg order', e && e.message); }
+// Кто подтверждает заказы: только подписчики с ролью «confirm» (кассиры / телефон пиццерии). Владелец и администратор — только видят и контролируют.
+const isConfirmer = (x) => (x.role || 'confirm') === 'confirm';
+async function tgPeople(env) { const c = await tgConf(env); const s = (await secretGet(env, 'tg')) || {}; const subs = s.subs || [];
+  const confirm = [...new Set(subs.filter(isConfirmer).map((x) => String(x.chat)))]; const watch = [...new Set([c.chat, ...subs.filter((x) => !isConfirmer(x)).map((x) => x.chat)].filter(Boolean).map(String))].filter((x) => !confirm.includes(x));
+  return { c, confirm, watch }; }
+const ackKb = (id) => ({ inline_keyboard: [[{ text: '✅ Приняли заказ — больше не напоминать', callback_data: 'ack:' + id }]] });
+async function notifyOrderFull(env, o, head, only) {
+  try { const P = await tgPeople(env); if (!P.c.token) return; const text = await orderTgText(env, o, head);
+    const conf = only === 'watch' ? [] : P.confirm, wat = only === 'confirm' ? [] : P.watch;
+    await Promise.all([...conf.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML', reply_markup: ackKb(o.id) })), ...wat.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML' }))]);
+  } catch (e) { console.error('tg order', e && e.message); }
 }
 
 // Напоминания: заказ с сайта не приняли в кассе и не нажали «Приняли» в Telegram — повторяем каждые 2 минуты (до 6 раз), громко
@@ -131,7 +138,9 @@ async function orderReminders(env) {
   for (const r of list) {
     const o = await loadOrder(env, r.id); const min = Math.max(2, Math.round((Date.now() - Date.parse(r.created_at.replace(' ', 'T') + 'Z')) / 60e3));
     await D.run('UPDATE orders SET tg_rem = COALESCE(tg_rem, 0) + 1 WHERE id = ?', r.id);
-    await notifyOrderFull(env, o, `🚨🚨 <b>ЗАКАЗ №${r.id} НЕ ПРИНЯТ — ждёт уже ${min} мин!</b>\nПозвоните гостю или нажмите «Приняли» ниже`);
+    const P = await tgPeople(env); const rem = (r.tg_rem || 0) + 1;
+    if (P.confirm.length) await notifyOrderFull(env, o, `🚨🚨 <b>ЗАКАЗ №${r.id} НЕ ПРИНЯТ — ждёт уже ${min} мин!</b>\nПозвоните гостю или нажмите «Приняли» ниже`, 'confirm');
+    if (rem === 3 || !P.confirm.length) await Promise.all(P.watch.map((ch) => tgSend(env, ch, `⚠️ Заказ №${r.id} на ${(o.total_tetri / 100).toFixed(2)} ₾ не принят уже ${min} мин — кассиры не ответили. Гость: ${o.customer_name || ''} ${o.customer_phone || ''}`)));
   }
 }
 
@@ -1178,7 +1187,7 @@ async function recovery(env) { return Object.assign({ email: 'vbatumi1@gmail.com
 on('GET', '/api/owner/security', 'staff.manage', async ({ env }) => {
   const c = await tgConf(env); const r = await recovery(env);
   const s = (await secretGet(env, 'tg')) || {};
-  return { tg: { has_token: !!c.token, username: c.username || null, linked: !!c.chat, env: !!env.TG_TOKEN, subs: (s.subs || []).map((x) => ({ chat: x.chat, name: x.name, at: x.at })) }, recovery: r, mail_ready: !!env.MAIL };
+  return { tg: { has_token: !!c.token, username: c.username || null, linked: !!c.chat, env: !!env.TG_TOKEN, subs: (s.subs || []).map((x) => ({ chat: x.chat, name: x.name, at: x.at, role: x.role || 'confirm' })) }, recovery: r, mail_ready: !!env.MAIL };
 });
 on('POST', '/api/owner/recovery', 'staff.manage', async ({ env, me, body }) => {
   const email = String(body.email || '').trim().slice(0, 120); const phone = String(body.phone || '').replace(/[^\d+]/g, '').slice(0, 20);
@@ -1236,13 +1245,17 @@ on('POST', '/api/tg/disconnect', 'staff.manage', async ({ env, me }) => {
   const c = (await secretGet(env, 'tg')) || {}; if (c.token) { try { await tgCall(c.token, 'deleteWebhook', {}); } catch (e) {} }
   await db(env).run(`DELETE FROM secrets WHERE key = 'tg'`); await audit(env, me.id, 'tg.disconnect'); return { ok: true };
 });
-on('POST', '/api/tg/sub-link', 'staff.manage', async ({ env, me }) => {
+on('POST', '/api/tg/sub-link', 'staff.manage', async ({ env, me, body }) => {
   const s = (await secretGet(env, 'tg')) || {}; if (!s.token || !s.username) fail(400, 'no_bot', 'Сначала подключите Telegram-бота');
   if ((s.subs || []).length >= 5) fail(400, 'too_many', 'Уже 5 получателей — сначала удалите кого-нибудь');
-  const code = randomHex(6); const keep = (s.subcodes || []).filter((x) => Date.now() - x.at < 48 * 3600e3).slice(-4); // несколько ссылок сразу — каждая на одного человека
+  const role = body && body.role === 'watch' ? 'watch' : 'confirm'; const code = randomHex(6); const keep = (s.subcodes || []).filter((x) => Date.now() - x.at < 48 * 3600e3).slice(-4); // несколько ссылок сразу — каждая на одного человека
   if (s.subcode && Date.now() - (s.subcode_at || 0) < 48 * 3600e3) keep.push({ code: s.subcode, at: s.subcode_at });
-  await secretSet(env, 'tg', Object.assign({}, s, { subcodes: [...keep, { code, at: Date.now() }], subcode: null })); await audit(env, me.id, 'tg.sub_link', 'settings', 'tg');
+  await secretSet(env, 'tg', Object.assign({}, s, { subcodes: [...keep, { code, at: Date.now(), role }], subcode: null })); await audit(env, me.id, 'tg.sub_link', 'settings', 'tg');
   return { link: `https://t.me/${s.username}?start=o_${code}` };
+});
+on('POST', '/api/tg/sub-role', 'staff.manage', async ({ env, me, body }) => {
+  const s = (await secretGet(env, 'tg')) || {}; const ch = String(body.chat || ''); const role = body.role === 'watch' ? 'watch' : 'confirm';
+  await secretSet(env, 'tg', Object.assign({}, s, { subs: (s.subs || []).map((x) => String(x.chat) === ch ? Object.assign({}, x, { role }) : x) })); await audit(env, me.id, 'tg.sub_role', 'settings', 'tg', { chat: ch, role }); return { ok: true };
 });
 on('POST', '/api/tg/sub-remove', 'staff.manage', async ({ env, me, body }) => {
   const s = (await secretGet(env, 'tg')) || {}; const ch = String(body.chat || ''); const was = (s.subs || []).find((x) => String(x.chat) === ch);
@@ -1283,8 +1296,9 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
       const okc = [...(c.subcodes || []), ...(c.subcode ? [{ code: c.subcode, at: c.subcode_at }] : [])].find((x) => code === 'o_' + x.code && Date.now() - (x.at || 0) < 48 * 3600e3);
       if (okc && subs.length < 5) {
         const name = [m.from && m.from.first_name, m.from && m.from.last_name].filter(Boolean).join(' ') || (m.from && m.from.username) || 'Telegram';
-        await secretSet(env, 'tg', Object.assign({}, c, { subs: [...subs.filter((x) => String(x.chat) !== chat), { chat, name, at: isoNow() }], subcode: c.subcode === okc.code ? null : c.subcode, subcodes: (c.subcodes || []).filter((x) => x.code !== okc.code) })); await audit(env, null, 'tg.sub_added', 'settings', 'tg', { name });
-        await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room.\nОтписаться: /stop'); await tgSendSound(env, chat);
+        await secretSet(env, 'tg', Object.assign({}, c, { subs: [...subs.filter((x) => String(x.chat) !== chat), { chat, name, at: isoNow(), role: okc.role || 'confirm' }], subcode: c.subcode === okc.code ? null : c.subcode, subcodes: (c.subcodes || []).filter((x) => x.code !== okc.code) })); await audit(env, null, 'tg.sub_added', 'settings', 'tg', { name });
+        if ((okc.role || 'confirm') === 'watch') await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room — для контроля. Подтверждают заказы кассиры; если не подтвердят за 6 минут — придёт предупреждение.\nОтписаться: /stop');
+        else { await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room. Под каждым — кнопка «✅ Приняли заказ».\nОтписаться: /stop'); await tgSendSound(env, chat); }
         if (c.chat) await tgSend(env, c.chat, `🔔 ${name} теперь получает уведомления о заказах.`);
       } else await tgSend(env, chat, 'Ссылка устарела или уже использована. Попросите владельца прислать новую.');
       return { ok: true };
@@ -2766,7 +2780,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm70';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm71';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3347,6 +3361,13 @@ async function migrate(env) {
   { const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_sound_v'`).catch(() => null);
     if (!f && env.ASSETS) { await D.run(`INSERT INTO settings (key, value) VALUES ('tg_sound_v', '1') ON CONFLICT(key) DO NOTHING`); const t = (await secretGet(env, 'tg')) || {};
       for (const ch of [...new Set([t.chat, ...((t.subs || []).map((x) => x.chat))].filter(Boolean).map(String))]) { try { await tgSendSound(env, ch); } catch (e) {} } } }
+  { const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_roles_v'`).catch(() => null);
+    if (!f) { const t = (await secretGet(env, 'tg')) || {}; if (t.token) { // администратор (Линда) — только видит; телефон пиццерии — подтверждает
+      const role = (code) => code === 'afb89a31816d' ? 'watch' : 'confirm';
+      await secretSet(env, 'tg', Object.assign({}, t, { subcodes: (t.subcodes || []).map((x) => Object.assign({}, x, { role: x.role || role(x.code) })), subcode: null,
+        subs: (t.subs || []).map((x) => Object.assign({}, x, { role: x.role || (/линд|linda|ლინდ/i.test(x.name || '') ? 'watch' : 'confirm') })) }));
+      if (t.subcode === 'afb89a31816d') { const t2 = (await secretGet(env, 'tg')) || {}; await secretSet(env, 'tg', Object.assign({}, t2, { subcodes: [...(t2.subcodes || []), { code: 'afb89a31816d', at: t.subcode_at, role: 'watch' }] })); } }
+      await D.run(`INSERT INTO settings (key, value) VALUES ('tg_roles_v', '1') ON CONFLICT(key) DO NOTHING`); } }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
