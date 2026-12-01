@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#2A1D13">
 <link rel="icon" href="/icon-v2-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon-v2.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=Noto+Sans+Georgian:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Georgian:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
 :root{--bg:#E3CDA8;--paper:#F4ECDD;--card:#FBF5EA;--white:#fff;--ink:#2A1D13;--muted:#5C4632;--line:#D9C4A2;--y:#FDC134;--red:#C8361F;--redink:#8A2414;--green:#2F6B3A;--greenbg:#DDE7D2;--warn:#8A4A00;--warnbg:#FFF1C9}
 *{box-sizing:border-box}
@@ -206,6 +206,49 @@ tr.ptot td{font-weight:900;background:#F4EAD6}
   .pos .col{overflow:visible!important;border:0!important;width:100%!important;max-width:none!important;min-height:auto}
   .pos .grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:auto!important}
 }
+/* ───── современная админка (светлая тема) ───── */
+.adm{--ink:#1C1917;--muted:#78716C;--line:#E9DCC6;--card:#FFFCF6;background:#F4ECDD}
+.top.tlight{background:#FBF6EC;color:#1C1917;border-bottom:1px solid #E9DCC6}
+.top.tlight .tb{color:#44403C;box-shadow:inset 0 0 0 1px #DCCBB0;font-weight:600;border-radius:9px}.top.tlight .tb:hover:not(.on){background:#F4ECDD}
+.top.tlight .tb.on{background:#1C1917;color:#fff;box-shadow:none}
+.top.tlight .tlang{background:#EFE4D0}.top.tlight .tlang button{color:#78716C;font-weight:600}.top.tlight .tlang button.on{background:#fff;color:#1C1917;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.top.tlight .mburg{color:#1C1917;box-shadow:inset 0 0 0 1px #DCCBB0}
+.adm .side{background:#E8D7B8;color:#1C1917;border-right:1px solid #D8C29D;padding:16px 12px;gap:1px}
+.adm .side button{min-height:38px;border-radius:9px;padding:0 10px;font-weight:500;font-size:14.5px;color:#3A2C1E;gap:11px;transition:background .12s}
+.adm .side button .si{width:20px;display:flex;align-items:center;justify-content:center;color:#7A6547;font-size:16px}.adm .side button .si svg{width:18px;height:18px}
+.adm .side button:hover:not(.on){background:#DECAA6;color:#1C1917}
+.adm .side button.on{background:#FFFCF6;color:#1C1917;font-weight:600;box-shadow:0 1px 3px rgba(60,40,15,.12)}.adm .side button.on .si{color:#B7791F}
+.adm .side button.alarm{background:#FDECEA!important;color:#B42318!important}.adm .side button.alarm .si{color:#B42318}
+.adm .sgh{color:#8C7656;font-size:11px;font-weight:600;letter-spacing:.08em;padding:18px 10px 6px;margin-top:0;border-top:0}
+.adm .side>div[style*="border-top"]{border-top-color:#D3BC95!important}
+.adm .side .seg{background:#EFE4D0}.adm .side .seg button{color:#57534E}.adm .side .seg button.on{background:#fff;color:#1C1917}
+.adm .main{padding:28px 32px 40px;gap:18px}
+.adm .main h1{font-size:26px;font-weight:700;letter-spacing:-.02em;color:#1C1917}
+.adm .main h2,.adm .main h3{font-weight:650;letter-spacing:-.01em}
+.adm .card{background:#FFFCF6;border:1px solid #E9DCC6;border-radius:16px;padding:18px 20px;box-shadow:0 1px 2px rgba(28,25,23,.04)}
+.adm .card>h3{text-align:left!important;font-size:15px!important;font-weight:600!important;color:#1C1917;margin-bottom:10px!important}
+.adm .kpi{background:#FFFCF6;border:1px solid #E9DCC6;box-shadow:0 1px 2px rgba(28,25,23,.04);padding:16px}
+.adm .kpi span{font-weight:500;color:#78716C;font-size:12.5px}.adm .kpi b{font-weight:700;letter-spacing:-.02em;font-size:25px}
+.adm .b{font-weight:600;border-radius:10px}.adm .bd{background:#1C1917;color:#fff}.adm .bo{box-shadow:inset 0 0 0 1px #D3BF9F;background:#fff}.adm .bo:hover{background:#F4ECDD}.adm .by{background:#FDC134;color:#1C1917}.adm .by:hover{background:#F5B81F}
+.adm .seg{background:#EFE4D0;border-radius:11px}.adm .seg button{font-weight:600;color:#57534E}.adm .seg button.on{background:#fff;color:#1C1917;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.adm .f{border-color:#DCCBB0;font-weight:500;border-radius:10px}.adm .f:focus{outline:3px solid rgba(253,193,52,.35);border-color:#D6A11E}
+.adm th{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#8A8580;font-weight:600;border-bottom:1px solid #E9DCC6;padding:10px}
+.adm td{border-bottom:1px solid #EFE5D3;padding:10px}.adm tbody tr:hover>td{background:#FBF4E8}.adm tr.low td{background:#FCEDE6}.adm tr.ptot td{background:#F4ECDD}
+.adm .tscroll th,.adm .tscroll tr>td:first-child,.adm .tscroll tr>th:first-child{background:#FFFCF6}
+.adm .mut{color:#78716C}
+.adm .xbar .b{background:#fff;color:#44403C;box-shadow:inset 0 0 0 1px #DCCBB0;font-weight:600}.adm .xbar .b:hover{background:#F4ECDD}
+.adm .xbar .b svg,.adm .b svg.ic{width:16px;height:16px}
+.adm .tile,.adm .pcard{background:#FBF5EA;border:1px solid #EEE2CE}
+.adm .dtiles{gap:14px}
+.adm .dtile{background:#FFFCF6!important;color:#1C1917;border:1px solid #E9DCC6;box-shadow:0 1px 2px rgba(28,25,23,.04);border-radius:16px;padding:16px;gap:2px;position:relative;overflow:hidden;transition:transform .12s,box-shadow .12s}
+.adm .dtile[data-a]:hover{transform:translateY(-1px);box-shadow:0 6px 18px rgba(28,25,23,.08)}
+.adm .dtile .dti{width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--c);position:relative;margin-bottom:8px}
+.adm .dtile .dti::before{content:"";position:absolute;inset:0;border-radius:inherit;background:var(--c);opacity:.12}
+.adm .dtile .dti svg{width:18px;height:18px;position:relative}
+.adm .dtile span{order:1;font-size:13px;color:#78716C;opacity:1;font-weight:500}
+.adm .dtile b{order:2;font-size:24px;font-weight:700;letter-spacing:-.02em}
+.adm svg line[stroke="#E8DDCB"]{stroke:#EDE2CF}.adm svg text[fill="#7A6450"],.adm svg text[fill="#5C4632"]{fill:#8A8580}
+@media (max-width:600px){.adm .side{box-shadow:none!important}.adm.mopen .side{box-shadow:8px 0 30px rgba(0,0,0,.25)!important}.adm .g2{grid-template-columns:minmax(0,1fr)}.adm .main{padding:16px 12px 30px}.adm .main h1{font-size:22px}.adm .dtile b{font-size:20px}}
 </style>
 </head>
 <body>
@@ -536,8 +579,8 @@ function viewShift() {
 }
 function topBar() {
   const inc = S.orders.filter((o) => o.channel === 'site' && !o.accepted_at && o.status === 'open').length;
-  return `<header class="top"><div class="tl">${S.view === 'admin' ? `<button class="mburg" data-a="mmenu" aria-label="Menu">☰</button>` : ''}<div class="seg tlang">${['ka', 'ru', 'en'].map((k) => `<button class="${S.alang === k ? 'on' : ''}" data-a="alang" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div>
-    ${inc ? `<span class="badge" title="ახალი შეკვეთები საიტიდან">${inc}</span>` : ''}</div><img class="tlogo" src="/logo-light.png" alt="Pizza Room"><div class="tr">
+  return `<header class="top${S.view === 'admin' ? ' tlight' : ''}"><div class="tl">${S.view === 'admin' ? `<button class="mburg" data-a="mmenu" aria-label="Menu">☰</button>` : ''}<div class="seg tlang">${['ka', 'ru', 'en'].map((k) => `<button class="${S.alang === k ? 'on' : ''}" data-a="alang" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div>
+    ${inc ? `<span class="badge" title="ახალი შეკვეთები საიტიდან">${inc}</span>` : ''}</div><img class="tlogo" src="${S.view === 'admin' ? '/logo-dark.png' : '/logo-light.png'}" alt="Pizza Room"><div class="tr">
     ${APP === 'pos' ? '' : `<button class="tb ${S.view === 'kitchen' ? 'on' : ''}" data-a="goKitchen">${L('Кухня', 'სამზარეულო')}${S.kitchen.filter((o) => !o.later).length ? ' · ' + S.kitchen.filter((o) => !o.later).length : ''}</button>`}
     ${S.me?.role !== 'cook' && APP !== 'kitchen' ? `<button class="tb ${S.view === 'pos' ? 'on' : ''}" data-a="goPos">${L('Касса', 'სალარო')}</button>` : ''}${isBoss() && APP === 'all' ? `<button class="tb ${S.view === 'admin' ? 'on' : ''}" data-a="goAdmin">${L('Админка', 'ადმინი')}</button>` : ''}
     ${S.shift && S.view === 'pos' ? `<button class="tb" data-a="askClose">${L('Закрыть смену', 'ცვლის დახურვა')}</button>` : ''}
@@ -655,13 +698,36 @@ const SUBS = [['asales', 'analytics', 'apizza', 'adrinks', 'pnl', 'adays'], ['pa
 const subOf = (k) => SUBS.find((g) => g.includes(k));
 const GROUPS = () => [[null, ['dash']], [L('Кухня и склад', 'სამზარეულო და საწყობი'), ['menu', 'stock']], [L('Продажи', 'გაყიდვები'), ['promos', 'combos', 'customers', 'courier']],
   [L('Финансы', 'ფინანსები'), ['cash', 'analytics', 'settle', 'expenses', 'onlinepay']], [L('Персонал', 'პერსონალი'), ['staff', 'shifts']], ['', ['settings']]];
+const IC = { dash: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  menu: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+  stock: '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 22V12M7.5 4.27l9 5.15"/>',
+  promos: '<path d="M12.6 2.6A2 2 0 0 0 11.2 2H4a2 2 0 0 0-2 2v7.2a2 2 0 0 0 .6 1.4l8.7 8.7a2.4 2.4 0 0 0 3.4 0l6.6-6.6a2.4 2.4 0 0 0 0-3.4z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
+  combos: '<path d="M15 11h.01M11 15h.01M16 16h.01"/><path d="m2 16 20 6-6-20A20 20 0 0 0 2 16"/><path d="M5.7 17.1A17 17 0 0 1 17.1 5.7"/>',
+  customers: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  courier: '<circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/>',
+  cash: '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/>',
+  analytics: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+  settle: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+  expenses: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11"/>',
+  payroll: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+  onlinepay: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
+  staff: '<circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/>',
+  shifts: '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+  orders: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  advice: '<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2M20 14h2M15 13v2M9 13v2"/>',
+  margin: '<path d="m22 7-8.5 8.5-5-5L2 17"/><path d="M16 7h6v6"/>', finance: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
+  pdf: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M12 18v-6M9 15l3 3 3-3"/>',
+  sales: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>',
+  avg: '<path d="M2 20h20M5 20V10M10 20V4M15 20v-8M20 20v-5"/>' };
+const ico = (k) => IC[k] ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${IC[k]}</svg>` : '';
 const PICON = { dash: '🏠', advice: '🤖', orders: '🧾', cash: '💵', analytics: '📊', margin: '📈', finance: '🩺', expenses: '📉', payroll: '👛', settle: '🛵', onlinepay: '💳', promos: '🎉', combos: '🍕', customers: '👥', courier: '🛵', menu: '📋', stock: '📦', staff: '🧑‍🍳', shifts: '🔒', settings: '⚙️' };
 const PNAME = () => ({ courier: L('Курьер', 'კურიერი'), cash: L('Наличные', 'ნაღდი ფული'), settle: L('Wolt и Glovo', 'Wolt და Glovo'), onlinepay: L('Онлайн-оплата', 'ონლაინ გადახდა'), staff: L('Сотрудники', 'თანამშრომლები'), menu: L('Меню', 'მენიუ'), promos: L('Акции', 'აქციები'), analytics: L('Аналитика', 'ანალიტიკა'), expenses: L('Расходы', 'ხარჯები'), stock: L('Склад', 'საწყობი'), shifts: L('Контроль кассы', 'სალაროს კონტროლი'), settings: L('Настройки', 'პარამეტრები') });
 const SNAME = () => ({ asales: '🧾 ' + L('Продажи', 'გაყიდვები'), apizza: '🍕 ' + L('Пиццы', 'პიცები'), adrinks: '🥤 ' + L('Напитки', 'სასმელები'), adays: '📅 ' + L('Дни и часы', 'დღეები და საათები'), settle: '🛵 Wolt ' + L('и', 'და') + ' Glovo', payroll: '👛 ' + L('Зарплаты', 'ხელფასები'), expenses: '🧾 ' + L('Прочие расходы', 'სხვა ხარჯები'), analytics: '💰 ' + L('Выручка', 'შემოსავალი'), margin: L('Маржа и продукция', 'მარჟა და პროდუქცია'), finance: L('Финансы и ситуация', 'ფინანსები და მდგომარეობა'), pnl: '📈 ' + L('Прибыль', 'მოგება'), stock: L('Остатки и движения', 'ნაშთები და მოძრაობა'), ingredients: L('Ингредиенты', 'ინგრედიენტები'), shifts: L('Смены и кассиры', 'ცვლები და მოლარეები'), orders: '✖ ' + L('Отмены и возвраты', 'გაუქმება და დაბრუნება'), audit: L('Журнал действий', 'მოქმედებების ჟურნალი') });
 function sideNav() {
   const ok = new Map(TABS()); const grp = (k) => subOf(k) || [k]; const isOn = (k) => grp(k).includes(S.atab); const go = (k) => grp(k).find((x) => ok.has(x)) || k;
   return GROUPS().map(([g, ks]) => { const vis = ks.filter((k) => grp(k).some((x) => ok.has(x))); if (!vis.length) return '';
-    return (g ? `<div class="sgh">${g}</div>` : g === null ? '' : '<div style="height:10px;border-top:1px solid rgba(255,255,255,.14);margin-top:8px"></div>') + vis.map((k) => `<button class="${isOn(k) ? 'on' : ''} ${k === 'courier' && S.A.dp && !isOn(k) ? 'alarm' : ''}" data-a="tab" data-k="${go(k)}"><span class="si">${PICON[k] || '•'}</span><span>${PNAME()[k] || ok.get(k) || ok.get(go(k))}</span>${k === 'advice' && advN() ? `<span class="advb">${advN()}</span>` : ''}${k === 'courier' && S.A.dp ? '<span class="blinkdot"></span>' : ''}</button>`).join(''); }).join('');
+    return (g ? `<div class="sgh">${g}</div>` : g === null ? '' : '<div style="height:10px;border-top:1px solid rgba(255,255,255,.14);margin-top:8px"></div>') + vis.map((k) => `<button class="${isOn(k) ? 'on' : ''} ${k === 'courier' && S.A.dp && !isOn(k) ? 'alarm' : ''}" data-a="tab" data-k="${go(k)}"><span class="si">${ico(k) || PICON[k] || '•'}</span><span>${PNAME()[k] || ok.get(k) || ok.get(go(k))}</span>${k === 'advice' && advN() ? `<span class="advb">${advN()}</span>` : ''}${k === 'courier' && S.A.dp ? '<span class="blinkdot"></span>' : ''}</button>`).join(''); }).join('');
 }
 function subNav() { const g = subOf(S.atab); if (!g) return ''; const ok = new Map(TABS()); const vis = g.filter((k) => ok.has(k)); if (vis.length < 2) return '';
   return `<div class="seg subnav">${vis.map((k) => `<button class="${S.atab === k ? 'on' : ''}" data-a="tab" data-k="${k}">${SNAME()[k]}</button>`).join('')}</div>`; }
@@ -922,7 +988,7 @@ function viewDash() {
   const C = I.pnl.cur || {}; const rev = C.revenue_tetri || 0, n = C.orders || 0;
   const pm = {}; for (const r of I.pay_split || []) { const k = r.method || 'other'; pm[k] = (pm[k] || 0) + r.rev; }
   const plat = (I.channels || []).filter((c) => ['wolt', 'glovo', 'bolt'].includes(c.channel)).reduce((a, c) => a + c.revenue_tetri, 0);
-  const tile = (bg, v, t, k) => `<div class="dtile" style="background:${bg}" ${k ? `data-a="tab" data-k="${k}"` : ''}><b>${v}</b><span>${t}</span></div>`;
+  const tile = (bg, v, t, k, ic) => { const c = (bg.match(/#[0-9A-Fa-f]{6}/g) || ['#888'])[1] || '#888'; return `<div class="dtile" style="background:${bg};--c:${c}" ${k ? `data-a="tab" data-k="${k}"` : ''}>${ic ? `<div class="dti">${ico(ic)}</div>` : ''}<b>${v}</b><span>${t}</span></div>`; };
   // по дням, как в FINA (30 дней, если выбран короткий период)
   const DC = S.A.dch || { f: S.A.f, t: S.A.t, g: 'day' }; const rows = S.A.dsum?.rows || [];
   let per = [...new Set(rows.map((r) => r.period))].sort();
@@ -948,10 +1014,10 @@ function viewDash() {
   const catIt = Object.entries(cat).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ l: CN[k] || CATN[k] || k, v, c: PAL[i % PAL.length] }));
   const catTot = catIt.reduce((a, x) => a + x.v, 0);
   const pie = `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${L('Категории', 'კატეგორიები')}</h3><div class="vis" style="justify-content:center">${ring(catIt, money(catTot), L('продажи', 'გაყიდვები'))}<div style="display:flex;flex-direction:column;gap:6px;min-width:170px">${catIt.map((x) => `<div class="row" style="gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:${x.c}"></i><span style="flex:1">${esc(x.l)}</span><b>${money(x.v)}</b> <span class="mut">${shareP(x.v, catTot)}%</span></div>`).join('')}</div></div></div>`;
-  return `<h1 style="margin-bottom:0">🏠 ${L('Главная', 'მთავარი')}</h1>${periodBar()}
-  <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'))}
-    ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash')}
-    ${tile('linear-gradient(135deg,#4DD0C4,#00897B)', money((pm.card || 0) + (pm.online || 0)), L('Карта и онлайн', 'ბარათი და ონლაინ'))}${tile('linear-gradient(135deg,#7E57C2,#4527A0)', money(plat), 'Wolt + Glovo', 'settle')}</div>
+  return `<h1 style="margin-bottom:0">${L('Главная', 'მთავარი')}</h1>${periodBar()}
+  <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics', 'sales')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'), null, 'avg')}
+    ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales', 'orders')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash', 'cash')}
+    ${tile('linear-gradient(135deg,#4DD0C4,#00897B)', money((pm.card || 0) + (pm.online || 0)), L('Карта и онлайн', 'ბარათი და ონლაინ'), null, 'onlinepay')}${tile('linear-gradient(135deg,#7E57C2,#4527A0)', money(plat), 'Wolt + Glovo', 'settle', 'settle')}</div>
   <div class="g2">${chart(L('Продажи', 'გაყიდვები'), 'g', '#3F6FD8', money, gel)}${chart(L('Средний чек', 'საშუალო ჩეკი'), 'avg', '#8BC34A', money, gel)}</div>
   <div class="g2">${pie}${chart(L('Чеки', 'ჩეკები'), 'o', '#D32F2F', (v) => v, (v) => Math.round(v))}</div>`;
 }
@@ -1292,7 +1358,7 @@ function viewShifts() {
     <td class="n">${s.closed_at ? `<span class="pos-pill ${s.diff_tetri === 0 ? 'good' : 'bad'}">${money(s.diff_tetri)}</span>` : '—'}</td><td class="n">${s.unfiscal ? `<span class="pos-pill bad">${s.unfiscal}</span>` : 0}</td></tr>`).join('')}</table></div></div>`;
 }
 function viewCourier() { const dp = S.A.dp;
-  return `<h1>🛵 ${L('Доставка и курьер', 'მიტანა და კურიერი')}</h1>
+  return `<h1>${L('Доставка и курьер', 'მიტანა და კურიერი')}</h1>
   <div class="card" style="border-left:5px solid ${dp ? '#C0392B' : '#2F6B3A'}"><div class="row between wrap" style="gap:10px"><b style="font-size:17px">🛵 ${L('Доставка сейчас', 'მიტანა ახლა')}: ${dp ? `<span class="pos-pill bad">⏸ ${L('на паузе', 'შეჩერებულია')}</span>` : `<span class="pos-pill good">✓ ${L('работает', 'მუშაობს')}</span>`}</b>
     ${dp ? `<button class="b by" data-a="dpOn">▶ ${L('Включить доставку', 'მიტანის ჩართვა')}</button>` : `<button class="b bd" data-a="dpOff">⏸ ${L('Поставить доставку на паузу', 'მიტანის შეჩერება')}</button>`}</div>
     <span class="mut" style="font-size:13px">${dp ? L('Причина', 'მიზეზი') + ': ' + esc(dp.reason === 'other' && dp.note ? dp.note : DPR()[dp.reason]) + ' · ' + (dp.until_local ? L('включится сама в', 'თავად ჩაირთვება') + ' ' + dp.until_local : L('пока не включите', 'სანამ არ ჩართავთ')) + '. ' : ''}${L('Нет курьеров, плохая погода, слишком много заказов — поставьте паузу: сайт покажет красивое объявление и будет принимать только самовывоз. Из Telegram: /delivery_off и /delivery_on.', 'კურიერი არ არის, ცუდი ამინდია, ბევრი შეკვეთაა — შეაჩერეთ: საიტი აჩვენებს განცხადებას და მიიღებს მხოლოდ გატანას. Telegram-იდან: /delivery_off და /delivery_on.')}</span></div>`; }
@@ -1466,7 +1532,7 @@ function viewCash() {
   const c = S.A.cash; if (!c) return `<h1>${L('Наличные в кассе', 'ნაღდი სალაროში')}</h1><div class="card">${L('Загрузка…', 'იტვირთება…')}</div>`;
   const K = { owner: L('Забрал владелец', 'მფლობელმა აიღო'), bank: L('Сдано в банк', 'ჩაბარდა ბანკში'), expense: L('Оплачено наличными (расход)', 'გადახდილია ნაღდით (ხარჯი)'), courier: L('Выдано курьеру на сдачу', 'კურიერს მიეცა ხურდისთვის'), in: L('Внесено в кассу (размен)', 'შეტანილია სალაროში (ხურდა)') };
   const basis = c.now.basis === 'open_shift' ? L('идёт смена: начало смены + наличные продажи − выдачи', 'მიმდინარე ცვლა: ცვლის დასაწყისი + ნაღდი გაყიდვები − გაცემა') : c.now.basis === 'last_close' ? L('по пересчёту при закрытии последней смены − выдачи после неё', 'ბოლო ცვლის დახურვისას დათვლილი − შემდეგ გაცემა') : L('смен ещё не было', 'ცვლები ჯერ არ ყოფილა');
-  return `<h1>💵 ${L('Наличные в кассе', 'ნაღდი სალაროში')}</h1>
+  return `<h1>${L('Наличные в кассе', 'ნაღდი სალაროში')}</h1>
   <div class="card" style="border-left:6px solid ${c.alert ? '#C0392B' : '#2F6B3A'}"><span class="mut">${L('Сейчас в кассе по программе', 'ახლა სალაროში პროგრამით')}</span><b style="font-size:44px;line-height:1.1">${money(c.now.tetri)}</b>
     <span class="mut" style="font-size:13px">${basis}${c.last_out ? ' · ' + L('последний раз забирали', 'ბოლოს აიღეს') + ': ' + esc(tbTime(c.last_out.at)) + ' — ' + money(c.last_out.amount_tetri) : ''}</span>
     ${c.alert ? `<div class="err">${L('Больше порога', 'ზღვარზე მეტია')} ${money(c.conf.alert_tetri)} — ${L('заберите или сдайте в банк. Напоминание приходит и в Telegram.', 'აიღეთ ან ჩააბარეთ ბანკში. შეხსენება Telegram-შიც მოდის.')}</div>` : ''}
@@ -1477,7 +1543,7 @@ function viewCash() {
     <span class="mut" style="font-size:13px">${L('Напоминание приходит в Telegram утром в 9:00 и висит зелёной полосой в админке, пока деньги не заберут.', 'შეხსენება მოდის Telegram-ში დილის 9:00-ზე და ადმინში ჩანს, სანამ ფულს არ აიღებენ.')}</span><button class="b bd" style="align-self:flex-start" data-a="cashConf">${L('Сохранить', 'შენახვა')}</button></div>` : ''}`;
 }
 function viewAdvice() {
-  const A = S.A.adv; if (!A) return `<h1>🤖 ${L('Советник', 'მრჩეველი')}</h1><div class="card">${L('Загрузка…', 'იტვირთება…')}</div>`;
+  const A = S.A.adv; if (!A) return `<h1>${L('Советник', 'მრჩეველი')}</h1><div class="card">${L('Загрузка…', 'იტვირთება…')}</div>`;
   const KIND = { cash: ['💵', L('Наличные в кассе', 'ნაღდი სალაროში')], expired: ['⚠️', L('Срок годности вышел', 'ვადა გავიდა')], expiry: ['⏳', L('Срок годности скоро', 'ვადა იწურება')], day: ['📉', L('Скидки по слабым дням', 'ფასდაკლება სუსტ დღეებში')], weekly: ['📅', L('Постоянная скидка в слабый день недели', 'მუდმივი ფასდაკლება სუსტ დღეს')],
     slow: ['🐢', L('Слабые продажи', 'სუსტი გაყიდვები')], combo: ['🍕', L('Комбо дня — каждый день новые', 'დღის კომბო — ყოველდღე ახალი')], holiday: ['🎉', L('Праздники без акции', 'დღესასწაულები აქციის გარეშე')], pnl: ['📊', L('Прибыль за месяц: что видит система', 'თვის მოგება: რას ხედავს სისტემა')], info: ['ℹ️', L('К сведению', 'ინფორმაცია')] };
   const btn = (x) => { const a = x.action; if (!a) return '';
@@ -1489,7 +1555,7 @@ function viewAdvice() {
   const chart = A.stats.days >= 14 ? `<div class="card"><b>${L('Средняя выручка по дням недели', 'საშუალო შემოსავალი კვირის დღეებით')} <span class="mut" style="font-weight:500">· ${L('за последние', 'ბოლო')} ${A.stats.days} ${L('дн.', 'დღე')} · ${L('средний день', 'საშუალო დღე')} ${money(A.stats.avg_day_tetri)}</span></b>
     <div class="advbars">${ord.map((k) => { const w = wd[k]; const low = w.pct < 90; return `<div class="advbar" title="${esc(L(w.ru, w.ka))}: ${money(w.tetri)} (${w.pct}%)"><div class="advcol"><div style="height:${Math.round(w.tetri * 100 / mx)}%;background:${low ? '#E8A33D' : '#2F6B3A'}"></div></div><b>${w.pct}%</b><span>${L(['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'][k], ['კვ', 'ორ', 'სა', 'ოთ', 'ხუ', 'პა', 'შა'][k])}</span></div>`; }).join('')}</div>
     <span class="mut" style="font-size:12px">${L('Оранжевые — дни ниже 90% от среднего: на них советник предлагает скидку (5% если ниже 90%, 10% если ниже 80%).', 'ნარინჯისფერი — საშუალოზე 90%-ით დაბალი დღეები: მათზე მრჩეველი ფასდაკლებას გთავაზობთ (5% — 90%-ზე დაბლა, 10% — 80%-ზე დაბლა).')}</span></div>` : '';
-  return `<div class="row between"><h1>🤖 ${L('Советник', 'მრჩეველი')}</h1><button class="b bw sm" data-a="tab" data-k="advice">↻ ${L('Пересчитать', 'გადათვლა')}</button></div>
+  return `<div class="row between"><h1>${L('Советник', 'მრჩეველი')}</h1><button class="b bw sm" data-a="tab" data-k="advice">↻ ${L('Пересчитать', 'გადათვლა')}</button></div>
   <div class="note">${L('Каждый день программа сама смотрит выручку, какие пиццы продаются хорошо и плохо, наценку и склад — и предлагает скидки, комбо и что продать быстрее, пока не испортилось. Предложение висит здесь и напоминает в каждом разделе, пока вы не нажмёте «Включить» или «Пропустить». Скидка включается только после вашего нажатия.', 'პროგრამა ყოველდღე ამოწმებს შემოსავალს, რომელი პიცა იყიდება კარგად და ცუდად, მარჟას და საწყობს — და გთავაზობთ ფასდაკლებებს, კომბოებს და რა გაიყიდოს სწრაფად, სანამ გაფუჭდება. შეთავაზება აქ რჩება და ყველა განყოფილებაში შეგახსენებთ, სანამ არ დააჭერთ „ჩართვას“ ან „გამოტოვებას“. ფასდაკლება ირთვება მხოლოდ თქვენი დაჭერით.')}</div>
   ${groups.length ? groups.map(([k, L2]) => `<h2 style="margin:6px 0 0">${KIND[k][0]} ${KIND[k][1]}</h2>${L2.map((x) => `<div class="card advcard adv-${k}"><b style="font-size:16px">${esc(L(x.title.ru, x.title.ka))}</b><div>${esc(L(x.text.ru, x.text.ka))}</div>
     ${x.kind === 'info' ? '' : `<div class="row" style="gap:8px;flex-wrap:wrap">${btn(x)}<button class="b bo sm" data-a="advSkip" data-k="${esc(x.key)}">${L('Пропустить', 'გამოტოვება')}</button></div>`}</div>`).join('')}`).join('')
@@ -1577,7 +1643,7 @@ function viewSettle() {
   const PN = { wolt: 'Wolt', glovo: 'Glovo', bolt: 'Bolt Food' };
   const total = D.platforms.reduce((a, p) => a + p.total_owed_tetri, 0) + D.receivables_owed_tetri;
   const diff = (t) => t == null ? '' : Math.abs(t) < 100 ? `<span class="pos-pill good">${L('сходится', 'ემთხვევა')}</span>` : `<b class="${t > 0 ? 'neg' : ''}">${t > 0 ? '+' : ''}${money(t)}</b>`;
-  return `<h1 style="margin-bottom:0">🛵 Wolt ${L('и', 'და')} Glovo</h1>${periodBar()}${platVerdict()}${platMonths(D)}${platClaims(D)}<div class="row between" style="margin-top:6px"><h2 style="margin:0">${L('Инвойсы, выплаты и сверка', 'ინვოისები, ჩარიცხვები და შედარება')}</h2><button class="b by" data-a="plNew">+ ${L('Инвойс площадки', 'პლატფორმის ინვოისი')}</button></div>
+  return `<h1 style="margin-bottom:0">Wolt ${L('и', 'და')} Glovo</h1>${periodBar()}${platVerdict()}${platMonths(D)}${platClaims(D)}<div class="row between" style="margin-top:6px"><h2 style="margin:0">${L('Инвойсы, выплаты и сверка', 'ინვოისები, ჩარიცხვები და შედარება')}</h2><button class="b by" data-a="plNew">+ ${L('Инвойс площадки', 'პლატფორმის ინვოისი')}</button></div>
   <div class="note">${L('Внесите инвойс Wolt или Glovo за период — система сравнит их продажи с заказами, пробитыми у нас за те же дни, и покажет, сколько они должны. Разница «+» — у площадки продаж больше, чем пробито в кассе: проверьте, не забыли ли кассиры заказы. Когда деньги придут — отметьте сумму, недоплата будет видна сразу.', 'შეიყვანეთ Wolt-ის ან Glovo-ს ინვოისი პერიოდისთვის — სისტემა შეადარებს მათ გაყიდვებს ჩვენთან იმავე დღეებში გატარებულ შეკვეთებს და გაჩვენებთ, რამდენი უნდა ჩაგვირიცხონ. სხვაობა „+“ — პლატფორმაზე მეტი გაყიდვაა, ვიდრე სალაროშია გატარებული: შეამოწმეთ, ხომ არ დაავიწყდათ მოლარეებს შეკვეთები. თანხის ჩარიცხვისას მონიშნეთ თანხა — ნაკლებად ჩარიცხული მაშინვე გამოჩნდება.')}</div>
   <div class="kpis"><div class="kpi"><span>${L('Всего нам должны', 'სულ ჩვენი მისაღები')}</span><b>${money(total)}</b></div>
   ${D.platforms.map((p) => `<div class="kpi"><span>${PN[p.platform]} ${L('должны', 'მისაღები')}</span><b>${money(p.total_owed_tetri)}</b><span class="mut">${L('по инвойсам', 'ინვოისებით')} ${money(p.invoiced_owed_tetri)} + ${L('ещё без инвойса', 'ჯერ ინვოისის გარეშე')} ≈${money(p.not_invoiced.expected_payout_tetri)} (${p.not_invoiced.orders} ${L('зак.', 'შეკვ.')})</span></div>`).join('')}
@@ -1826,14 +1892,14 @@ function viewCustomers() {
 
 /* ───────── онлайн-оплата картой и реквизиты компании ───────── */
 function viewOnlinePay() {
-  const g = S.A.gw; if (!g) return `<h1>💳 ${L('Онлайн-оплата', 'ონლაინ გადახდა')}</h1><div class="mut">${L('Загрузка…', 'იტვირთება…')}</div>`;
+  const g = S.A.gw; if (!g) return `<h1>${L('Онлайн-оплата', 'ონლაინ გადახდა')}</h1><div class="mut">${L('Загрузка…', 'იტვირთება…')}</div>`;
   const c = (S.settings && S.settings.company) || {}; const tbc = g.bank === 'tbc';
   const inp = (id, v, ph, t) => `<input class="f" id="${id}" type="${t || 'text'}" value="${esc(v || '')}" placeholder="${esc(ph || '')}" autocomplete="off">`;
   const fld = (lab, html, hint) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700">${lab}${html}${hint ? `<span class="mut" style="font-weight:500;font-size:12px">${hint}</span>` : ''}</label>`;
   const step = (n, done, t) => `<div class="row" style="gap:10px;align-items:flex-start"><span class="pos-pill ${done ? 'good' : 'mid'}" style="min-width:28px;text-align:center">${done ? '✓' : n}</span><span>${t}</span></div>`;
   const ST = { created: [L('ждёт оплаты', 'ელოდება'), 'mid'], paid: [L('оплачено', 'გადახდილია'), 'good'], failed: [L('не прошла', 'ვერ შესრულდა'), 'bad'], refunded: [L('возвращено', 'დაბრუნდა'), 'mid'] };
   const coOk = !!(c.tin && c.addr_ka);
-  return `<h1>💳 ${L('Онлайн-оплата картой', 'ონლაინ გადახდა ბარათით')}</h1>
+  return `<h1>${L('Онлайн-оплата картой', 'ონლაინ გადახდა ბარათით')}</h1>
   <div class="card" style="border-left:5px solid ${g.on ? '#2F6B3A' : '#999'}"><div class="row between wrap" style="gap:10px"><b style="font-size:17px">${L('На сайте сейчас', 'საიტზე ახლა')}: ${g.on ? `<span class="pos-pill good">✓ ${L('клиенты могут платить картой', 'კლიენტებს შეუძლიათ ბარათით გადახდა')}</span>` : `<span class="pos-pill mid">${L('выключено — только оплата при получении', 'გამორთულია — მხოლოდ მიღებისას გადახდა')}</span>`}</b>
     ${g.on ? `<button class="b bo" data-a="gwOff">⏸ ${L('Выключить онлайн-оплату', 'გამორთვა')}</button>` : `<button class="b by" data-a="gwOn" ${g.ready && g.checked && coOk ? '' : 'disabled'}>▶ ${L('Включить для клиентов', 'კლიენტებისთვის ჩართვა')}</button>`}</div>
     <div style="display:flex;flex-direction:column;gap:6px;font-size:14px;margin-top:8px">
@@ -1877,7 +1943,7 @@ function viewAdmin() {
   const body = { dash: viewDash, cash: viewCash, advice: viewAdvice, orders: viewOrdersAdm, promos: viewPromos, combos: viewCombos, settle: viewSettle, onlinepay: viewOnlinePay, pnl: viewPnl, apizza: () => viewProducts('pizza'), adrinks: () => viewProducts('drinks'), adays: viewDays, expenses: viewExpenses, payroll: viewPayroll, customers: viewCustomers, courier: viewCourier, analytics: viewRevenue, asales: viewSales, margin: viewMargin, finance: viewFinance, menu: viewMenu, stock: viewStock, ingredients: viewIngredients, shifts: viewShifts, settings: viewSettings, staff: viewStaff, audit: viewAudit }[S.atab];
   return `${topBar()}<div class="adm${S.mOpen ? ' mopen' : ''}"><div class="mshade" data-a="mmenu"></div><nav class="side">${sideNav()}
 </nav>
-    <main class="main">${subNav()}<div class="xbar"><button class="b bd sm" data-a="prt">📄 ${L('PDF — скачать или отправить', 'PDF — ჩამოტვირთვა ან გაგზავნა')}</button></div>${S.A.custExport ? '' : reminder()}${(body && body()) || `<div class="mut" style="padding:60px 0;text-align:center;font-size:18px;font-weight:700">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`}</main></div>`;
+    <main class="main">${subNav()}<div class="xbar"><button class="b bd sm" data-a="prt">${ico('pdf')} ${L('PDF — скачать или отправить', 'PDF — ჩამოტვირთვა ან გაგზავნა')}</button></div>${S.A.custExport ? '' : reminder()}${(body && body()) || `<div class="mut" style="padding:60px 0;text-align:center;font-size:18px;font-weight:700">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`}</main></div>`;
 }
 
 /* ───────── отрисовка и события ───────── */
