@@ -1105,8 +1105,18 @@ on('POST', '/api/complaints/:id', 'payroll.manage', async ({ env, me, params, bo
 });
 
 // ───────── Доставка на паузе: нет курьеров, непогода, много заказов ─────────
-const DP_REASONS = ['couriers', 'weather', 'busy', 'other'];
+const DP_REASONS = ['couriers', 'weather', 'busy', 'other', 'late'];
+// Последний заказ на доставку (по умолчанию 22:30); после него и до открытия — только самовывоз
+function deliveryLate(S) {
+  const open0 = (S.info && S.info.open) || '11:00', close0 = (S.info && S.info.close) || '23:00';
+  let last = String((S.delivery && S.delivery.last) || ''); if (!last) { if (open0 === close0) return null; const [h, m] = close0.split(':').map(Number); const t = (h * 60 + m + 1440 - 30) % 1440; last = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); } // по умолчанию — за 30 минут до закрытия
+  if (!/^\d{1,2}:\d{2}$/.test(last)) return null;
+  const hm = new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16); const open = (S.info && S.info.open) || '11:00'; const pad = (x) => x.padStart(5, '0');
+  if (pad(hm) >= pad(last) || pad(hm) < pad(open)) return { reason: 'late', note: '', until: null, until_local: open, since: null, last };
+  return null;
+}
 function dpauseNow(S) {
+  const late = deliveryLate(S); if (late) return late; // вечером доставку не принимаем (курьер не успеет), самовывоз — до закрытия
   const p = S.dpause || {}; if (!p.on) return null;
   if (p.until && Date.parse(p.until) <= Date.now()) return null;
   const ul = p.until ? new Date(Date.parse(p.until) + 4 * 3600e3).toISOString().slice(11, 16) : null;

@@ -161,6 +161,14 @@ console.log('\n13. Заказ с сайта → касса → курьер');
   const INFO = { phone: '+995514888800', wa: '995514888800', lat: 41.64318, lng: 41.61974 };
   await api('PUT', '/api/settings', { info: { ...INFO, open: hh(h), close: hh(h + 1) } }, manager);
   ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'closed', 'в нерабочее время сайт заказ не принимает (проверка на сервере)');
+  { const st0 = (await api('GET', '/api/settings', null, manager)).data; const nowH = new Date(Date.now() + 4 * 3600e3); const pad = (x) => String(x).padStart(2, '0'); const before = pad((nowH.getUTCHours() + 23) % 24) + ':' + pad(nowH.getUTCMinutes());
+    await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' }, delivery: Object.assign({}, st0.delivery, { last: before }) }, manager);
+    const dl = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 99', mode: 'delivery', zone: 'city', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] });
+    const pk = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 99', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
+    const pub = (await api('GET', '/api/public/settings')).data;
+    ok(dl.data.error === 'delivery_paused' && pk.status === 200 && pub.dpause && pub.dpause.reason === 'late', 'после «доставку принимаем до …» — доставка закрыта, самовывоз работает, сайт показывает причину', [dl.data.error, pk.status, pub.dpause]);
+    await api('POST', `/api/orders/${pk.data.id}/cancel`, { reason: 'тест' }, manager);
+    await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { last: '' }) }, manager); }
   await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' } }, manager); }
 ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '123', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'bad_phone', 'неверный телефон отклонён');
 ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'delivery', zone: 'mars', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'bad_zone', 'несуществующая зона отклонена');
