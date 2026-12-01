@@ -834,6 +834,9 @@ async function loadAnalytics() {
   S.A.group = long ? 'month' : 'day'; const tab = S.atab;
   const jobs = [api('GET', '/api/reports/insights?' + qs)];
   jobs.push(tab === 'analytics' ? api('GET', `/api/reports/summary?group=${S.A.group}&${qs}`) : null);
+  if (tab === 'dash') { // графики на главной — по дням, как в FINA: выбран 1 день или неделя → показываем 30 дней до него
+    const ct = t > todayS() ? todayS() : t; const cf = (Date.parse(ct) - Date.parse(f)) / 864e5 < 27 ? addD(ct, -29) : f; const g = (Date.parse(ct) - Date.parse(cf)) / 864e5 > 62 ? 'month' : 'day';
+    S.A.dch = { f: cf, t: ct, g }; api('GET', `/api/reports/summary?group=${g}&from=${cf}&to=${ct}`).then((x) => { S.A.dsum = x; if (S.atab === 'dash') render(); }).catch(() => {}); }
   jobs.push(null); // прибыль — ниже, с первого дня продаж
   jobs.push(tab === 'pnl' ? api('GET', '/api/setup-check').catch(() => []) : null);
   jobs.push(tab === 'adays' ? api('GET', '/api/promos').catch(() => []) : null);
@@ -919,15 +922,25 @@ function viewDash() {
   const pm = {}; for (const r of I.pay_split || []) { const k = r.method || 'other'; pm[k] = (pm[k] || 0) + r.rev; }
   const plat = (I.channels || []).filter((c) => ['wolt', 'glovo', 'bolt'].includes(c.channel)).reduce((a, c) => a + c.revenue_tetri, 0);
   const tile = (bg, v, t, k) => `<div class="dtile" style="background:${bg}" ${k ? `data-a="tab" data-k="${k}"` : ''}><b>${v}</b><span>${t}</span></div>`;
-  // по дням (или по месяцам)
-  const rows = S.A.sum?.rows || []; let per = [...new Set(rows.map((r) => r.period))].sort();
-  if (S.A.group === 'day' && S.A.f > '2001') { const all = []; for (let d = S.A.f; d <= (S.A.t > todayS() ? todayS() : S.A.t) && all.length < 93; d = addD(d, 1)) all.push(d); per = all; }
+  // по дням, как в FINA (30 дней, если выбран короткий период)
+  const DC = S.A.dch || { f: S.A.f, t: S.A.t, g: 'day' }; const rows = S.A.dsum?.rows || [];
+  let per = [...new Set(rows.map((r) => r.period))].sort();
+  if (DC.g === 'day') { const all = []; for (let d = DC.f; d <= DC.t && all.length < 93; d = addD(d, 1)) all.push(d); per = all; }
   const day = per.map((p) => { const rr = rows.filter((x) => x.period === p); const g = rr.reduce((a, x) => a + x.gross_tetri, 0), o = rr.reduce((a, x) => a + x.orders, 0); return { p, g, o, avg: o ? Math.round(g / o) : 0 }; });
-  const lab = (p) => S.A.group === 'day' ? p.slice(8) + '.' + p.slice(5, 7) : MONS()[+p.slice(5) - 1].slice(0, 3);
-  const chart = (title, key, col, fmt) => { const mx = Math.max(1, ...day.map((x) => x[key])); const W = 560, H = 220, st = (W - 30) / Math.max(1, day.length), bw = Math.max(4, Math.min(34, st - 4));
-    const one = day.length === 1;
-    const b = day.map((x, i) => { const h = (x[key] / mx) * (H - 50); const X = 24 + i * st; return `<rect x="${X}" y="${H - 22 - h}" width="${bw}" height="${Math.max(0, h)}" rx="3" fill="${col}"><title>${x.p}: ${fmt(x[key])}</title></rect>${one || day.length <= 12 ? `<text x="${X + bw / 2}" y="${H - 26 - h}" font-size="10" font-weight="700" text-anchor="middle" fill="#2A1D13">${fmt(x[key])}</text>` : ''}${day.length <= 31 || i % Math.ceil(day.length / 31) === 0 ? `<text x="${X + bw / 2}" y="${H - 7}" font-size="9" text-anchor="middle" fill="#7A6450">${lab(x.p)}</text>` : ''}`; }).join('');
-    return `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${title}</h3>${day.some((x) => x[key]) ? `<svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block"><line x1="20" y1="${H - 22}" x2="${W}" y2="${H - 22}" stroke="#E5D6BD"/>${b}</svg>` : `<div class="mut" style="text-align:center;padding:60px 0">${L('Пока нет продаж', 'გაყიდვები ჯერ არ არის')}</div>`}</div>`; };
+  const MS = S.alang === 'ka' ? ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'] : ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const lab = (p) => DC.g === 'day' ? (+p.slice(8)) + ' ' + MS[+p.slice(5, 7) - 1] : MS[+p.slice(5, 7) - 1] + ' ' + p.slice(2, 4);
+  const nice = (m) => { const e = Math.pow(10, Math.floor(Math.log10(Math.max(1, m)))); const k = m / e; return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * e; };
+  const chart = (title, key, col, fmt, axf) => {
+    const W = 640, H = 300, L0 = 52, B = 40, top = 14; const mx0 = Math.max(...day.map((x) => x[key]), 0); const mx = nice(mx0 / 1.0 || 1);
+    const st = (W - L0 - 8) / Math.max(1, day.length), bw = Math.max(3, Math.min(30, st * 0.72));
+    const y = (v) => top + (H - B - top) * (1 - v / mx);
+    let grid = ''; for (let k = 0; k <= 5; k++) { const v = (mx / 5) * k; grid += `<line x1="${L0}" y1="${y(v)}" x2="${W - 4}" y2="${y(v)}" stroke="#E8DDCB"/><text x="${L0 - 6}" y="${y(v) + 4}" font-size="11" text-anchor="end" fill="#7A6450">${axf(v)}</text>`; }
+    const every = day.length > 16 ? 2 : 1;
+    const b = day.map((x, i) => { const X = L0 + i * st + (st - bw) / 2; const h = (H - B - top) * (x[key] / mx);
+      return `<rect x="${X}" y="${y(x[key])}" width="${bw}" height="${Math.max(0, h)}" fill="${col}" rx="2"><title>${lab(x.p)}: ${fmt(x[key])}</title></rect>${i % every === 0 ? `<text x="${X + bw / 2}" y="${H - B + 16}" font-size="10" text-anchor="end" transform="rotate(-35 ${X + bw / 2} ${H - B + 16})" fill="#5C4632">${lab(x.p)}</text>` : ''}`; }).join('');
+    return `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${title}</h3><svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block">${grid}${b}</svg>
+      <div class="mut" style="text-align:center;font-size:12px">${fmtD(DC.f)} — ${fmtD(DC.t)}${mx0 ? '' : ' · ' + L('продаж пока нет', 'გაყიდვები ჯერ არ არის')}</div></div>`; };
+  const gel = (v) => v >= 100000 ? Math.round(v / 100).toLocaleString('ru-RU') : (v / 100).toFixed(v % 100 ? 2 : 0);
   const CATN = Object.fromEntries((S.A.cats || []).map((c) => [c.id, L(c.name_ru, c.name_ka)]));
   const cat = {}; for (const x of I.cur || []) cat[x.cat] = (cat[x.cat] || 0) + (x.rev || 0);
   const CN = { pizza: L('Пиццы', 'პიცები'), drinks: L('Напитки', 'სასმელები'), beer: L('Пиво', 'ლუდი'), coffee: L('Кофе и чай', 'ყავა და ჩაი') };
@@ -938,8 +951,8 @@ function viewDash() {
   <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'))}
     ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash')}
     ${tile('linear-gradient(135deg,#4DD0C4,#00897B)', money((pm.card || 0) + (pm.online || 0)), L('Карта и онлайн', 'ბარათი და ონლაინ'))}${tile('linear-gradient(135deg,#7E57C2,#4527A0)', money(plat), 'Wolt + Glovo', 'settle')}</div>
-  <div class="g2">${chart(L('Продажи', 'გაყიდვები'), 'g', '#2a78d6', money)}${chart(L('Средний чек', 'საშუალო ჩეკი'), 'avg', '#7CB342', money)}</div>
-  <div class="g2">${pie}${chart(L('Чеки', 'ჩეკები'), 'o', '#D32F2F', (v) => v)}</div>`;
+  <div class="g2">${chart(L('Продажи', 'გაყიდვები'), 'g', '#3F6FD8', money, gel)}${chart(L('Средний чек', 'საშუალო ჩეკი'), 'avg', '#8BC34A', money, gel)}</div>
+  <div class="g2">${pie}${chart(L('Чеки', 'ჩეკები'), 'o', '#D32F2F', (v) => v, (v) => Math.round(v))}</div>`;
 }
 function viewRevenue() {
   const I = S.A.ins; if (!I) return aWait(L('Выручка', 'შემოსავალი'));
