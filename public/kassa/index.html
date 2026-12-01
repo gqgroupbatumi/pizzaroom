@@ -2001,7 +2001,8 @@ document.addEventListener('change', (e) => {
   if (a === 'rIng') { readProdForm(); if (t.value === '__new') { const back = m; ingForm(null, (id) => { S.modal = back; back.data.lines[t.dataset.k].ing = id; const i = S.A.cat.ingredients.find((x) => x.id === id); back.data.lines[t.dataset.k].unit = i.unit === 'g' ? 'g' : i.unit; render(); }); return; }
     m.data.lines[t.dataset.k].ing = t.value; const i = S.A.cat.ingredients.find((x) => x.id === t.value); if (i && !ingUnits(i).some((u) => u[0] === m.data.lines[t.dataset.k].unit)) m.data.lines[t.dataset.k].unit = i.unit; render(); }
   if (a === 'rUnit') { readProdForm(); m.data.lines[t.dataset.k].unit = t.value; render(); }
-  if (a === 'xSup') { const sp = (S.A.sups || []).find((x) => x.name.toLowerCase() === t.value.trim().toLowerCase()); m.data.supplier = t.value; m.data.invoice = val('x_inv');
+  if (a === 'xSup') { const q = t.value.trim().toLowerCase(); const SL = S.A.sups || []; let sp = SL.find((x) => x.name.toLowerCase() === q);
+    if (!sp && q.length >= 2) { const f = SL.filter((x) => x.name.toLowerCase().includes(q)); if (f.length === 1) { sp = f[0]; t.value = sp.name; } } // пара букв — и поставщик подхвачен m.data.supplier = sp ? sp.name : t.value; m.data.invoice = val('x_inv');
     if (sp) { m.data.phone = sp.phone || val('x_ph'); const empty = m.data.lines.every((l) => !l.ing);
       if (empty && sp.items.length) m.data.lines = sp.items.map((id) => S.A.cat.ingredients.find((x) => x.id === id)).filter(Boolean).map((i) => ({ ing: i.id, qty: '', unit: defBuyUnit(i), sum: '' })); render(); } return; }
   if (a === 'xIngQ') { const q = t.value.trim().toLowerCase(); const all = S.A.cat.ingredients.filter((x) => !isPrep(x) && !x.archived);
