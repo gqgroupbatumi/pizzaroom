@@ -178,6 +178,8 @@ globalThis.fetch = _f; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").
   const hook = await handle(new Request('https://pizzaroom.ge/api/tg/hook/sec1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'sec1' }, body: JSON.stringify({ callback_query: { id: 'q1', data: 'ack:' + oid, from: { first_name: 'Линда' }, message: { chat: { id: 222 } } } }) }), env);
   TG2.length = 0; await job();
   ok(hook.status === 200 && !TG2.some((m) => /НЕ ПРИНЯТ/.test(m.text || '')) && (await DB.prepare('SELECT tg_ack_by FROM orders WHERE id = ?').bind(oid).first()).tg_ack_by === 'Линда', 'нажали «Приняли» в Telegram — напоминания прекратились, видно кто принял');
+  { const tk = (await DB.prepare('SELECT track_token FROM orders WHERE id = ?').bind(oid).first()).track_token; const st = (await api('GET', '/api/public/order/' + tk)).data; ok(st.status === 'accepted' && !!st.accepted_at, 'гость на сайте видит «Пиццерия приняла заказ» — отсчёт времени пошёл с момента «Приняли»', st.status); }
+  await DB.prepare('UPDATE orders SET tg_ack_at = NULL, tg_ack_by = NULL WHERE id = ?').bind(oid).run();
   globalThis.fetch = _f2; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run(); }
 ok(r.data.total_tetri === 5000 + 1000, 'сайт: 2 × 25 ₾ + доставка аэропорт 10 ₾ = 60 ₾, цену с сайта сервер не берёт', r.data);
 const tok = r.data.token, siteId = r.data.id;

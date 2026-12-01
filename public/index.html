@@ -1343,7 +1343,7 @@ class Component extends DCLogic {
     };
     const lastDel = (this.state.lastMode || this.state.mode) === 'delivery';
     const TT = lastDel ? Number(D.tmax) || 40 : 15;
-    const LV = this.state.live; const tr = Math.min(LV && LV.created_at ? Math.max(0, (Date.now() - Date.parse(LV.created_at.replace(' ', 'T') + 'Z')) / 60000) : 0, TT);
+    const LV = this.state.live; const T0 = LV && LV.accepted_at ? Date.parse(LV.accepted_at.replace(' ', 'T') + 'Z') : 0; const tr = Math.min(T0 ? Math.max(0, (Date.now() - T0) / 60000) : 0, TT);
     const cookEnd = lastDel ? Math.round(TT * 0.4) : 13;
     const readyEnd = lastDel ? cookEnd + 2 : TT;
     const STL = ({ ru: { sent: 'Заказ отправлен — ждём, пока пиццерия примет', accepted: 'Пиццерия приняла заказ', cooking: 'Пицца готовится', readyPizza: 'Пицца готова — ждёт курьера', ready: 'Готово — можно забирать в пиццерии', onWay: 'Курьер забрал заказ — в пути', delivered: 'Доставлено', pickedUp: 'Заказ получен', mins: 'мин', about: 'примерно через' },
@@ -1368,7 +1368,7 @@ class Component extends DCLogic {
     }
     const wantMs = LV && LV.want_at ? Date.parse(LV.want_at.replace(' ', 'T') + 'Z') : 0;
     const left = outMs ? onLeft : wantMs ? Math.max(1, Math.round((wantMs - Date.now()) / 60000)) : Math.max(1, Math.round(TT - tr));
-    const etaD = outMs ? new Date(outMs + trav * 60000) : wantMs ? new Date(wantMs) : new Date((LV && LV.created_at ? Date.parse(LV.created_at.replace(' ', 'T') + 'Z') : (this.state.orderAt || Date.now())) + TT * 60000);
+    const etaD = outMs ? new Date(outMs + trav * 60000) : wantMs ? new Date(wantMs) : new Date((T0 || Date.now()) + TT * 60000);
     const etaClock = String(etaD.getHours()).padStart(2, '0') + ':' + String(etaD.getMinutes()).padStart(2, '0');
     const finished = !!LV && (LV.status === 'delivered' || LV.status === 'cancelled');
     const blocked = (!isOpen && !(this.state.at && WSL.some((x) => x.v === this.state.at))) || offline;

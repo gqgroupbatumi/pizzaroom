@@ -2545,7 +2545,7 @@ on('GET', '/api/public/order/:token', null, async ({ env, params }) => {
   const st = clientStatus(o);
   const items = await db(env).all('SELECT oi.qty, oi.unit_price_tetri, p.name_ru, p.name_en, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? AND qty > 0', o.id);
   const full = withTotals(Object.assign({}, o, { items }));
-  return { id: o.id, status: st, pay: o.pay_on === 'online' ? ({ created: 'pending', paid: 'paid', failed: 'failed', refunded: 'refunded' }[opay && opay.status] || o.pay_state || 'pending') : null, mode: o.mode, want_at: o.want_at, created_at: o.created_at, accepted_at: o.accepted_at, cooking_at: o.cooking_at, ready_at: o.ready_at, travel: Number(S.delivery.travel) || 20, out_at: o.out_at, delivered_at: o.delivered_at,
+  return { id: o.id, status: st, pay: o.pay_on === 'online' ? ({ created: 'pending', paid: 'paid', failed: 'failed', refunded: 'refunded' }[opay && opay.status] || o.pay_state || 'pending') : null, mode: o.mode, want_at: o.want_at, created_at: o.created_at, accepted_at: o.accepted_at || o.tg_ack_at || null, cooking_at: o.cooking_at, ready_at: o.ready_at, travel: Number(S.delivery.travel) || 20, out_at: o.out_at, delivered_at: o.delivered_at,
     tmin: S.delivery.tmin, tmax: S.delivery.tmax, total_tetri: full.total_tetri, items, lat: o.lat, lng: o.lng, courier_lat: o.courier_lat, courier_lng: o.courier_lng };
 });
 
@@ -2564,7 +2564,7 @@ function clientStatus(o) {
   if (del && o.out_at) return 'onway';
   if (o.ready_at) return 'ready';
   if (o.cooking_at) return 'cooking';
-  if (o.accepted_at || o.paid_at) return 'accepted';
+  if (o.accepted_at || o.paid_at || o.tg_ack_at) return 'accepted'; // пока касса не установлена — «Приняли» в Telegram тоже считается
   return 'received';
 }
 
