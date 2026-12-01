@@ -141,6 +141,8 @@ const tom = (await api('POST', '/api/ingredients', { name: 'Помидор', uni
 const egg = (await api('POST', '/api/ingredients', { name: 'Яйцо', unit: 'pcs' }, manager)).data.id;
 ok((await api('POST', '/api/ingredients', { name: 'помидор', unit: 'g' }, manager)).data.error === 'duplicate', 'второй «Помидор» не создать');
 r = await api('POST', '/api/stock/receipt', { supplier: 'Рынок', invoice: 'N-15', lines: [{ ingredient_id: tom, qty: 10000, total_tetri: 3000 }, { ingredient_id: egg, qty: 30, total_tetri: 1200 }] }, manager);
+{ await api('POST', '/api/stock/receipt', { supplier: 'рынок', supplier_phone: '555 11 22 33', lines: [{ ingredient_id: 'flour', qty: 1000, total_tetri: 200 }] }, manager); const sp = (await api('GET', '/api/suppliers', null, manager)).data; const m = sp.find((x) => x.name === 'Рынок');
+  ok(m && m.phone === '555 11 22 33' && m.n === 2 && m.items.includes('flour') && m.items.length === 3 && sp.filter((x) => /рынок/i.test(x.name)).length === 1, 'поставщик запоминается сам: имя без дублей (регистр не важен), телефон и что привозит', m); }
 ok(r.data.total_tetri === 4200, 'приход по накладной из 2 строк: 42 ₾');
 r = await api('POST', '/api/stock/receipt', { lines: [{ ingredient_id: tom, qty: 10000, total_tetri: 5000 }] }, manager);
 const tomCost = DB.db.prepare('SELECT cost_per_1000_tetri c FROM ingredients WHERE id = ?').get(tom).c;

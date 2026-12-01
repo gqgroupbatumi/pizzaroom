@@ -538,10 +538,12 @@ on('PUT', '/api/prices', 'prices.edit', async ({ env, me, body }) => {
 on('GET', '/api/stock', 'stock.view', async ({ env }) => db(env).all('SELECT * FROM stock_levels ORDER BY name'));
 
 // Приход по накладной: несколько строк, цена пересчитывается по средневзвешенной
+on('GET', '/api/suppliers', 'stock.receipt', async ({ env }) => (await db(env).all('SELECT id, name, phone, items, n, last_at FROM suppliers ORDER BY n DESC, name')).map((x) => Object.assign(x, { items: JSON.parse(x.items || '[]') })));
 on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
   const lines = body.lines || [{ ingredient_id: body.ingredient_id, qty: body.qty, cost_per_1000_tetri: body.cost_per_1000_tetri }];
   if (!lines.length) fail(400, 'empty', 'Добавьте хотя бы одну строку');
-  const supplier = String(body.supplier || '').slice(0, 120) || null; const invoice = String(body.invoice || '').slice(0, 60) || null;
+  const supplier = String(body.supplier || '').trim().slice(0, 120) || null; const invoice = String(body.invoice || '').slice(0, 60) || null;
+  const supPhone = String(body.supplier_phone || '').replace(/[^\d+ ]/g, '').trim().slice(0, 30) || null;
   const stmts = []; let total = 0; const out = [];
   for (const l of lines) {
     const qty = int(l.qty, 'qty'); if (qty <= 0) fail(400, 'bad_qty', 'Количество больше нуля');
@@ -555,6 +557,11 @@ on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
     stmts.push(db(env).stmt('UPDATE ingredients SET cost_per_1000_tetri = ? WHERE id = ?', newCost, ing.id));
     total += lineCost; out.push({ ingredient_id: ing.id, name: ing.name, qty, cost_tetri: lineCost, old_cost_per_1000: ing.cost_per_1000_tetri, new_cost_per_1000: newCost });
   }
+  if (supplier) { // поставщики запоминаются сами: имя, телефон и что обычно привозит
+    const old = (await db(env).all('SELECT * FROM suppliers').catch(() => [])).find((x) => x.name.toLowerCase().replace(/\s+/g, ' ') === supplier.toLowerCase().replace(/\s+/g, ' ')); // кириллица: сравниваем в JS
+    const items = [...new Set([...out.map((x) => x.ingredient_id), ...(old ? JSON.parse(old.items || '[]') : [])])].slice(0, 30);
+    stmts.push(old ? db(env).stmt(`UPDATE suppliers SET phone = COALESCE(?, phone), items = ?, last_at = datetime('now'), n = n + 1 WHERE id = ?`, supPhone, JSON.stringify(items), old.id)
+      : db(env).stmt(`INSERT INTO suppliers (name, phone, items, last_at, n) VALUES (?,?,?,datetime('now'),1)`, supplier, supPhone, JSON.stringify(items))); }
   await db(env).batch(stmts); await refreshComposite(env);
   await audit(env, me.id, 'stock.receipt', 'stock', invoice, { supplier, invoice, total_tetri: total, lines: out });
   // поставка пришла — блюда, остановленные из-за этого ингредиента, сами возвращаются в продажу
@@ -2701,7 +2708,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm66';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm67';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3266,6 +3273,7 @@ async function migrate(env) {
       D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) VALUES ('bakhmaro', 'st_bakhmaro', 1)`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('drinks_v', '9') ON CONFLICT(key) DO UPDATE SET value = '9'`)]);
   }
+  await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
