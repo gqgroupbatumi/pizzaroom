@@ -194,8 +194,8 @@ ok((await api('GET', '/api/public/order/' + tok)).data.status === 'onway', 'кл
 r = await api('POST', `/api/orders/${siteId}/pay`, { method: 'cash' }, cashier);
 ok(r.data.total_tetri === 6000, 'курьер привёз 60 ₾ наличными — оплата в кассе');
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'delivered', 'клиент видит: доставлено');
-for (let i = 0; i < 4; i++) last = await api('POST', '/api/public/order', { name: 'Спам', phone: '555000000', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
-ok(last.status === 429, 'больше 4 заказов за 10 минут с одного адреса — блок (защита от спама)', last.status);
+for (let i = 0; i < 12; i++) last = await api('POST', '/api/public/order', { name: 'Спам', phone: '55500' + String(1000 + i), mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
+ok(last.status === 429, 'больше 12 заказов за 10 минут с одного адреса — блок (защита от спама); 2–3 заказа подряд проходят', last.status);
 r = await api('POST', '/api/public/order', { name: 'Ложный', phone: '555111222', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
 const fakeId = DB.db.prepare(`SELECT id FROM orders WHERE customer_name = 'Спам' LIMIT 1`).get().id;
 ok((await api('POST', `/api/orders/${fakeId}/cancel`, { reason: 'ложный заказ' }, cashier)).status === 200, 'непринятый заказ с сайта кассир отклоняет без менеджера (с причиной)');
@@ -947,8 +947,8 @@ console.log('\nЗащита сайта от ботов и подделки за�
   const raw = async (o) => (await handle(new Request('https://pizzaroom.ge/api/public/order', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.8' }, o), body: JSON.stringify(Object.assign({ el: 9000 }, base)) }), env)).status;
   ok(await raw({}) === 403 && await raw({ origin: 'https://evil.example' }) === 403, 'заказ без адреса нашего сайта или с чужого сайта — отклонён');
   ok((await handle(new Request('https://pizzaroom.ge/api/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{"pin":"1234"}' }), env)).status === 403, 'вход в кассу с чужого сайта невозможен');
-  CLIENT_IP = '198.51.100.9'; for (let i = 0; i < 3; i++) await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }));
-  CLIENT_IP = '198.51.100.10'; ok((await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }))).status === 429, 'с одного номера не больше 3 непринятых заказов за 30 минут (даже с разных адресов)');
+  CLIENT_IP = '198.51.100.9'; const ph3 = []; for (let i = 0; i < 8; i++) ph3.push((await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }))).status);
+  CLIENT_IP = '198.51.100.10'; ok(ph3.slice(0, 3).every((x) => x === 200) && (await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }))).status === 429, 'гость может дозаказать (2–3 заказа подряд проходят), но с одного номера не больше 8 непринятых за 30 минут', ph3);
   const e500 = await handle(new Request('https://pizzaroom.ge/api/orders/abc', { headers: { authorization: 'Bearer fake' } }), env); const j = await e500.json(); ok(!j.detail, 'посторонний не видит подробностей ошибок сервера');
   CLIENT_IP = '10.0.0.3'; }
 console.log('\nАннулирование оплаченного заказа');

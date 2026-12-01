@@ -2430,7 +2430,7 @@ function isOpenNow(open, close) {
   const o = p(open), c = p(close); if (o === c) return true;
   return c > o ? (m >= o && m < c) : (m >= o || m < c);
 }
-const SITE_MAX_PER_10MIN = 4;
+const SITE_MAX_PER_10MIN = 12; // с одного IP (в пиццерии, офисе, одной Wi-Fi сети заказывают многие; гость может дозаказать)
 // Заказ ко времени: клиент выбирает «сегодня 17:00» / «завтра 12:30» (время Батуми). Проверяем: не раньше чем через 30/45 мин, не позже 2 суток, в часы работы.
 function wantAt(S, raw, delivery) {
   const m = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})$/.exec(String(raw || '').trim()); if (!m) fail(400, 'bad_time', 'Выберите время заказа');
@@ -2461,9 +2461,9 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   const name = String(body.name || '').trim().slice(0, 60); if (!name) fail(400, 'no_name', 'Введите имя');
   const phone = String(body.phone || '').replace(/[^\d+]/g, ''); const digits = phone.replace(/\D/g, '').replace(/^995/, '');
   if (!/^5\d{8}$/.test(digits)) fail(400, 'bad_phone', 'Проверьте номер: 9 цифр, начинается с 5');
-  // один номер — не больше 3 непринятых заказов за 30 минут; всего не больше 25 непринятых за 10 минут (волна фальшивых заказов)
+  // один номер — не больше 8 непринятых заказов за 30 минут (гость может дозаказать); всего не больше 25 непринятых за 10 минут (волна фальшивых заказов)
   const byPhone = await D.one(`SELECT COUNT(*) AS n FROM orders WHERE channel = 'site' AND customer_phone = ? AND accepted_at IS NULL AND status != 'cancelled' AND created_at > datetime('now','-30 minutes')`, '+995' + digits);
-  if (byPhone.n >= 3) fail(429, 'too_many', 'С этого номера уже есть заказы, которые ждут кассира. Позвоните нам: ' + S.info.phone);
+  if (byPhone.n >= 8) fail(429, 'too_many', 'С этого номера уже есть заказы, которые ждут кассира. Позвоните нам: ' + S.info.phone);
   const wave = await D.one(`SELECT COUNT(*) AS n FROM orders WHERE channel = 'site' AND accepted_at IS NULL AND status != 'cancelled' AND created_at > datetime('now','-10 minutes')`);
   if (wave.n >= 25) { const k = await D.one(`SELECT value FROM settings WHERE key = 'bot_wave'`); if (!k || Date.parse(JSON.parse(k.value).at) < Date.now() - 3600e3) { await D.run(`INSERT INTO settings (key, value) VALUES ('bot_wave', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify({ at: new Date().toISOString() })); await notify(env, '⚠️ Подозрительно много новых заказов с сайта за 10 минут (25+), касса их не принимает. Возможно, это боты — проверьте кассу. Приём с сайта временно ограничен.'); }
     fail(429, 'too_many', 'Сейчас очень много заказов. Позвоните нам: ' + S.info.phone); }
