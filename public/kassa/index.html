@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+Georgian:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#E3CDA8;--paper:#F4ECDD;--card:#FBF5EA;--white:#fff;--ink:#2A1D13;--muted:#5C4632;--line:#D9C4A2;--y:#FDC134;--red:#C8361F;--redink:#8A2414;--green:#2F6B3A;--greenbg:#DDE7D2;--warn:#8A4A00;--warnbg:#FFF1C9}
+:root{--bg:#DFCAA5;--paper:#EDE1CB;--card:#FFFCF6;--white:#fff;--ink:#2A1D13;--muted:#5C4632;--line:#D9C4A2;--y:#FDC134;--red:#C8361F;--redink:#8A2414;--green:#2F6B3A;--greenbg:#DDE7D2;--warn:#8A4A00;--warnbg:#FFF1C9}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:Inter,"Noto Sans Georgian",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 button{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
@@ -206,6 +206,16 @@ tr.ptot td{font-weight:900;background:#F4EAD6}
   .pos .col{overflow:visible!important;border:0!important;width:100%!important;max-width:none!important;min-height:auto}
   .pos .grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;grid-auto-rows:auto!important}
 }
+
+/* касса и кухня — те же кремовые тона */
+.pos .left{background:#DFCAA5;border-right:1px solid #CDB48A}
+.pos .right{background:#FFFCF6;border-left:1px solid #E0CFB2}
+.pc,.oc,.chans button,.cats button,.search,.qty{background:#FFFCF6}
+.pc{border:1px solid #E9DCC6;box-shadow:0 1px 2px rgba(60,40,15,.05)}
+.oc{border:1px solid #E9DCC6}
+.chans button.on,.cats button.on{background:#1C1917;color:#fff}
+.ln{background:#F4EAD7}
+.tb{font-weight:600}
 /* ───── современная админка (светлая тема) ───── */
 .adm{--ink:#1C1917;--muted:#78716C;--line:#E9DCC6;--card:#FFFCF6;background:#EDE1CB}
 .top.tlight{background:#DFCAA5;color:#1C1917;border-bottom:1px solid #CDB48A}
@@ -579,8 +589,8 @@ function viewShift() {
 }
 function topBar() {
   const inc = S.orders.filter((o) => o.channel === 'site' && !o.accepted_at && o.status === 'open').length;
-  return `<header class="top${S.view === 'admin' ? ' tlight' : ''}"><div class="tl">${S.view === 'admin' ? `<button class="mburg" data-a="mmenu" aria-label="Menu">☰</button>` : ''}<div class="seg tlang">${['ka', 'ru', 'en'].map((k) => `<button class="${S.alang === k ? 'on' : ''}" data-a="alang" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div>
-    ${inc ? `<span class="badge" title="ახალი შეკვეთები საიტიდან">${inc}</span>` : ''}</div><img class="tlogo" src="${S.view === 'admin' ? '/logo-dark.png' : '/logo-light.png'}" alt="Pizza Room"><div class="tr">
+  return `<header class="top tlight"><div class="tl">${S.view === 'admin' ? `<button class="mburg" data-a="mmenu" aria-label="Menu">☰</button>` : ''}<div class="seg tlang">${['ka', 'ru', 'en'].map((k) => `<button class="${S.alang === k ? 'on' : ''}" data-a="alang" data-k="${k}">${k.toUpperCase()}</button>`).join('')}</div>
+    ${inc ? `<span class="badge" title="ახალი შეკვეთები საიტიდან">${inc}</span>` : ''}</div><img class="tlogo" src="/logo-dark.png" alt="Pizza Room"><div class="tr">
     ${APP === 'pos' ? '' : `<button class="tb ${S.view === 'kitchen' ? 'on' : ''}" data-a="goKitchen">${L('Кухня', 'სამზარეულო')}${S.kitchen.filter((o) => !o.later).length ? ' · ' + S.kitchen.filter((o) => !o.later).length : ''}</button>`}
     ${S.me?.role !== 'cook' && APP !== 'kitchen' ? `<button class="tb ${S.view === 'pos' ? 'on' : ''}" data-a="goPos">${L('Касса', 'სალარო')}</button>` : ''}${isBoss() && APP === 'all' ? `<button class="tb ${S.view === 'admin' ? 'on' : ''}" data-a="goAdmin">${L('Админка', 'ადმინი')}</button>` : ''}
     ${S.shift && S.view === 'pos' ? `<button class="tb" data-a="askClose">${L('Закрыть смену', 'ცვლის დახურვა')}</button>` : ''}
