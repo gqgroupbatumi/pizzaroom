@@ -836,12 +836,22 @@ console.log('\n— Онлайн-оплата картой (банк — загл
       if (u.endsWith('/status/order_id')) { const o = FL[q.order_id]; return o ? J({ response_status: 'success', order_status: o.st, amount: String(o.amount), actual_amount: o.st === 'approved' ? String(o.amount) : '', reversal_amount: o.rev || '0' }) : J({ response_status: 'failure', error_code: 1002, error_message: 'Order not found' }); }
       if (u.endsWith('/reverse/order_id')) { FL[q.order_id].st = 'reversed'; FL[q.order_id].rev = String(q.amount); return J({ response_status: 'success', reverse_status: 'approved', reversal_amount: String(q.amount) }); }
       return J({ response_status: 'failure', error_message: 'unknown' }); };
-    await api('PUT', '/api/paygw', { bank: 'flitt' }, owner);
+    ok((await api('GET', '/api/paygw', null, owner)).data.locked === true, 'проверенные ключи заблокированы');
+    ok((await api('PUT', '/api/paygw', { bank: 'flitt' }, owner)).data.error === 'pin_required', 'сменить банк без PIN нельзя');
+    ok((await api('PUT', '/api/paygw', { client_secret: 'hack' }, owner)).data.error === 'pin_required', 'подменить секрет без PIN нельзя');
+    ok((await api('PUT', '/api/paygw', { client_id: 'x1', pin: '0000' }, owner)).data.error === 'bad_pin', 'неверный PIN — отказ');
+    ok(DB.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'paygw.pin_failed'").get().n === 1, 'неверный PIN записан в журнал');
+    ok((await api('PUT', '/api/paygw', { on: false }, owner)).status === 200 && (await api('PUT', '/api/paygw', { on: true }, owner)).data.on === true, 'выключить/включить оплату можно без PIN (ключи не меняются)');
+    await api('PUT', '/api/paygw', { bank: 'flitt', pin: '8264' }, owner);
     ok((await api('GET', '/api/paygw', null, owner)).data.on === false, 'смена банка на Flitt выключает онлайн-оплату до проверки');
     await api('PUT', '/api/paygw', { client_id: '1549901', client_secret: 'wrong' }, owner);
     ok((await api('POST', '/api/paygw/check', {}, owner)).status === 502, 'Flitt: неверный секрет — проверка не проходит');
     await api('PUT', '/api/paygw', { client_secret: 'test' }, owner);
     ok((await api('POST', '/api/paygw/check', {}, owner)).status === 200, 'Flitt: верные ключи — связь есть');
+    for (const p of ['1111', '2222']) await api('PUT', '/api/paygw', { client_id: 'x2', pin: p }, owner);
+    ok((await api('PUT', '/api/paygw', { client_id: 'x3', pin: '8264' }, owner)).data.error === 'pin_locked', '3 неверных PIN за час — изменение ключей заблокировано даже с верным PIN');
+    DB.exec("UPDATE audit_log SET ts = datetime('now', '-2 hours') WHERE action = 'paygw.pin_failed'");
+    ok((await api('GET', '/api/paygw', null, owner)).data.client_id === '1549901', 'ключи не изменились после неверных PIN');
     ok((await api('PUT', '/api/paygw', { on: true }, owner)).data.on === true, 'Flitt включён');
     CLIENT_IP = '198.51.100.81'; const r = await api('POST', '/api/public/order', base);
     ok(r.status === 200 && r.data.pay_url.startsWith('https://pay.flitt.com/'), 'Flitt: клиента ведём на страницу Flitt', r.data);

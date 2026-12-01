@@ -3566,6 +3566,7 @@ async function paySweep(env) {
     } }
 }
 // уведомление банка: только повод проверить статус у самого банка
+const gwLocked = (g) => !!(g.checked && gwReady(g)); // ключи проверены связью с банком — дальше только с PIN
 on('POST', '/api/pay/cb', null, async ({ env, url }) => {
   const ref = String(url.searchParams.get('ref') || '').slice(0, 40); const p = ref ? await db(env).one('SELECT * FROM online_pays WHERE ref = ?', ref) : null;
   if (p) { try { await payCheck(env, p); } catch (e) { console.error('pay_cb', e && e.message); } }
@@ -3575,11 +3576,23 @@ on('GET', '/api/paygw', 'settings.edit', async ({ env, me, request }) => {
   ownerOnly(me); const g = await payGw(env); const o = payOrigin(request);
   const list = await db(env).all(`SELECT p.*, o.customer_name, o.status AS order_status FROM online_pays p LEFT JOIN orders o ON o.id = p.order_id ORDER BY p.id DESC LIMIT 60`);
   const S = await getSettings(env); const c = S.company || {};
-  return { bank: g.bank, client_id: g.client_id, has_secret: !!g.client_secret, has_apikey: !!g.apikey, on: !!g.on && gwReady(g), ready: gwReady(g), checked: g.checked || null,
+  return { locked: gwLocked(g), bank: g.bank, client_id: g.client_id, has_secret: !!g.client_secret, has_apikey: !!g.apikey, on: !!g.on && gwReady(g), ready: gwReady(g), checked: g.checked || null,
     callback: o + '/api/pay/cb', return_url: o + '/', legal: ['terms', 'refund', 'privacy'].map((k) => o + '/' + k), company_ok: !!(c.tin && c.addr_ka), list };
 });
 on('PUT', '/api/paygw', 'settings.edit', async ({ env, me, body }) => {
   ownerOnly(me); const g = await payGw(env);
+  // защита ключей: проверенные ключи меняются только с PIN владельца; неверный PIN — в журнал и в Telegram, после 3 ошибок за час — блок на час
+  const touches = (body.bank != null && body.bank !== g.bank) || (body.client_id != null && String(body.client_id).trim() !== g.client_id) || !!body.client_secret || !!body.apikey;
+  if (touches && gwLocked(g)) {
+    const bad = await db(env).one(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'paygw.pin_failed' AND ts > datetime('now', '-1 hour')`);
+    if (bad && bad.n >= 3) fail(429, 'pin_locked', 'Слишком много неверных PIN — изменение ключей заблокировано на час');
+    if (!body.pin) fail(403, 'pin_required', 'Ключи защищены: нужен ваш PIN');
+    if (await hashPin(String(body.pin), me.pin_salt) !== me.pin_hash) {
+      await audit(env, me.id, 'paygw.pin_failed', 'settings', 'paygw', {});
+      await notify(env, `⚠️ Неверный PIN при попытке изменить ключи онлайн-оплаты (${me.name}).`);
+      fail(403, 'bad_pin', 'Неверный PIN — попытка записана и отправлена владельцу');
+    }
+  }
   if (body.bank != null) { if (!['tbc', 'bog', 'flitt'].includes(body.bank)) fail(400, 'bad_bank', 'Банк: TBC, Bank of Georgia или Flitt'); if (body.bank !== g.bank) { g.bank = body.bank; g.on = false; g.checked = null; } }
   const clean = (v, n) => { const s = String(v || '').trim(); if (s.length > 300 || /\s/.test(s)) fail(400, 'bad_' + n, 'Проверьте поле ' + n + ': без пробелов'); return s; };
   if (body.client_id != null) { const v = clean(body.client_id, 'client_id'); if (v !== g.client_id) { g.client_id = v; g.on = false; g.checked = null; } }
@@ -3593,6 +3606,9 @@ on('PUT', '/api/paygw', 'settings.edit', async ({ env, me, body }) => {
   } else if (body.on === false) g.on = false;
   await secretSet(env, 'paygw', g);
   await audit(env, me.id, 'paygw.change', 'settings', 'paygw', { bank: g.bank, on: g.on, client_id_set: !!g.client_id, secret_changed: !!body.client_secret, apikey_changed: !!body.apikey });
+  if (touches) await notify(env, `🔐 Ключи онлайн-оплаты изменены (${me.name}): банк ${BANKS[g.bank] ? BANKS[g.bank].name : g.bank}. Если это были не вы — срочно смените PIN.`);
+  else if (body.on === false) await notify(env, `⏸ Онлайн-оплата на сайте выключена (${me.name}).`);
+  else if (body.on === true) await notify(env, `✅ Онлайн-оплата на сайте включена (${me.name}).`);
   return { ok: true, on: g.on };
 });
 on('POST', '/api/paygw/check', 'settings.edit', async ({ env, me }) => {
