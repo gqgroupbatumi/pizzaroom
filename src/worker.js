@@ -700,6 +700,9 @@ on('GET', '/api/settings', 'menu.read', async ({ env }) => {
 });
 on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
   const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company'];
+  // раздел «Настройки» (доставка, часы, реквизиты, комиссии, способы оплаты) — только владелец; администратору — налоги в «Прибыли», фонд бонусов в «Зарплатах», акции и комбо
+  if (me.role !== 'owner') { const own = Object.keys(body).filter((k) => !['tax', 'promo', 'combo', 'pay'].includes(k) || (k === 'pay' && Object.keys(body.pay || {}).some((x) => x !== 'poolPct')));
+    if (own.length) fail(403, 'owner_only', 'Настройки меняет только владелец'); }
   for (const k of Object.keys(body)) {
     if (k === 'commissions') {
       for (const [ch, bp] of Object.entries(body.commissions || {})) {
@@ -731,6 +734,7 @@ on('GET', '/api/public/settings', null, async ({ env }) => {
 
 // ссылки на приложение на сайте (приложение принимает только доставку — когда её нет, ссылки прячем)
 on('POST', '/api/site/apps', 'settings.edit', async ({ env, me, body }) => {
+  ownerOnly(me);
   const on = body.on ? '1' : '0';
   await db(env).run(`INSERT INTO settings (key, value) VALUES ('site_apps', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, on);
   await audit(env, me.id, on === '1' ? 'site.apps.on' : 'site.apps.off', 'settings', 'site_apps'); return { apps: on === '1' };
@@ -1481,6 +1485,7 @@ on('GET', '/api/print/status', 'kitchen.view', async ({ env }) => {
     error: err && seen && err.at >= seen ? err.msg : null, created_at: c.at };
 });
 on('POST', '/api/print/key', 'settings.edit', async ({ env, me }) => {
+  ownerOnly(me);
   const key = 'PR-' + randomHex(12).toUpperCase(); await secretSet(env, 'print_key', { hash: await sha256(key), at: isoNow(), from: isoNow(), by: me.id });
   await db(env).run(`DELETE FROM settings WHERE key IN ('print_seen','print_err')`);
   await audit(env, me.id, 'print.key', 'settings', 'print'); return { key };
@@ -1503,6 +1508,7 @@ async function testSummary(env) {
 }
 on('GET', '/api/test', 'settings.edit', async ({ env, me }) => { ownerOnly(me); return testSummary(env); });
 on('POST', '/api/test/mode', 'settings.edit', async ({ env, me, body }) => {
+  ownerOnly(me);
   ownerOnly(me);
   if (body.on) await db(env).run(`INSERT INTO settings (key, value) VALUES ('test_mode', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify({ since: isoNow(), by: me.id }));
   else { await db(env).run(`DELETE FROM settings WHERE key = 'test_mode'`); await db(env).run('UPDATE shifts SET is_test = 0 WHERE is_test = 1 AND closed_at IS NULL'); }

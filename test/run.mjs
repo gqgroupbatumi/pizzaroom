@@ -159,17 +159,17 @@ ok((await api('GET', '/api/menu?channel=hall', null, cashier)).data.some((p) => 
 console.log('\n13. Заказ с сайта → касса → курьер');
 { const h = (new Date(Date.now() + 4 * 3600e3).getUTCHours() + 2) % 24, hh = (x) => String(x % 24).padStart(2, '0') + ':00';
   const INFO = { phone: '+995514888800', wa: '995514888800', lat: 41.64318, lng: 41.61974 };
-  await api('PUT', '/api/settings', { info: { ...INFO, open: hh(h), close: hh(h + 1) } }, manager);
+  await api('PUT', '/api/settings', { info: { ...INFO, open: hh(h), close: hh(h + 1) } }, owner);
   ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'closed', 'в нерабочее время сайт заказ не принимает (проверка на сервере)');
   { const st0 = (await api('GET', '/api/settings', null, manager)).data; const nowH = new Date(Date.now() + 4 * 3600e3); const pad = (x) => String(x).padStart(2, '0'); const before = pad((nowH.getUTCHours() + 23) % 24) + ':' + pad(nowH.getUTCMinutes());
-    await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' }, delivery: Object.assign({}, st0.delivery, { last: before }) }, manager);
+    await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' }, delivery: Object.assign({}, st0.delivery, { last: before }) }, owner);
     const dl = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 99', mode: 'delivery', zone: 'city', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] });
     const pk = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 99', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
     const pub = (await api('GET', '/api/public/settings')).data;
     ok(dl.data.error === 'delivery_paused' && pk.status === 200 && pub.dpause && pub.dpause.reason === 'late', 'после «доставку принимаем до …» — доставка закрыта, самовывоз работает, сайт показывает причину', [dl.data.error, pk.status, pub.dpause]);
     await api('POST', `/api/orders/${pk.data.id}/cancel`, { reason: 'тест' }, manager);
-    await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { last: '' }) }, manager); }
-  await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' } }, manager); }
+    await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { last: '' }) }, owner); }
+  await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' } }, owner); }
 ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '123', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'bad_phone', 'неверный телефон отклонён');
 ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'delivery', zone: 'mars', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'bad_zone', 'несуществующая зона отклонена');
 const TG = []; const _f = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('api.telegram.org')) { TG.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: true, result: {} })); } return _f(u, o); };
@@ -225,8 +225,10 @@ ok((await api('GET', '/api/reports/products?group=month', null, manager)).data.e
 ok((await api('GET', '/api/reports/summary', null, cashier)).status === 403, 'кассир аналитику не видит');
 
 console.log('\n15. Настройки и сотрудники');
+ok((await api('PUT', '/api/settings', { delivery: { zones: [] } }, manager)).data.error === 'owner_only', 'администратор не меняет настройки доставки');
+ok((await api('PUT', '/api/settings', { pay: { transfer: true } }, manager)).data.error === 'owner_only', 'администратор не меняет способы оплаты');
 ok((await api('PUT', '/api/settings', { delivery: { zones: [{ id: 'city', fee: 8, ru: 'Батуми', en: 'Batumi', ka: 'ბათუმი' }], tmin: 30, tmax: 40, aggDisc: 20 } }, cashier)).status === 403, 'кассир не меняет цены доставки');
-ok((await api('PUT', '/api/settings', { delivery: { zones: [{ id: 'city', fee: 8, ru: 'Батуми', en: 'Batumi', ka: 'ბათუმი' }], tmin: 30, tmax: 40, aggDisc: 20 }, commissions: { wolt: 2124 } }, manager)).status === 200, 'менеджер изменил доставку и комиссию');
+ok((await api('PUT', '/api/settings', { delivery: { zones: [{ id: 'city', fee: 8, ru: 'Батуми', en: 'Batumi', ka: 'ბათუმი' }], tmin: 30, tmax: 40, aggDisc: 20 }, commissions: { wolt: 2124 } }, owner)).status === 200, 'владелец изменил доставку и комиссию');
 ok((await api('GET', '/api/public/settings')).data.delivery.zones[0].fee === 8, 'сайт сразу видит новую цену доставки');
 const nino = (await api('GET', '/api/staff', null, owner)).data.find((x) => x.name === 'Нино');
 ok((await api('POST', `/api/staff/${nino.id}/pin`, { pin: '1234' }, owner)).data.error === 'pin_6', 'кассиру 4 цифры нельзя — нужно 6');
@@ -491,9 +493,9 @@ ok((await api('POST', `/api/staff/${r.data.id}/pin`, { pin: '839214' }, manager)
 
 console.log('\n15k. Печать на кухню');
 const papi = async (method, path, key) => { const res = await handle(new Request('https://pizzaroom.ge' + path, { method, headers: { 'content-type': 'application/json', ...(key ? { 'x-print-key': key } : {}) }, body: method === 'GET' ? undefined : '{}' }), env); return { status: res.status, data: await res.json() }; };
-ok((await papi('GET', '/api/print/kitchen', 'PR-WRONG')).status === 401 && (await api('POST', '/api/print/key', {}, cash2)).status === 403, 'без ключа печать недоступна; ключ создаёт только админ');
+ok((await papi('GET', '/api/print/kitchen', 'PR-WRONG')).status === 401 && (await api('POST', '/api/print/key', {}, cash2)).status === 403, 'без ключа печать недоступна; ключ создаёт только владелец');
 ok((await api('GET', '/api/print/status', null, manager)).data.configured === false, 'принтер ещё не подключён');
-const pk = (await api('POST', '/api/print/key', {}, manager)).data.key;
+const pk = (await api('POST', '/api/print/key', {}, ownA)).data.key;
 ok(/^PR-[0-9A-F]{24}$/.test(pk) && (await papi('GET', '/api/print/kitchen', pk)).data.length === 0, 'ключ создан; старые заказы не печатаются задним числом', pk);
 await new Promise((z) => setTimeout(z, 1100));
 r = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-77', items: [{ product_id: 'marg', qty: 2 }] }, cash2);
