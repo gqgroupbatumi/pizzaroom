@@ -2711,7 +2711,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm67';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm68';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3277,6 +3277,11 @@ async function migrate(env) {
       D.stmt(`INSERT INTO settings (key, value) VALUES ('drinks_v', '9') ON CONFLICT(key) DO UPDATE SET value = '9'`)]);
   }
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
+  { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_sub_514'`).catch(() => null);
+    if (!f) { const t = (await secretGet(env, 'tg')) || {}; if (t.token) { await secretSet(env, 'tg', Object.assign({}, t, { subcodes: [...(t.subcodes || []), { code: 'ba31bebb2659', at: Date.now() }] }));
+      await D.run(`INSERT INTO settings (key, value) VALUES ('tg_sub_514', '1') ON CONFLICT(key) DO NOTHING`); } }
+  }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
