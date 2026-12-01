@@ -1197,7 +1197,9 @@ on('POST', '/api/tg/disconnect', 'staff.manage', async ({ env, me }) => {
 on('POST', '/api/tg/sub-link', 'staff.manage', async ({ env, me }) => {
   const s = (await secretGet(env, 'tg')) || {}; if (!s.token || !s.username) fail(400, 'no_bot', 'Сначала подключите Telegram-бота');
   if ((s.subs || []).length >= 5) fail(400, 'too_many', 'Уже 5 получателей — сначала удалите кого-нибудь');
-  const code = randomHex(6); await secretSet(env, 'tg', Object.assign({}, s, { subcode: code, subcode_at: Date.now() })); await audit(env, me.id, 'tg.sub_link', 'settings', 'tg');
+  const code = randomHex(6); const keep = (s.subcodes || []).filter((x) => Date.now() - x.at < 48 * 3600e3).slice(-4); // несколько ссылок сразу — каждая на одного человека
+  if (s.subcode && Date.now() - (s.subcode_at || 0) < 48 * 3600e3) keep.push({ code: s.subcode, at: s.subcode_at });
+  await secretSet(env, 'tg', Object.assign({}, s, { subcodes: [...keep, { code, at: Date.now() }], subcode: null })); await audit(env, me.id, 'tg.sub_link', 'settings', 'tg');
   return { link: `https://t.me/${s.username}?start=o_${code}` };
 });
 on('POST', '/api/tg/sub-remove', 'staff.manage', async ({ env, me, body }) => {
@@ -1225,9 +1227,10 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
   { // дополнительные получатели уведомлений о заказах
     const code = text.startsWith('/start') ? (text.split(/\s+/)[1] || '') : ''; const subs = c.subs || []; const isSub = subs.some((x) => String(x.chat) === chat);
     if (code.startsWith('o_') && chat !== String(c.chat)) {
-      if (c.subcode && code === 'o_' + c.subcode && Date.now() - (c.subcode_at || 0) < 48 * 3600e3 && subs.length < 5) {
+      const okc = [...(c.subcodes || []), ...(c.subcode ? [{ code: c.subcode, at: c.subcode_at }] : [])].find((x) => code === 'o_' + x.code && Date.now() - (x.at || 0) < 48 * 3600e3);
+      if (okc && subs.length < 5) {
         const name = [m.from && m.from.first_name, m.from && m.from.last_name].filter(Boolean).join(' ') || (m.from && m.from.username) || 'Telegram';
-        await secretSet(env, 'tg', Object.assign({}, c, { subs: [...subs.filter((x) => String(x.chat) !== chat), { chat, name, at: isoNow() }], subcode: null })); await audit(env, null, 'tg.sub_added', 'settings', 'tg', { name });
+        await secretSet(env, 'tg', Object.assign({}, c, { subs: [...subs.filter((x) => String(x.chat) !== chat), { chat, name, at: isoNow() }], subcode: c.subcode === okc.code ? null : c.subcode, subcodes: (c.subcodes || []).filter((x) => x.code !== okc.code) })); await audit(env, null, 'tg.sub_added', 'settings', 'tg', { name });
         await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room.\nОтписаться: /stop');
         if (c.chat) await tgSend(env, c.chat, `🔔 ${name} теперь получает уведомления о заказах.`);
       } else await tgSend(env, chat, 'Ссылка устарела или уже использована. Попросите владельца прислать новую.');
