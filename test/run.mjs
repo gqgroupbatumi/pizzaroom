@@ -164,7 +164,11 @@ console.log('\n13. Заказ с сайта → касса → курьер');
   await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' } }, manager); }
 ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '123', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'bad_phone', 'неверный телефон отклонён');
 ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'delivery', zone: 'mars', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'bad_zone', 'несуществующая зона отклонена');
+const TG = []; const _f = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('api.telegram.org')) { TG.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: true, result: {} })); } return _f(u, o); };
+await DB.prepare("INSERT INTO secrets (key, value) VALUES ('tg', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ token: '1:x', chat: '111', subs: [{ chat: '222', name: 'Линда' }] })).run();
 r = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'delivery', zone: 'airport', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 2, price_tetri: 1 }], pay: 'cash' });
+globalThis.fetch = _f; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run();
+{ const t = TG.filter((m) => /новый заказ с сайта/.test(m.text)); ok(t.length === 2 && t.map((m) => m.chat_id).sort().join() === '111,222' && /Маргарита.* × 2 — /.test(t[0].text) && /📞 \+995555123456/.test(t[0].text) && /👤 Гио/.test(t[0].text) && /Руставели 10/.test(t[0].text) && /Итого: /.test(t[0].text) && t[0].parse_mode === 'HTML', 'Telegram: новый заказ — состав с ценами, имя, телефон, адрес; владельцу и подписчикам', t[0] && t[0].text); }
 ok(r.data.total_tetri === 5000 + 1000, 'сайт: 2 × 25 ₾ + доставка аэропорт 10 ₾ = 60 ₾, цену с сайта сервер не берёт', r.data);
 const tok = r.data.token, siteId = r.data.id;
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'received', 'клиент видит: заказ получен');

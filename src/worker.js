@@ -93,6 +93,32 @@ async function notifyOrders(env, text) {
     await Promise.all(to.map((ch) => tgSend(env, ch, 'Pizza Room · ' + text))); } catch (e) { /* уведомление не должно ломать заказ */ }
 }
 
+// Текст нового заказа для Telegram: состав по порядку с ценами, клиент, телефон, адрес, оплата
+async function orderTgText(env, o, head) {
+  const g = (t) => (t / 100).toFixed(2).replace(/\.00$/, '') + ' ₾';
+  const lines = []; const combos = {};
+  for (const it of o.items) {
+    if (it.combo_id) { const k = it.combo_id + ':' + (it.combo_n || 0); (combos[k] = combos[k] || { id: it.combo_id, items: [], sum: 0 }).items.push(`${it.qty > 1 ? it.qty + '× ' : ''}${it.name_ru}`); combos[k].sum += it.qty * it.unit_price_tetri; }
+    else lines.push(`• ${it.name_ru} × ${it.qty} — ${g(it.qty * it.unit_price_tetri)}`);
+  }
+  for (const c of Object.values(combos)) { const cb = await db(env).one('SELECT name_ru FROM combos WHERE id = ?', c.id).catch(() => null); lines.push(`• 🍕 Комбо «${cb ? cb.name_ru : c.id}» — ${g(c.sum)}\n   (${c.items.join(', ')})`); }
+  const pay = o.pay_on === 'online' ? '💳 оплачен онлайн' : o.pay_on === 'card' ? 'картой курьеру / на кассе' : 'наличными';
+  const out = [head, '', ...lines];
+  if (o.discount_tetri) out.push(`Скидка: −${g(o.discount_tetri)}`);
+  if (o.delivery_fee_tetri) out.push(`Доставка: ${g(o.delivery_fee_tetri)}`);
+  out.push(`<b>Итого: ${g(o.total_tetri)}</b> · ${pay}`, '', `👤 ${o.customer_name || '—'}`, `📞 ${o.customer_phone || '—'}`,
+    o.mode === 'delivery' ? `🛵 Доставка: ${o.address || '—'}` : '🏃 Самовывоз из Batumi Mall');
+  if (o.want_at) { const w = new Date(Date.parse(o.want_at.replace(' ', 'T') + 'Z') + 4 * 3600e3).toISOString(); const tL = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); out.push(`⏰ КО ВРЕМЕНИ: ${w.slice(0, 10) === tL ? 'сегодня' : 'завтра'} ${w.slice(11, 16)}`); }
+  const cm = (o.note || '').split(' · ').filter((x) => x && !/^(⏰|მიტანა|გატანა|💳|ბარათით|ნაღდით)/.test(x) && x !== o.address);
+  if (cm.length) out.push(`💬 ${cm.join(' · ')}`);
+  return out.join('\n').replace(/[<>&]/g, (ch) => ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;').replace(/&lt;b&gt;/g, '<b>').replace(/&lt;\/b&gt;/g, '</b>');
+}
+async function notifyOrderFull(env, o, head) {
+  try { const c = await tgConf(env); if (!c.token) return; const s = (await secretGet(env, 'tg')) || {}; const text = await orderTgText(env, o, head);
+    const to = [...new Set([c.chat, ...((s.subs || []).map((x) => x.chat))].filter(Boolean).map(String))];
+    await Promise.all(to.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML' }))); } catch (e) { console.error('tg order', e && e.message); }
+}
+
 async function findStaffByPin(env, pin, roles) {
   const list = await db(env).all('SELECT * FROM staff WHERE active = 1');
   for (const s of list) {
@@ -2438,7 +2464,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
       console.error('pay_start', e && e.message); fail(502, 'pay_failed', 'Не удалось открыть оплату картой. Попробуйте ещё раз или выберите оплату при получении');
     }
   }
-  await notifyOrders(env, `Новый заказ с сайта №${id}: ${(o.total_tetri / 100).toFixed(2)} ₾, ${name}, ${'+995' + digits}${want ? ' · ⏰ КО ВРЕМЕНИ: ' + (want.day === todayL ? 'сегодня ' : 'завтра ') + want.hm : ''}`);
+  await notifyOrderFull(env, o, `🍕 <b>Pizza Room · новый заказ с сайта №${id}</b>`);
   return { id, token, total_tetri: o.total_tetri };
 });
 // «Мой заказ» с другого телефона или после очистки браузера: телефон + номер заказа (за последние 2 суток)
@@ -3398,7 +3424,7 @@ async function payCheck(env, p) {
       const tL = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
       const w = o.want_at ? new Date(Date.parse(o.want_at.replace(' ', 'T') + 'Z') + 4 * 3600e3).toISOString() : null;
       await audit(env, null, 'site.paid_online', 'order', o.id, { ref: p.ref, bank: p.bank, amount_tetri: s.amount });
-      await notifyOrders(env, `Новый заказ с сайта №${o.id}: ${(o.total_tetri / 100).toFixed(2)} ₾ — 💳 ОПЛАЧЕН ОНЛАЙН (${BANKS[p.bank].name}), ${o.customer_name || ''}, ${o.customer_phone || ''}${w ? ' · ⏰ КО ВРЕМЕНИ: ' + (w.slice(0, 10) === tL ? 'сегодня ' : 'завтра ') + w.slice(11, 16) : ''}`);
+      await notifyOrderFull(env, o, `🍕 <b>Pizza Room · новый заказ с сайта №${o.id}</b> — 💳 ОПЛАЧЕН ОНЛАЙН (${BANKS[p.bank].name})`);
     } else if (ch.changes) await notify(env, `✅ Тестовая онлайн-оплата ${(s.amount / 100).toFixed(2)} ₾ прошла (${BANKS[p.bank].name}). Верните её в админке → Онлайн-оплата.`);
   } else if (s.state === 'failed' && p.status === 'created') {
     await D.run(`UPDATE online_pays SET status = 'failed', note = ? WHERE id = ?`, 'Банк: ' + s.raw, p.id);
