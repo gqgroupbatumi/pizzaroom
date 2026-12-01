@@ -1891,7 +1891,9 @@ async function pnlRange(env, from, to, opts = {}) {
   const payP = Promise.all(months.map((mo) => payroll(env, mo)));
   const wasteP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'writeoff' AND ${DT('created_at')} BETWEEN ? AND ?`, from, to);
   const buyP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'receipt' AND delta > 0 AND ${DT('created_at')} BETWEEN ? AND ?`, from, to); // закупки продуктов (приход на склад)
-  const exP = D.all(`SELECT category, SUM(amount_tetri) AS gross, SUM(CASE WHEN vat_included = 1 THEN amount_tetri ELSE 0 END) AS with_vat FROM expenses WHERE deleted = 0 AND date BETWEEN ? AND ? AND date >= ? GROUP BY category`, from, to, startDay);
+  const exP = D.all(`SELECT category, SUM(amount_tetri) AS gross, SUM(CASE WHEN vat_included = 1 THEN amount_tetri ELSE 0 END) AS with_vat FROM expenses WHERE deleted = 0 AND recurring_id IS NULL AND date BETWEEN ? AND ? AND date >= ? GROUP BY category`, from, to, startDay);
+  // ежемесячные (аренда и т.п.) делим по дням месяца — иначе 1-го числа вся аренда падает на один день
+  const recP = D.all(`SELECT category, amount_tetri, vat_included, substr(date,1,7) AS mo FROM expenses WHERE deleted = 0 AND recurring_id IS NOT NULL AND substr(date,1,7) BETWEEN substr(?,1,7) AND substr(?,1,7)`, from, to);
   const settP = opts.sett ? Promise.resolve(opts.sett) : settlementsSummary(env);
   const chansP = D.all('SELECT id, commission_bp FROM channels');
   const [ch, cogsRows, pizRow] = await Promise.all([D.all(`SELECT o.channel, COUNT(*) AS orders, SUM(p.total_tetri) AS total_tetri FROM sales p JOIN orders o ON o.id = p.order_id WHERE ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY o.channel`, from, to),
@@ -1900,7 +1902,12 @@ async function pnlRange(env, from, to, opts = {}) {
     D.one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN products pr ON pr.id = oi.product_id JOIN sales p ON p.order_id = oi.order_id
     WHERE pr.category_id = 'pizza' AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to)]);
   const cogsBy = Object.fromEntries(cogsRows.map((r) => [r.channel, r.c || 0])); const pizzas = pizRow.n;
-  const [sett, chRows, pays, wasteRow, ex] = await Promise.all([settP, chansP, payP, wasteP, exP]);
+  const [sett, chRows, pays, wasteRow, ex0, recRows] = await Promise.all([settP, chansP, payP, wasteP, exP, recP]);
+  const ex = ex0.map((r) => Object.assign({}, r)); const todayD = tbDate();
+  for (const r of recRows) { const md = monthDays(r.mo), ms = `${r.mo}-01`, me = `${r.mo}-${String(md).padStart(2, '0')}`;
+    let a0 = from > ms ? from : ms; if (a0 < startDay) a0 = startDay; let b0 = to < me ? to : me; if (b0 > todayD) b0 = todayD;
+    const k = b0 < a0 ? 0 : Math.min(1, dayDiff(a0, b0) / md); if (!k) continue; const v = Math.round(r.amount_tetri * k);
+    let e = ex.find((x) => x.category === r.category); if (!e) ex.push(e = { category: r.category, gross: 0, with_vat: 0 }); e.gross += v; if (r.vat_included) e.with_vat += v; }
   const realRate = Object.fromEntries(sett.platforms.map((x) => [x.platform, x.real_rate_pct]));
   const chans = Object.fromEntries(chRows.map((c) => [c.id, c.commission_bp / 100]));
   const channels = ch.map((c) => {
