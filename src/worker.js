@@ -116,7 +116,23 @@ async function orderTgText(env, o, head) {
 async function notifyOrderFull(env, o, head) {
   try { const c = await tgConf(env); if (!c.token) return; const s = (await secretGet(env, 'tg')) || {}; const text = await orderTgText(env, o, head);
     const to = [...new Set([c.chat, ...((s.subs || []).map((x) => x.chat))].filter(Boolean).map(String))];
-    await Promise.all(to.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML' }))); } catch (e) { console.error('tg order', e && e.message); }
+    await Promise.all(to.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: '✅ Приняли заказ — больше не напоминать', callback_data: 'ack:' + o.id }]] } }))); } catch (e) { console.error('tg order', e && e.message); }
+}
+
+// Напоминания: заказ с сайта не приняли в кассе и не нажали «Приняли» в Telegram — повторяем каждые 2 минуты (до 6 раз), громко
+// Громкий звук для заказов: человек сохраняет его в Telegram и ставит на чат с ботом
+const SOUND_HELP = '🔔 Громкий звук для новых заказов, чтобы не пропустить:\n1. Нажмите и подержите этот звук → «Сохранить для уведомлений» (Save for Notifications).\n2. Откройте этот чат → нажмите на имя бота вверху → «Уведомления» → «Звук» → выберите «pizzaroom-zakaz».\n3. Проверьте, что чат не в беззвучном режиме и уведомления Telegram разрешены в настройках телефона.\nЕсли заказ не приняли — бот повторит его каждые 2 минуты, пока кто-то не нажмёт «✅ Приняли заказ».';
+async function tgSendSound(env, chat) { const c = await tgConf(env); if (!c.token) return;
+  await tgCall(c.token, 'sendAudio', { chat_id: chat, audio: SITE + '/sound/pizzaroom-zakaz.mp3', title: 'pizzaroom-zakaz', performer: 'Pizza Room', caption: SOUND_HELP }); }
+async function orderReminders(env) {
+  const D = db(env); const c = await tgConf(env); if (!c.token) return;
+  const list = await D.all(`SELECT id, created_at, want_at, tg_rem FROM orders WHERE channel = 'site' AND status = 'open' AND accepted_at IS NULL AND tg_ack_at IS NULL AND COALESCE(pay_state, '') NOT IN ('pending', 'failed')
+    AND created_at <= datetime('now', '-2 minutes') AND created_at > datetime('now', '-3 hours') AND COALESCE(tg_rem, 0) < 6 AND (want_at IS NULL OR want_at <= datetime('now', '+40 minutes'))`).catch(() => []);
+  for (const r of list) {
+    const o = await loadOrder(env, r.id); const min = Math.max(2, Math.round((Date.now() - Date.parse(r.created_at.replace(' ', 'T') + 'Z')) / 60e3));
+    await D.run('UPDATE orders SET tg_rem = COALESCE(tg_rem, 0) + 1 WHERE id = ?', r.id);
+    await notifyOrderFull(env, o, `🚨🚨 <b>ЗАКАЗ №${r.id} НЕ ПРИНЯТ — ждёт уже ${min} мин!</b>\nПозвоните гостю или нажмите «Приняли» ниже`);
+  }
 }
 
 async function findStaffByPin(env, pin, roles) {
@@ -1208,7 +1224,7 @@ on('POST', '/api/tg/connect', 'staff.manage', async ({ env, me, body, request })
   const token = String(body.token || '').trim(); if (!/^\d{6,12}:[\w-]{30,}$/.test(token)) fail(400, 'bad_token', 'Это не похоже на токен бота. Скопируйте его из @BotFather целиком.');
   const who = await tgCall(token, 'getMe'); if (!who.ok) fail(400, 'bad_token', 'Telegram не принял токен — проверьте, что скопировали полностью.');
   const secret = randomHex(16); const code = randomHex(6); const origin = new URL(request.url).origin;
-  const wh = await tgCall(token, 'setWebhook', { url: `${origin}/api/tg/hook/${secret}`, secret_token: secret, allowed_updates: ['message'] });
+  const wh = await tgCall(token, 'setWebhook', { url: `${origin}/api/tg/hook/${secret}`, secret_token: secret, allowed_updates: ['message', 'callback_query'] });
   if (!wh.ok) fail(502, 'webhook', 'Не удалось подключить бота: ' + (wh.description || 'нет ответа от Telegram'));
   await tgCall(token, 'setMyCommands', { commands: [{ command: 'report', description: 'Отчёт за вчера' }, { command: 'today', description: 'Продажи сегодня' }, { command: 'cash', description: 'Сколько наличных в кассе' }, { command: 'advice', description: 'Советник: что сделать' }, { command: 'pin', description: 'Забыл PIN — ссылка на новый' }, { command: 'delivery_off', description: 'Доставку на паузу (нет курьеров)' }, { command: 'delivery_on', description: 'Включить доставку' }, { command: 'help', description: 'Что умеет бот' }] });
   const old = (await secretGet(env, 'tg')) || {};
@@ -1243,6 +1259,17 @@ async function todayText(env) {
 on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) => {
   const c = (await secretGet(env, 'tg')) || {};
   if (!c.secret || params.secret !== c.secret || request.headers.get('x-telegram-bot-api-secret-token') !== c.secret) fail(403, 'forbidden', 'нет');
+  if (body && body.callback_query) { // кнопка «Приняли заказ» в Telegram
+    const q = body.callback_query; const ch = String(q.message && q.message.chat && q.message.chat.id || ''); const ok = ch && (ch === String(c.chat) || (c.subs || []).some((x) => String(x.chat) === ch));
+    const id = Number(String(q.data || '').replace(/^ack:/, ''));
+    if (!ok || !id) { await tgCall(c.token, 'answerCallbackQuery', { callback_query_id: q.id, text: 'Нет доступа' }); return { ok: true }; }
+    const who = [q.from && q.from.first_name, q.from && q.from.last_name].filter(Boolean).join(' ') || 'кто-то';
+    const was = await db(env).one('SELECT tg_ack_at, tg_ack_by FROM orders WHERE id = ?', id);
+    if (was && !was.tg_ack_at) { await db(env).run(`UPDATE orders SET tg_ack_at = datetime('now'), tg_ack_by = ? WHERE id = ?`, who, id); await audit(env, null, 'tg.order_ack', 'order', id, { who });
+      const to = [...new Set([c.chat, ...((c.subs || []).map((x) => x.chat))].filter(Boolean).map(String))]; await Promise.all(to.map((x) => tgSend(env, x, `✅ Заказ №${id} принял(а): ${who}`))); }
+    await tgCall(c.token, 'answerCallbackQuery', { callback_query_id: q.id, text: was && was.tg_ack_at ? 'Уже принят: ' + (was.tg_ack_by || '') : 'Принято! Напоминаний больше не будет' });
+    return { ok: true };
+  }
   const m = body && body.message; if (!m || !m.chat) return { ok: true };
   const chat = String(m.chat.id); const text = String(m.text || '').trim(); const origin = new URL(request.url).origin;
   if (text.startsWith('/start')) {
@@ -1257,12 +1284,13 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
       if (okc && subs.length < 5) {
         const name = [m.from && m.from.first_name, m.from && m.from.last_name].filter(Boolean).join(' ') || (m.from && m.from.username) || 'Telegram';
         await secretSet(env, 'tg', Object.assign({}, c, { subs: [...subs.filter((x) => String(x.chat) !== chat), { chat, name, at: isoNow() }], subcode: c.subcode === okc.code ? null : c.subcode, subcodes: (c.subcodes || []).filter((x) => x.code !== okc.code) })); await audit(env, null, 'tg.sub_added', 'settings', 'tg', { name });
-        await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room.\nОтписаться: /stop');
+        await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room.\nОтписаться: /stop'); await tgSendSound(env, chat);
         if (c.chat) await tgSend(env, c.chat, `🔔 ${name} теперь получает уведомления о заказах.`);
       } else await tgSend(env, chat, 'Ссылка устарела или уже использована. Попросите владельца прислать новую.');
       return { ok: true };
     }
     if (isSub && chat !== String(c.chat)) {
+      if (/^\/sound/.test(text)) { await tgSendSound(env, chat); return { ok: true }; }
       if (/^\/stop/.test(text)) { await secretSet(env, 'tg', Object.assign({}, c, { subs: subs.filter((x) => String(x.chat) !== chat) })); await tgSend(env, chat, 'Вы отписались от уведомлений о заказах.'); }
       else await tgSend(env, chat, 'Сюда приходят новые заказы Pizza Room. Отписаться: /stop');
       return { ok: true };
@@ -1273,6 +1301,7 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
   if (cmd === '/delivery_off' || cmd === '/delivery_on') { const on = cmd === '/delivery_off'; await setDpause(env, null, { on, reason: (text.split(/\s+/)[1] || 'couriers').toLowerCase() });
     await tgSend(env, chat, on ? '⏸ Доставка на паузе. На сайте — только самовывоз. Включить: /delivery_on' : '▶ Доставка снова работает.'); }
   else if (cmd === '/cash') { const cn = await cashNow(env); const cc = await cashConf(env); await tgSend(env, chat, `💵 В кассе сейчас ${(cn.tetri / 100).toFixed(2)} ₾ наличными.${cn.tetri >= cc.alert_tetri ? ' Пора забрать или сдать в банк.' : ''}`); }
+  else if (cmd === '/sound') await tgSendSound(env, chat);
   else if (cmd === '/today') await tgSend(env, chat, await todayText(env));
   else if (cmd === '/report') await tgSend(env, chat, await dailyJob(env, true));
   else if (cmd === '/advice') { const A = await advise(env); const act = A.items.filter((x) => x.kind !== 'info');
@@ -2737,7 +2766,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm68';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm70';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3308,6 +3337,16 @@ async function migrate(env) {
     if (!f) { const t = (await secretGet(env, 'tg')) || {}; if (t.token) { await secretSet(env, 'tg', Object.assign({}, t, { subcodes: [...(t.subcodes || []), { code: 'ba31bebb2659', at: Date.now() }] }));
       await D.run(`INSERT INTO settings (key, value) VALUES ('tg_sub_514', '1') ON CONFLICT(key) DO NOTHING`); } }
   }
+  for (const sql of ['ALTER TABLE orders ADD COLUMN tg_rem INTEGER', 'ALTER TABLE orders ADD COLUMN tg_ack_at TEXT', 'ALTER TABLE orders ADD COLUMN tg_ack_by TEXT']) { try { await D.run(sql); } catch (e) {} }
+  { // кнопка «Приняли» в Telegram: веб-хук должен получать нажатия кнопок (один раз)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_cb_v'`).catch(() => null);
+    if (!f) { const t = (await secretGet(env, 'tg')) || {}; if (t.token && t.secret) { try { const info = await tgCall(t.token, 'getWebhookInfo', {}); const url = info && info.result && info.result.url;
+      if (url) await tgCall(t.token, 'setWebhook', { url, secret_token: t.secret, allowed_updates: ['message', 'callback_query'] }); } catch (e) {} }
+      await D.run(`INSERT INTO settings (key, value) VALUES ('tg_cb_v', '1') ON CONFLICT(key) DO NOTHING`); }
+  }
+  { const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_sound_v'`).catch(() => null);
+    if (!f && env.ASSETS) { await D.run(`INSERT INTO settings (key, value) VALUES ('tg_sound_v', '1') ON CONFLICT(key) DO NOTHING`); const t = (await secretGet(env, 'tg')) || {};
+      for (const ch of [...new Set([t.chat, ...((t.subs || []).map((x) => x.chat))].filter(Boolean).map(String))]) { try { await tgSendSound(env, ch); } catch (e) {} } } }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
@@ -3902,4 +3941,4 @@ async function edgeCached(request, env, ctx) {
   // браузеру — не хранить: иначе Cloudflare (Browser Cache TTL) растягивает до 4 часов и телефоны видят старое меню
   const cli = new Response(out.body, out); cli.headers.set('cache-control', 'no-store'); return cli;
 }
-export default { fetch: (request, env, ctx) => edgeCached(request, env, ctx), scheduled: (event, env, ctx) => ctx.waitUntil(dailyJob(env)) };
+export default { fetch: (request, env, ctx) => edgeCached(request, env, ctx), scheduled: (event, env, ctx) => ctx.waitUntil(event.cron === '*/2 * * * *' ? orderReminders(env) : dailyJob(env)) };

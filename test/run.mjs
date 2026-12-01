@@ -1,7 +1,7 @@
 // Сквозной тест: работа кассы и попытки обмана. Запуск: node test/run.mjs
 import { readFileSync } from 'node:fs';
 import { D1Shim } from './d1shim.mjs';
-import { handle, hashPin } from '../src/worker.js';
+import W, { handle, hashPin } from '../src/worker.js';
 
 const DB = new D1Shim();
 DB.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
@@ -169,6 +169,16 @@ await DB.prepare("INSERT INTO secrets (key, value) VALUES ('tg', ?) ON CONFLICT(
 r = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'delivery', zone: 'airport', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 2, price_tetri: 1 }], pay: 'cash' });
 globalThis.fetch = _f; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run();
 { const t = TG.filter((m) => /новый заказ с сайта/.test(m.text)); ok(t.length === 2 && t.map((m) => m.chat_id).sort().join() === '111,222' && /Маргарита.* × 2 — /.test(t[0].text) && /📞 \+995555123456/.test(t[0].text) && /👤 Гио/.test(t[0].text) && /Руставели 10/.test(t[0].text) && /Итого: /.test(t[0].text) && t[0].parse_mode === 'HTML', 'Telegram: новый заказ — состав с ценами, имя, телефон, адрес; владельцу и подписчикам', t[0] && t[0].text); }
+{ const TG2 = []; const _f2 = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('api.telegram.org')) { TG2.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: true, result: {} })); } return _f2(u, o); };
+  await DB.prepare("INSERT INTO secrets (key, value) VALUES ('tg', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ token: '1:x', chat: '111', secret: 'sec1', subs: [{ chat: '222', name: 'Линда' }] })).run();
+  const oid = r.data.id; await DB.prepare("UPDATE orders SET created_at = datetime('now','-5 minutes'), accepted_at = NULL, tg_ack_at = NULL, tg_rem = 0 WHERE id = ?").bind(oid).run();
+  const job = async () => { let pr; await W.scheduled({ cron: '*/2 * * * *' }, env, { waitUntil: (x) => { pr = x; } }); await pr; };
+  await job(); const rem = TG2.filter((m) => /НЕ ПРИНЯТ/.test(m.text || '') && m.text.includes('№' + oid));
+  ok(rem.length === 2 && rem[0].reply_markup.inline_keyboard[0][0].callback_data === 'ack:' + oid, 'заказ не приняли 5 минут — напоминание с кнопкой «Приняли» всем', rem.length);
+  const hook = await handle(new Request('https://pizzaroom.ge/api/tg/hook/sec1', { method: 'POST', headers: { 'content-type': 'application/json', 'x-telegram-bot-api-secret-token': 'sec1' }, body: JSON.stringify({ callback_query: { id: 'q1', data: 'ack:' + oid, from: { first_name: 'Линда' }, message: { chat: { id: 222 } } } }) }), env);
+  TG2.length = 0; await job();
+  ok(hook.status === 200 && !TG2.some((m) => /НЕ ПРИНЯТ/.test(m.text || '')) && (await DB.prepare('SELECT tg_ack_by FROM orders WHERE id = ?').bind(oid).first()).tg_ack_by === 'Линда', 'нажали «Приняли» в Telegram — напоминания прекратились, видно кто принял');
+  globalThis.fetch = _f2; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run(); }
 ok(r.data.total_tetri === 5000 + 1000, 'сайт: 2 × 25 ₾ + доставка аэропорт 10 ₾ = 60 ₾, цену с сайта сервер не берёт', r.data);
 const tok = r.data.token, siteId = r.data.id;
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'received', 'клиент видит: заказ получен');
