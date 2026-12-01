@@ -726,7 +726,7 @@ on('GET', '/api/public/settings', null, async ({ env }) => {
   const S = await getSettings(env); const p = await activePromo(env, 'site');
   const ap = await db(env).one(`SELECT value FROM settings WHERE key = 'site_apps'`);
   const gw = await payGw(env); const co = S.company || {};
-  return { online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
+  return { online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
 });
 
 // ссылки на приложение на сайте (приложение принимает только доставку — когда её нет, ссылки прячем)
@@ -2790,7 +2790,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm71';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm72';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3354,6 +3354,48 @@ async function migrate(env) {
       D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES ('st_bakhmaro', 'ბახმარო 0,5 ლ · Вода Бахмаро 0,5 л', 'pcs')`), D.stmt(`UPDATE ingredients SET archived = 0 WHERE id = 'st_bakhmaro'`),
       D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) VALUES ('bakhmaro', 'st_bakhmaro', 1)`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('drinks_v', '9') ON CONFLICT(key) DO UPDATE SET value = '9'`)]);
+  }
+  { // 01.12.2026: описания напитков (требование Flitt: у каждого товара описание) — только где описания ещё нет
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v'`).catch(() => null);
+    if (!f) { const DESC = [
+      ['water', 'Чистая питьевая вода без газа', 'სუფთა სასმელი წყალი, უგაზო', 'Still drinking water'],
+      ['bakhmaro', 'Горная вода Бахмаро без газа', 'ბახმაროს მთის წყალი, უგაზო', 'Bakhmaro still mountain water'],
+      ['borjomi', 'Натуральная минеральная вода, газированная', 'ნატურალური მინერალური წყალი, გაზიანი', 'Natural sparkling mineral water'],
+      ['cola', 'Классическая газированная Coca-Cola', 'კლასიკური გაზიანი Coca-Cola', 'Classic sparkling Coca-Cola'],
+      ['sprite', 'Газированный напиток со вкусом лимона и лайма', 'გაზიანი სასმელი ლიმონისა და ლაიმის გემოთი', 'Sparkling lemon-lime soft drink'],
+      ['fanta', 'Газированный апельсиновый напиток', 'გაზიანი ფორთოხლის სასმელი', 'Sparkling orange soft drink'],
+      ['pepsi', 'Классическая газированная Pepsi', 'კლასიკური გაზიანი Pepsi', 'Classic sparkling Pepsi'],
+      ['pepsi_zero', 'Pepsi без сахара', 'Pepsi შაქრის გარეშე', 'Sugar-free Pepsi'],
+      ['kvass', 'Хлебный квас «Лидский»', 'პურის კვასი „ლიდსკი“', 'Lidskiy bread kvass'],
+      ['burakhi', 'Грузинский хлебный напиток бурахи', 'ქართული პურის სასმელი ბურახი', 'Georgian bread drink burakhi'],
+      ['limon_fresh', 'Газированный лимонад со вкусом лайма и мяты', 'გაზიანი ლიმონათი ლაიმისა და პიტნის გემოთი', 'Sparkling lime and mint lemonade'],
+      ['buga', 'Энергетический напиток BUGA, 18+', 'ენერგეტიკული სასმელი BUGA, 18+', 'BUGA energy drink, 18+'],
+      ['icetea_peach', 'Холодный чай со вкусом персика', 'ცივი ჩაი ატმის გემოთი', 'Iced tea, peach'],
+      ['icetea_lemon', 'Холодный чай со вкусом лимона', 'ცივი ჩაი ლიმონის გემოთი', 'Iced tea, lemon'],
+      ['icetea_mango', 'Холодный чай со вкусом манго и ананаса', 'ცივი ჩაი მანგოსა და ანანასის გემოთი', 'Iced tea, mango and pineapple'],
+      ['icetea_berry', 'Холодный чай со вкусом лесных ягод', 'ცივი ჩაი ტყის კენკრის გემოთი', 'Iced tea, forest berries'],
+      ['cappy_apple', 'Яблочный сок Cappy', 'ვაშლის წვენი Cappy', 'Cappy apple juice'],
+      ['cappy_cherry', 'Вишнёвый нектар Cappy', 'ალუბლის ნექტარი Cappy', 'Cappy cherry nectar'],
+      ['cappy_orange', 'Апельсиновый сок Cappy', 'ფორთოხლის წვენი Cappy', 'Cappy orange juice'],
+      ['cappy_berry', 'Нектар Cappy из лесных ягод', 'ტყის კენკრის ნექტარი Cappy', 'Cappy forest berry nectar'],
+      ['cappy_grapefruit', 'Грейпфрутовый сок Cappy с мякотью', 'გრეიფრუტის წვენი Cappy რბილობით', 'Cappy grapefruit juice with pulp'],
+      ['juice', 'Вишнёвый нектар Sandora, большая упаковка', 'ალუბლის ნექტარი Sandora, დიდი შეფუთვა', 'Sandora cherry nectar, large pack'],
+      ['juice_orange', 'Апельсиновый сок Sandora, большая упаковка', 'ფორთოხლის წვენი Sandora, დიდი შეფუთვა', 'Sandora orange juice, large pack'],
+      ['juice_apple', 'Яблочный сок Sandora, большая упаковка', 'ვაშლის წვენი Sandora, დიდი შეფუთვა', 'Sandora apple juice, large pack'],
+      ['heineken', 'Светлое пиво Heineken (Нидерланды), 18+', 'ღია ლუდი Heineken (ნიდერლანდები), 18+', 'Heineken lager (Netherlands), 18+'],
+      ['corona', 'Светлое пиво Corona Extra (Мексика), 18+', 'ღია ლუდი Corona Extra (მექსიკა), 18+', 'Corona Extra lager (Mexico), 18+'],
+      ['staropramen', 'Светлое пиво Staropramen (Чехия), 18+', 'ღია ლუდი Staropramen (ჩეხეთი), 18+', 'Staropramen lager (Czech Republic), 18+'],
+      ['estrella', 'Светлое пиво Estrella Galicia (Испания), 18+', 'ღია ლუდი Estrella Galicia (ესპანეთი), 18+', 'Estrella Galicia lager (Spain), 18+'],
+      ['lowenbrau', 'Светлое пиво Löwenbräu (Германия), 18+', 'ღია ლუდი Löwenbräu (გერმანია), 18+', 'Löwenbräu lager (Germany), 18+'],
+      ['espresso', 'Крепкий кофе из свежемолотых зёрен', 'მაგარი ყავა ახლად დაფქული მარცვლებისგან', 'Strong coffee from freshly ground beans'],
+      ['americano', 'Эспрессо с горячей водой', 'ესპრესო ცხელი წყლით', 'Espresso with hot water'],
+      ['cappuccino', 'Эспрессо с молоком и молочной пенкой', 'ესპრესო რძითა და რძის ქაფით', 'Espresso with milk and milk foam'],
+      ['latte', 'Эспрессо с большим количеством молока', 'ესპრესო დიდი რაოდენობით რძით', 'Espresso with plenty of steamed milk'],
+      ['tea_black', 'Горячий чёрный чай', 'ცხელი შავი ჩაი', 'Hot black tea'],
+      ['tea_green', 'Горячий зелёный чай', 'ცხელი მწვანე ჩაი', 'Hot green tea'],
+      ['tea_berry', 'Горячий чай с ягодами', 'ცხელი ჩაი კენკრით', 'Hot tea with berries']];
+      await D.batch([...DESC.map(([id, ru, ka, en]) => D.stmt(`UPDATE products SET desc_ru = CASE WHEN COALESCE(desc_ru, '') = '' THEN ? ELSE desc_ru END, desc_ka = CASE WHEN COALESCE(desc_ka, '') = '' THEN ? ELSE desc_ka END, desc_en = CASE WHEN COALESCE(desc_en, '') = '' THEN ? ELSE desc_en END WHERE id = ?`, ru, ka, en, id)),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('desc_v', '1') ON CONFLICT(key) DO NOTHING`)]); }
   }
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
