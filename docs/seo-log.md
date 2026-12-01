@@ -26,3 +26,12 @@
   Wolt — Pizza Room Batumi 9,4; madloba.info — карточка ЕСТЬ (3,8, 64 отзыва) и в «ТОП-12 пиццерий Батуми». Просьба от 29.11 «добавить в madloba» была ошибочной.
 - Улучшение: schema.org sameAs (Instagram, Facebook, madloba, Google-карточка по place_id) и hasMap → точная карточка Google; на «О нас» ссылки Instagram/Facebook, «Google» ведёт в карточку с отзывами.
 - Просьба владельцу: madloba — нажать «Are you the owner?» на карточке и поднять рейтинг 3,8 ответами на отзывы.
+
+## 2026-12-01
+- Страницы: /, /ru/, /en/, /menu, /ru/menu, /ru/delivery, /about, /sitemap.xml (57 адресов), /robots.txt — открываются (Parallel, свежая загрузка 28.11–01.12), ошибок нет. Тесты 417/417.
+- Поиск: в индексе Parallel НОВЫЙ сайт pizzaroom.ge (главная KA/RU, /en/delivery) — №1–2 по «პიცა ბათუმი», «პიცის მიტანა ბათუმში», «pizza delivery Batumi» (старая WordPress-копия ушла).
+  Google (WebSearch US) «pizza Batumi»: pizzaroom.ge в топ-15 нет; есть App Store Pizza Room Batumi; лидеры Momento Pizza (Wolt, Яндекс), Pizza Mizza, Pizza Di Roma (Glovo), madloba «Top 6».
+  Карточки: Glovo Pizza Room Batumi (99%), Wolt 9,4, Tripadvisor №2 (4,6/44), Google 4,1/362, madloba 3,8/64, Trip.com 4,0/6.
+  Яндекс Карты: Pizza Room — 176 оценок, но адрес «ул. Зураба Горгиладзе, 85» (ошибка, должно быть 88).
+- Улучшение: на всех 42 страницах пицц (3 языка) — FAQ «сколько стоит / можно с доставкой / самовывоз» с ценой и тарифами доставки из базы, schema.org FAQPage, ссылки на «Доставку» и «Меню».
+- Просьба владельцу: Яндекс Карты — «Исправить информацию» → адрес 88 (сейчас 85).

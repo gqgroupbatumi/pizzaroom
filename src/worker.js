@@ -3655,8 +3655,13 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px s
 <a href="${LP[l]}/">${escH(T.home)}</a> · <a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="/terms?lang=${l}">Terms</a> · <a href="/privacy?lang=${l}">Privacy</a></footer></main></body></html>`;
 }
 const htmlRes = (html, status = 200, maxAge = 300) => new Response(html, { status, headers: Object.assign({ 'content-type': 'text/html; charset=utf-8', 'cache-control': `public, max-age=${maxAge}`, 'content-security-policy': SEO_CSP }, SEC_HEADERS) });
+/* FAQ на странице каждой пиццы: цена, размер, доставка, самовывоз — цифры из базы и настроек доставки */
+const PIZZA_FAQ = {
+  ka: [['რა ღირს პიცა „%N%“?', 'პიცა „%N%“ (%S%) — %P% ₾ საიტზე და Batumi Mall-ში.'], ['შეიძლება „%N%“-ის მიტანა სახლში?', 'დიახ, ბათუმში მიტანა — %CITY% ₾, აეროპორტის რაიონში — %AIR% ₾, დრო — %T% წუთი. შეკვეთა საიტზე ან +995 514 88 88 00.'], ['შეიძლება თვითონ წავიღო?', 'დიახ, უფასოდ — Batumi Mall, ზურაბ გორგილაძის ქ. 88, ყოველდღე 11:00–23:00. პიცა ცხვება შეკვეთისთანავე.']],
+  ru: [['Сколько стоит пицца «%N%»?', 'Пицца «%N%» (%S%) — %P% ₾ на сайте и в Batumi Mall.'], ['Можно заказать «%N%» с доставкой?', 'Да, доставка по Батуми — %CITY% ₾, район аэропорта — %AIR% ₾, время — %T% минут. Заказ на сайте или по телефону +995 514 88 88 00.'], ['Можно забрать самому?', 'Да, бесплатно — Batumi Mall, ул. Зураба Горгиладзе, 88, ежедневно 11:00–23:00. Пиццу готовим сразу после заказа.']],
+  en: [['How much is the %N% pizza?', '%N% pizza (%S%) costs %P% GEL on the website and at Batumi Mall.'], ['Can I get %N% delivered?', 'Yes — delivery in Batumi is %CITY% GEL, airport area %AIR% GEL, in %T% minutes. Order online or call +995 514 88 88 00.'], ['Can I pick it up myself?', 'Yes, free — Batumi Mall, 88 Zurab Gorgiladze St, daily 11:00–23:00. Every pizza is baked right after you order.']] };
 async function seoPizza(env, l, slug) {
-  const cat = await seoCatalog(env); const T = SEO_T[l];
+  const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]); const T = SEO_T[l];
   let p = cat.pizzas.find((x) => slugOf(x) === slug);
   if (!p) { const byId = cat.pizzas.find((x) => x.id === slug); if (byId) return Response.redirect(`${SITE}${LP[l]}/pizza/${slugOf(byId)}`, 301); return null; }
   const n = NM(p, l), d = DS(p, l), pr = gelS(p.price_tetri), path = `/pizza/${slugOf(p)}`, img = photoOf(p);
@@ -3664,8 +3669,13 @@ async function seoPizza(env, l, slug) {
   const ld = [{ '@context': 'https://schema.org', '@type': 'Product', name: n, description: d, image: SITE + img, brand: { '@type': 'Brand', name: 'Pizza Room' }, category: 'Pizza',
     offers: { '@type': 'Offer', price: pr, priceCurrency: 'GEL', availability: p.in_stock ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock', url: SITE + LP[l] + path, seller: { '@id': SITE + '/#restaurant' } } },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: T.menu, item: `${SITE}${LP[l]}/menu` }, { '@type': 'ListItem', position: 3, name: n, item: SITE + LP[l] + path }] }];
+  const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, dflt) => { const z = Z.find((x) => x.id === id); return z ? z.fee : dflt; };
+  const size = String(p.size || '33 см').replace(/см/g, T.cm);
+  const faq = PIZZA_FAQ[l].map((qa) => qa.map((s) => s.split('%N%').join(n).replace('%S%', size).replace('%P%', pr).replace('%CITY%', fee('city', 7)).replace('%AIR%', fee('airport', 10)).replace('%T%', `${D.tmin || 35}–${D.tmax || 40}`)));
+  ld.push({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) });
   const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › <a href="${LP[l]}/menu">${escH(T.menu)}</a> › ${escH(n)}</nav>
 <h1>${escH(l === 'ru' ? 'Пицца ' + n : l === 'en' ? n + ' pizza' : n)}</h1><div class="hero"><img src="${escH(img)}" alt="${escH(n)} — Pizza Room Batumi" width="600" height="600"><div><p>${escH(d)}</p><p><small>${escH(String(p.size || '33 см').replace(/см/g, T.cm))}</small></p><div class="price">${pr} ₾</div><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p><p>${escH(T.del)}<br>${escH(T.pick)}</p></div></div>
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(SEO_P[l].del)} →</a> · <a href="${LP[l]}/menu">${escH(T.menu)} →</a></p>
 <h2>${escH(T.other)}</h2><div class="grid">${others}</div>`;
   return htmlRes(seoShell(l, { title: T.ptitle(n, pr), desc: T.pdesc(n, d), path, body, ld }));
 }
