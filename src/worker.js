@@ -2796,7 +2796,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm72';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm73';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3402,6 +3402,12 @@ async function migrate(env) {
       ['tea_berry', 'Горячий чай с ягодами', 'ცხელი ჩაი კენკრით', 'Hot tea with berries']];
       await D.batch([...DESC.map(([id, ru, ka, en]) => D.stmt(`UPDATE products SET desc_ru = CASE WHEN COALESCE(desc_ru, '') = '' THEN ? ELSE desc_ru END, desc_ka = CASE WHEN COALESCE(desc_ka, '') = '' THEN ? ELSE desc_ka END, desc_en = CASE WHEN COALESCE(desc_en, '') = '' THEN ? ELSE desc_en END WHERE id = ?`, ru, ka, en, id)),
         D.stmt(`INSERT INTO settings (key, value) VALUES ('desc_v', '1') ON CONFLICT(key) DO NOTHING`)]); }
+  }
+  { // 02.12.2026: «Барбекю» → «Барбекю с беконом» (владелец); описание — как в печатном меню
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'bbq_bacon_v'`).catch(() => null);
+    if (!f) await D.batch([D.stmt(`UPDATE products SET name_ru = 'Барбекю с беконом', name_ka = 'ბარბექიუ ბეკონით', name_en = 'BBQ with bacon',
+        desc_ru = 'Пицца-соус, моцарелла, бекон, помидоры, лук, соус барбекю', desc_ka = 'პიცის სოუსი, მოცარელა, ბეკონი, პომიდორი, ხახვი, ბარბექიუს სოუსი', desc_en = 'Pizza sauce, mozzarella, bacon, tomatoes, onion, BBQ sauce' WHERE id = 'bbq'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('bbq_bacon_v', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
