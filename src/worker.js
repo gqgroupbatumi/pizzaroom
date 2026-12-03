@@ -1485,10 +1485,10 @@ on('GET', '/api/print/status', 'kitchen.view', async ({ env }) => {
     error: err && seen && err.at >= seen ? err.msg : null, created_at: c.at };
 });
 on('POST', '/api/print/key', 'settings.edit', async ({ env, me }) => {
-  ownerOnly(me);
+  if (!['owner', 'manager'].includes(me.role)) fail(403, 'owner_only', 'Только владелец или администратор');
   const key = 'PR-' + randomHex(12).toUpperCase(); await secretSet(env, 'print_key', { hash: await sha256(key), at: isoNow(), from: isoNow(), by: me.id });
   await db(env).run(`DELETE FROM settings WHERE key IN ('print_seen','print_err')`);
-  await audit(env, me.id, 'print.key', 'settings', 'print'); return { key };
+  await audit(env, me.id, 'print.key', 'settings', 'print'); if (me.role !== 'owner') await notify(env, `🖨 Подключена программа печати (новый ключ) — ${me.name}.`); return { key };
 });
 on('POST', '/api/print/test', 'kitchen.view', async ({ env }) => {
   await db(env).run(`INSERT INTO settings (key, value) VALUES ('print_test', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, isoNow()); return { ok: true };
