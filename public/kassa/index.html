@@ -612,7 +612,7 @@ function orderCard(o) {
       ${o.customer_name ? `<span class="mut">${esc(o.customer_name)} · ${esc(o.customer_phone || '')}</span>` : ''}
       ${o.note && o.channel === 'site' ? `<span class="mut">${esc(o.note)}</span>` : ''}
       <span class="row between"><span class="mut">${hhmm(o.created_at)}${st ? ' · ' + st : ''}</span><b>${money(o.total_tetri)}</b></span></button>
-    ${incoming ? `<div class="row"><button class="b by sm" style="flex:1" data-a="accept" data-id="${o.id}">მიღება · სამზარეულოში</button><button class="b bo sm" data-a="reject" data-id="${o.id}">უარი</button></div>` : ''}
+    ${incoming ? `<button class="b by" style="width:100%;min-height:52px;font-size:17px" data-a="accept" data-id="${o.id}">✓ მიღება · სამზარეულოში</button>` : ''}
     ${inKitchen(o) ? `<div class="row">${!o.ready_at ? `<button class="b bd sm" style="flex:1;min-height:44px" data-a="stage" data-st="ready" data-id="${o.id}">✓ მზადაა</button>` : isDel(o) ? `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="out" data-id="${o.id}">🛵 კურიერს გადაეცა</button>` : `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="delivered" data-id="${o.id}">🤝 გაცემულია</button>`}</div>` : ''}
   </div>`;
 }
