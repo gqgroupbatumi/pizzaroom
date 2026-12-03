@@ -2277,7 +2277,7 @@ async function balancedPrices(env, lists, pct) {
     return { list: r.L, cost: r.C, price: Math.round(r.L * (1 - d) / 100) * 100 }; });
 }
 
-const PIZZA_IDS = new Set(['carb', 'pep', 'pepgrill', 'chorizo', 'diablo', 'marg', 'hawaii', 'bbq', 'chbbq', 'ranch', 'five', 'premium', 'salmon', 'burger']);
+const PIZZA_IDS = new Set(['carb', 'pep', 'pepgrill', 'chorizo', 'diablo', 'marg', 'hawaii', 'bbq', 'chbbq', 'ranch', 'five', 'premium', 'salmon', 'burger', 'tuna']);
 function setDesc(nm, ids, l) { const k = 'name_' + l; const N = (id) => (nm[id] && (nm[id][k] || nm[id].name_ru)) || id;
   const pz = ids.filter((id) => PIZZA_IDS.has(id)).map(N); const cnt = {}; ids.filter((id) => !PIZZA_IDS.has(id)).forEach((id) => { cnt[id] = (cnt[id] || 0) + 1; });
   return pz.join(', ') + ' + ' + Object.entries(cnt).map(([id, n]) => (n > 1 ? n + ' × ' : '') + N(id)).join(', '); }
@@ -2813,7 +2813,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm73';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm74';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3425,6 +3425,27 @@ async function migrate(env) {
     if (!f) await D.batch([D.stmt(`UPDATE products SET name_ru = 'Барбекю с беконом', name_ka = 'ბარბექიუ ბეკონით', name_en = 'BBQ with bacon',
         desc_ru = 'Пицца-соус, моцарелла, бекон, помидоры, лук, соус барбекю', desc_ka = 'პიცის სოუსი, მოცარელა, ბეკონი, პომიდორი, ხახვი, ბარბექიუს სოუსი', desc_en = 'Pizza sauce, mozzarella, bacon, tomatoes, onion, BBQ sauce' WHERE id = 'bbq'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('bbq_bacon_v', '1') ON CONFLICT(key) DO NOTHING`)]);
+  }
+  { // 03.12.2026: новая пицца «Пицца с тунцом» — 31 ₾ в зале; Wolt/Glovo как у пицц за 31 ₾; рецепт: соус, моцарелла, красный лук, тунец
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'tuna_v'`).catch(() => null);
+    if (!f) {
+      const ing = await D.all(`SELECT id, name FROM ingredients WHERE archived = 0 AND unit = 'g'`).catch(() => []);
+      const find = (re) => (ing.find((i) => re.test(i.name)) || {}).id;
+      const onion = find(/красн[а-я]* лук|лук красн|წითელი ხახვი|red onion/i) || find(/^лук|ხახვი|onion/i);
+      const like = await D.one(`SELECT price_tetri FROM prices WHERE product_id = 'carb' AND price_list = 'wolt'`).catch(() => null);
+      const lg = await D.one(`SELECT price_tetri FROM prices WHERE product_id = 'carb' AND price_list = 'glovo'`).catch(() => null);
+      const pack = await D.one(`SELECT pack_ing, pack_qty, pack_mode FROM products WHERE id = 'carb'`).catch(() => null);
+      const st = [D.stmt(`INSERT INTO products (id, category_id, name_ka, name_en, name_ru, desc_ka, desc_en, desc_ru, size, photo, sort, active) VALUES ('tuna', 'pizza', 'თინუსის პიცა', 'Tuna pizza', 'Пицца с тунцом',
+          'პიცის სოუსი, მოცარელა, წითელი ხახვი, თინუსი', 'Pizza sauce, mozzarella, red onion, tuna', 'Пицца-соус, моцарелла, красный лук, тунец', '33 см', '/img/pizza-tuna-c-600.webp', 12, 1) ON CONFLICT(id) DO NOTHING`),
+        D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES ('tuna', 'Тунец · თინუსი', 'g')`),
+        ...[['base', 3100], ['wolt', (like && like.price_tetri) || 3900], ['glovo', (lg && lg.price_tetri) || 3900], ['bolt', (like && like.price_tetri) || 3900]].map(([pl, v]) => D.stmt('INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?,?,?) ON CONFLICT(product_id, price_list) DO NOTHING', 'tuna', pl, v)),
+        // тесто, соус и сыр — столько же, сколько в «Пепперони» (тесто может считаться в штуках)
+        D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) SELECT 'tuna', ingredient_id, qty FROM recipes WHERE product_id = 'pep' AND ingredient_id IN ('dough', 'sauce', 'mozz')`),
+        ...[['tuna', 100]].concat(onion ? [[onion, 40]] : []).map(([i, q]) => D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) SELECT 'tuna', ?, ? WHERE EXISTS (SELECT 1 FROM ingredients WHERE id = ?)`, i, q, i)),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v', '1') ON CONFLICT(key) DO NOTHING`)];
+      if (pack && pack.pack_ing) st.push(D.stmt('UPDATE products SET pack_ing = ?, pack_qty = ?, pack_mode = ? WHERE id = ?', pack.pack_ing, pack.pack_qty, pack.pack_mode, 'tuna'));
+      await D.batch(st);
+    }
   }
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
