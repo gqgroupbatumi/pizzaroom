@@ -686,7 +686,7 @@ function viewModal() {
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b br" style="flex:1" data-a="rGo">უარი</button></div></div></div>`;
   if (m.type === 'paid') return `<div class="modal"><div class="mbox"><h3>გადახდილია · ${money(m.o.total_tetri)}</h3>
     ${m.no ? `<div class="ok" style="font-size:18px">ჩეკი № <b style="font-size:26px">${esc(m.no)}</b></div><span class="mut" style="font-size:13px">ნომერს პროგრამა თავად ანიჭებს — ყოველ დილით 101-დან. შეკვეთა უკვე სამზარეულოშია.</span>` : '<div class="ok">✓ შეკვეთა სამზარეულოშია</div>'}
-    <div class="row"><button class="b bo" style="flex:1" data-a="print">ჩეკის ბეჭდვა</button><button class="b by" style="flex:1" data-a="mClose">ახალი შეკვეთა</button></div></div></div>`;
+    <button class="b by" style="width:100%;min-height:54px;font-size:18px" data-a="mClose">ახალი შეკვეთა</button></div></div>`;
   if (m.type === 'close') return `<div class="modal"><div class="mbox"><h3>ცვლის დახურვა</h3><p class="mut" style="margin:0;font-size:14px;line-height:1.5">დაითვალეთ ნაღდი ფული ყუთში და შეიყვანეთ თანხა. რამდენი უნდა იყოს, მოლარე ვერ ხედავს — შედარებას მფლობელი იღებს.</p>
     ${(() => { const u = S.orders.filter((x) => x.channel === 'delivery' && x.pay_on && x.status === 'sent'); return u.length ? `<div class="err">⚠ კურიერს ჯერ არ ჩაუბარებია ${u.length} შეკვეთის ფული: ${u.map((x) => '№ ' + x.id + ' — ' + money(x.total_tetri)).join(', ')}. ჯერ მონიშნეთ გადახდა.</div>` : ''; })()}
     <label class="l">ნაღდი ფული ყუთში, ₾<input id="cnt" class="f" type="number" min="0" step="0.05" inputmode="decimal"></label>
