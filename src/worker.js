@@ -4042,4 +4042,6 @@ async function edgeCached(request, env, ctx) {
   // браузеру — не хранить: иначе Cloudflare (Browser Cache TTL) растягивает до 4 часов и телефоны видят старое меню
   const cli = new Response(out.body, out); cli.headers.set('cache-control', 'no-store'); return cli;
 }
-export default { fetch: (request, env, ctx) => edgeCached(request, env, ctx), scheduled: (event, env, ctx) => ctx.waitUntil(event.cron === '*/2 * * * *' ? orderReminders(env) : dailyJob(env)) };
+// ссылка, скопированная из сообщения с точкой/запятой на конце (pizzaroom.ge/kassa. , /pos.-) → правильный адрес
+const staffFix = (request) => { const u = new URL(request.url); const m = u.pathname.match(/^\/(kassa|pos|kitchen)(?:[^A-Za-z0-9/][^/]*)\/?$/); if (!m) return null; u.pathname = '/' + m[1] + '/'; return Response.redirect(u.toString(), 301); };
+export default { fetch: (request, env, ctx) => staffFix(request) || edgeCached(request, env, ctx), scheduled: (event, env, ctx) => ctx.waitUntil(event.cron === '*/2 * * * *' ? orderReminders(env) : dailyJob(env)) };
