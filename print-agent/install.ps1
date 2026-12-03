@@ -13,6 +13,8 @@ Write-Host ''
 # 1. Ключ
 Write-Host '1) Ключ принтера: админка → Настройки → «Печать на кухню» → «Создать ключ».'
 $key = ''
+$old = Join-Path $dst 'config.json'
+if (Test-Path $old) { try { $oc = Get-Content $old -Raw -Encoding UTF8 | ConvertFrom-Json; if ($oc.key -match '^PR-[0-9A-F]{24}$') { $v = Read-Host ('   Программа уже установлена. Enter = оставить прежний ключ, или вставьте новый'); if ($v.Trim() -eq '') { $key = $oc.key } else { $key = $v.Trim().ToUpper() } } } catch {} }
 while ($key -notmatch '^PR-[0-9A-F]{24}$') {
   $key = (Read-Host '   Вставьте ключ (правая кнопка мыши = вставить) и нажмите Enter').Trim().ToUpper()
   if ($key -notmatch '^PR-[0-9A-F]{24}$') { Write-Host '   Ключ должен выглядеть так: PR-ABC123... (27 знаков). Попробуйте ещё раз.' -ForegroundColor Red; continue }
@@ -25,24 +27,28 @@ while ($key -notmatch '^PR-[0-9A-F]{24}$') {
 }
 Write-Host '   [OK] Ключ подошёл' -ForegroundColor Green
 
-# 2. Принтер
-Write-Host ''
-Write-Host '2) Выберите кухонный принтер:'
+# 2. Принтеры: кухня и касса
 $printers = @(Get-CimInstance Win32_Printer | Select-Object -ExpandProperty Name)
 if ($printers.Count -eq 0) { Write-Host '   В Windows нет ни одного принтера. Установите драйвер Xprinter и запустите снова.' -ForegroundColor Red; Read-Host 'Enter — выход'; exit 1 }
-$def = 0
-for ($i = 0; $i -lt $printers.Count; $i++) {
-  if ($printers[$i] -match 'XP|Xprinter|80|POS|Receipt') { if ($def -eq 0) { $def = $i + 1 } }
-  Write-Host ('   ' + ($i + 1) + ') ' + $printers[$i])
+function Pick($title, $def) {
+  Write-Host ''
+  Write-Host $title -ForegroundColor Yellow
+  for ($i = 0; $i -lt $printers.Count; $i++) { Write-Host ('   ' + ($i + 1) + ') ' + $printers[$i]) }
+  $n = 0
+  while ($n -lt 1 -or $n -gt $printers.Count) {
+    $q = if ($def) { "   Номер принтера (Enter = $def)" } else { '   Номер принтера' }
+    $v = Read-Host $q
+    if ($v -eq '' -and $def) { $n = $def } else { [int]::TryParse($v, [ref]$n) | Out-Null }
+  }
+  Write-Host ('   [OK] ' + $printers[$n - 1]) -ForegroundColor Green
+  return $n
 }
-$n = 0
-while ($n -lt 1 -or $n -gt $printers.Count) {
-  $q = if ($def) { "   Номер принтера (Enter = $def)" } else { '   Номер принтера' }
-  $v = Read-Host $q
-  if ($v -eq '' -and $def) { $n = $def } else { [int]::TryParse($v, [ref]$n) | Out-Null }
-}
-$printer = $printers[$n - 1]
-Write-Host ('   [OK] ' + $printer) -ForegroundColor Green
+$def = 0; for ($i = 0; $i -lt $printers.Count; $i++) { if ($printers[$i] -match 'XP|Xprinter|80|POS|Receipt') { if ($def -eq 0) { $def = $i + 1 } } }
+$nk = Pick '2) КУХОННЫЙ принтер (туда идёт бланк только с пиццами):' $def
+$def2 = 0; for ($i = 0; $i -lt $printers.Count; $i++) { if ($i -ne ($nk - 1) -and $printers[$i] -match 'XP|Xprinter|80|POS|Receipt') { if ($def2 -eq 0) { $def2 = $i + 1 } } }
+if ($def2 -eq 0) { $def2 = $nk }
+$nc = Pick '3) Принтер КАССЫ (чек кассира и чек клиента). Если принтер один — выберите тот же номер:' $def2
+$printer = $printers[$nk - 1]; $printer2 = $printers[$nc - 1]
 
 # 3. Копируем программу
 New-Item -ItemType Directory -Force -Path $dst | Out-Null
@@ -50,19 +56,25 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $
 Start-Sleep -Milliseconds 500
 foreach ($f in 'agent.ps1', 'printer.cs', 'start.vbs') { Copy-Item (Join-Path $src $f) (Join-Path $dst $f) -Force }
 Get-ChildItem $dst | Unblock-File -ErrorAction SilentlyContinue
-$cfg = @{ servers = $servers; key = $key; printer = $printer; font = 'Sylfaen'; width = 576; copies = 1 }
+$cfg = @{ servers = $servers; key = $key; printer = $printer; printer2 = $printer2; font = 'Sylfaen'; width = 576; copies = 1 }
 [IO.File]::WriteAllText((Join-Path $dst 'config.json'), ($cfg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
 
 # 4. Пробная печать
 Write-Host ''
-Write-Host '3) Пробная печать…'
+Write-Host '4) Пробная печать…'
 try {
   Add-Type -TypeDefinition ([IO.File]::ReadAllText((Join-Path $dst 'printer.cs'))) -ReferencedAssemblies System.Drawing
   $t = [string[]]@('PIZZA ROOM', 'სამზარეულოს პრინტერი ჩართულია', 'Принтер кухни подключён', '', (Get-Date -Format 'dd.MM.yyyy HH:mm'))
   $s = [single[]]@(22, 13, 13, 8, 10); $b = [bool[]]@($true, $true, $false, $false, $false); $a = [string[]]@('c', 'c', 'c', 'c', 'c')
   $l = [bool[]]@($false, $false, $false, $true, $false); $iv = [bool[]]@($false, $false, $false, $false, $false)
   [PRPrint]::Ticket($printer, $t, $s, $b, $a, $l, $iv, 'Sylfaen', 576, $true, 'Pizza Room test')
-  Write-Host '   [OK] Отправлено на принтер — должен выйти бланк «Принтер кухни подключён».' -ForegroundColor Green
+  Write-Host '   [OK] Кухня: должен выйти бланк «Принтер кухни подключён».' -ForegroundColor Green
+  if ($printer2 -ne $printer) {
+    $t2 = [string[]]@('PIZZA ROOM', 'სალაროს პრინტერი ჩართულია', 'Принтер КАССЫ подключён', '', (Get-Date -Format 'dd.MM.yyyy HH:mm'))
+    [PRPrint]::Ticket($printer2, $t2, $s, $b, $a, $l, $iv, 'Sylfaen', 576, $true, 'Pizza Room test')
+    Write-Host '   [OK] Касса: должен выйти бланк «Принтер КАССЫ подключён».' -ForegroundColor Green
+  }
+  Write-Host '   Если бланки вышли не там (перепутаны) — запустите USTANOVIT.bat ещё раз и поменяйте номера.' -ForegroundColor Yellow
 } catch { Write-Host ('   Не получилось напечатать: ' + $_) -ForegroundColor Red }
 
 # 5. Автозапуск

@@ -51,10 +51,12 @@ function PrintJob($j) {
     $b[$i] = [bool]$x.b; $a[$i] = [string]$x.a; $ln[$i] = [bool]$x.line; $iv[$i] = [bool]$x.inv
   }
   $copies = if ($cfg.copies) { [int]$cfg.copies } else { 1 }
-  for ($c = 0; $c -lt $copies; $c++) { [PRPrint]::Ticket($cfg.printer, $t, $s, $b, $a, $ln, $iv, $font, $width, $true, 'Pizza Room ' + $j.no) }
+  $pr = $cfg.printer
+  if ($cfg.printer2 -and ($j.kind -eq 'cashier' -or $j.kind -eq 'client')) { $pr = $cfg.printer2 }
+  for ($c = 0; $c -lt $copies; $c++) { [PRPrint]::Ticket($pr, $t, $s, $b, $a, $ln, $iv, $font, $width, $true, 'Pizza Room ' + $j.no) }
 }
 
-Log ('start, printer: ' + $cfg.printer)
+Log ('start, kitchen: ' + $cfg.printer + ' | cashier: ' + $cfg.printer2)
 $fails = 0
 while ($true) {
   try {
