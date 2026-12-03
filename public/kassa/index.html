@@ -1235,8 +1235,8 @@ function viewPrintMenu() {
   <div style="flex:1 1 420px;min-width:0;display:flex;flex-direction:column;gap:14px;overflow-x:auto">${pages.map((h) => `<div style="width:397px;height:561.5px;overflow:hidden;border-radius:6px;box-shadow:0 2px 10px rgba(60,40,15,.18);flex:none"><div style="transform:scale(.5);transform-origin:0 0">${h}</div></div>`).join('')}</div></div>`;
 }
 function pmPrint() {
-  const w = window.open('', '_blank'); if (!w) return toast(L('Разрешите всплывающие окна для печати', 'დაუშვით ამომხტარი ფანჯრები'));
-  w.document.write(`<!doctype html><html lang="ka"><head><meta charset="utf-8"><title>Pizza Room — меню A4</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Georgian:wght@400;600;700;800&display=swap"><style>@page{size:A4;margin:0}html,body{margin:0;background:#888}.pmpg{margin:0 auto 12px}@media print{html,body{background:none}.pmpg{margin:0;page-break-after:always;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>${pmPages().join('')}<script>Promise.all([document.fonts ? document.fonts.ready : 0, ...[...document.images].map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r})})]).then(function(){setTimeout(function(){window.print()},300)})<\/script></body></html>`);
+  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; fr.setAttribute('data-pm', '1'); document.body.appendChild(fr); const w = fr.contentWindow;
+  w.document.write(`<!doctype html><html lang="ka"><head><meta charset="utf-8"><title>Pizza Room — меню A4</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+Georgian:wght@400;600;700;800&display=swap"><style>@page{size:A4;margin:0}html,body{margin:0;background:#888}.pmpg{margin:0 auto 12px}@media print{html,body{background:none}.pmpg{margin:0;page-break-after:always;-webkit-print-color-adjust:exact;print-color-adjust:exact}}</style></head><body>${pmPages().join('')}<script>Promise.all([document.fonts ? document.fonts.ready : 0, ...[...document.images].map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r})})]).then(function(){setTimeout(function(){window.focus();window.print();setTimeout(function(){parent.document.querySelectorAll("iframe[data-pm]").forEach(function(f){f.remove()})},60000)},300)})<\/script></body></html>`);
   w.document.close();
 }
 function viewMenu() {
@@ -2477,7 +2477,7 @@ document.addEventListener('click', (e) => {
     case 'sndOn': ac(); S.needSound = false; ring('std'); return render();
     case 'kAck': S.kack.add(Number(d.id)); store.set('pr_kack', [...S.kack].slice(-200).join(',')); return render();
     case 'xlsx': return exportXlsx();
-    case 'prt': return printAdmin();
+    case 'prt': return S.view === 'admin' && S.atab === 'printmenu' ? pmPrint() : printAdmin();
     case 'schMonth': { const [y, mm] = S.A.smonth.split('-').map(Number); const dt = new Date(Date.UTC(y, mm - 1 + Number(d.k), 1)); S.A.smonth = dt.toISOString().slice(0, 7); return openAdmin('staff'); }
     case 'schCell': { const G = S.A.sched; const cur = (G.days[d.p] || {})[d.d] || ''; const order = ['', 'W', 'O', 'V', 'S']; const next = order[(order.indexOf(cur) + 1) % order.length];
       (G.days[d.p] ||= {}); if (next) G.days[d.p][d.d] = next; else delete G.days[d.p][d.d]; render();
