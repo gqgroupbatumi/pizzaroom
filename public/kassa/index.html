@@ -563,7 +563,7 @@ function printReceipt(o, method) {
     <div>--------------------------------</div><div class="r" style="font-weight:700;font-size:15px"><span>სულ</span><span>${money(o.total_tetri)}</span></div><div>გადახდა: ${{ cash: 'ნაღდი', card: 'ბარათი', online: 'გადარიცხვა', platform: CH[o.channel] }[method] || ''}</div><div>--------------------------------</div><div class="c">შეუკვეთეთ pizzaroom.ge-ზე — უფრო იაფია, ვიდრე აპლიკაციებში</div><div class="c" style="margin-top:6px">ჩეკი არ მოგცეს? პიცა ჩვენზეა — pizzaroom.ge<br>Не дали чек? Пицца за наш счёт</div></div>`;
   window.print();
 }
-const accept = (o) => act(async () => { await api('POST', `/api/orders/${o.id}/accept`); await loadOrders(); selectOrder(o.id); toast('შეკვეთა № ' + o.id + ' მიღებულია'); });
+const accept = (o) => act(async () => { await api('POST', `/api/orders/${o.id}/accept`); await loadOrders(); if (S.orderId === o.id) newOrder(); toast('შეკვეთა მიღებულია და გაიგზავნა სამზარეულოში · გადახდა — როცა სტუმარი მოვა'); });
 const stage = (o, st) => act(async () => { await api('POST', `/api/orders/${o.id}/stage`, { stage: st }); await loadOrders(); });
 function selectOrder(id) { S.orderId = id; S.order = S.orders.find((o) => o.id === id) || null; S.draft = []; if (S.order && S.order.channel !== S.channel) { S.channel = S.order.channel === 'site' ? 'hall' : S.order.channel; loadMenu().then(render); } render(); }
 function newOrder() { S.order = null; S.orderId = null; S.draft = []; S.ext = ''; render(); }
@@ -607,13 +607,14 @@ function orderCard(o) {
   return `<div class="oc ${incoming ? 'new' : ''} ${o.id === S.orderId ? 'sel' : ''}">
     <button data-a="sel" data-id="${o.id}" style="text-align:left;display:flex;flex-direction:column;gap:5px">
       <span class="row between"><span class="chip ch-${o.channel}">${esc(CH[o.channel])}${o.external_id ? ' · ' + esc(o.external_id) : ''}</span>${o.want_at ? `<span class="chip" style="background:#C0392B;color:#fff" title="${L('Кухня начнёт за ' + (o.mode === 'delivery' ? 40 : 20) + ' мин', 'სამზარეულო დაიწყებს ' + (o.mode === 'delivery' ? 40 : 20) + ' წუთით ადრე')}">⏰ ${L('к', '')} ${hhmm(o.want_at)}</span>` : ''}${o.pay_state === 'paid' ? `<span class="chip" style="background:#2F6B3A;color:#fff">💳 ${L('Оплачено онлайн', 'გადახდილია ონლაინ')}</span>` : ''}<b>№ ${esc(String(o.rno || o.id))}</b></span>
-      ${o.pay_state === 'paid' || (o.pay_on === 'online' && o.status === 'paid') ? '<span class="chip" style="background:#2F6B3A;color:#fff;align-self:flex-start">💳 გადახდილია ონლაინ</span>' : o.status === 'paid' ? '<span class="chip" style="background:#E6F0E2;color:#2F6B3A;align-self:flex-start">✓ გადახდილია</span>' : ''}
+      ${o.pay_state === 'paid' || (o.pay_on === 'online' && o.status === 'paid') ? '<span class="chip" style="background:#2F6B3A;color:#fff;align-self:flex-start">💳 გადახდილია ონლაინ</span>' : o.status === 'paid' ? '<span class="chip" style="background:#E6F0E2;color:#2F6B3A;align-self:flex-start">✓ გადახდილია</span>' : o.channel === 'site' && o.accepted_at ? '<span class="chip" style="background:#C0392B;color:#fff;align-self:flex-start">💰 გადასახდელია ადგილზე' + (o.pay_on === 'card' ? ' · ბარათი' : o.pay_on === 'cash' ? ' · ნაღდი' : '') + '</span>' : ''}
       <span style="font-size:13px;line-height:1.4">${items || '—'}</span>
       ${o.customer_name ? `<span class="mut">${esc(o.customer_name)} · ${esc(o.customer_phone || '')}</span>` : ''}
       ${o.note && o.channel === 'site' ? `<span class="mut">${esc(o.note)}</span>` : ''}
       <span class="row between"><span class="mut">${hhmm(o.created_at)}${st ? ' · ' + st : ''}</span><b>${money(o.total_tetri)}</b></span></button>
     ${incoming ? `<button class="b by" style="width:100%;min-height:52px;font-size:17px" data-a="accept" data-id="${o.id}">✓ მიღება · სამზარეულოში</button>` : ''}
-    ${inKitchen(o) ? `<div class="row">${!o.ready_at ? `<button class="b bd sm" style="flex:1;min-height:44px" data-a="stage" data-st="ready" data-id="${o.id}">✓ მზადაა</button>` : isDel(o) ? `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="out" data-id="${o.id}">🛵 კურიერს გადაეცა</button>` : `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="delivered" data-id="${o.id}">🤝 გაცემულია</button>`}</div>` : ''}
+    ${o.channel === 'site' && o.accepted_at && o.status !== 'paid' && o.pay_state !== 'paid' && o.id !== S.orderId ? `<button class="b bd sm" style="width:100%;min-height:44px" data-a="sel" data-id="${o.id}">💰 გადახდა · ${money(o.total_tetri)}</button>` : ''}
+    ${inKitchen(o) ? `<div class="row">${!o.ready_at ? `<button class="b bd sm" style="flex:1;min-height:44px" data-a="stage" data-st="ready" data-id="${o.id}">✓ მზადაა</button>` : isDel(o) ? `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="out" data-id="${o.id}">🛵 კურიერს გადაეცა</button>` : o.status === 'paid' || o.pay_state === 'paid' ? `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="delivered" data-id="${o.id}">🤝 გაცემულია</button>` : '<span class="mut" style="flex:1;text-align:center;font-size:13px">ჯერ გადახდა → შემდეგ გაცემა</span>'}</div>` : ''}
   </div>`;
 }
 function viewPos() {
@@ -963,7 +964,7 @@ function viewSales() {
 }
 /* 💰 Выручка: сколько, откуда (зал, доставка, сайт, Wolt, Glovo) и как платят */
 /* ── наглядно: кольцо + плитки с иконками (даже когда продаж ещё нет) ── */
-function ring(items, center, sub) {
+function donut(items, center, sub) {
   const tot = items.reduce((t, x) => t + Math.max(0, x.v), 0);
   if (tot) return donut(items, center, sub).replace(/<div style="display:flex;flex-direction:column;gap:6px;min-width:200px">[\s\S]*<\/div><\/div>$/, '</div>');
   return `<svg viewBox="0 0 180 180" width="180" height="180"><circle cx="90" cy="90" r="62" fill="none" stroke="#EADBC2" stroke-width="32"/><text x="90" y="88" text-anchor="middle" font-size="15" font-weight="900" fill="#2A1D13">${esc(center || '0')}</text><text x="90" y="106" text-anchor="middle" font-size="11" fill="#7A6450">${L('пока нет продаж', 'გაყიდვები ჯერ არ არის')}</text></svg>`;
@@ -978,14 +979,14 @@ function visChannels(chans, rev, own, P, prevBy, NM) {
   const it = keys.map((k) => { const c = by[k] || { orders: 0, revenue_tetri: 0 }; const pv = (prevBy[k] || {}).revenue_tetri;
     return { l: NM[k] || k, v: c.revenue_tetri, c: CHCOL[k], i: CHIC[k], t: money(c.revenue_tetri), s: c.orders + ' ' + L('зак.', 'შეკვ.') + (c.orders ? ' · ' + L('чек', 'ჩეკი') + ' ' + money(Math.round(c.revenue_tetri / c.orders)) : '') + (S.A.range !== 'all' && pv != null ? ' ' + cmp(c.revenue_tetri, pv) : '') }; });
   return `<div class="card"><h3 style="margin:0">📊 ${L('Откуда заказы', 'საიდან შეკვეთები')}</h3><span class="mut" style="font-size:13px">${L('Свои каналы', 'საკუთარი არხები')}: <b>${shareP(own, rev)}%</b> · Wolt + Glovo: <b>${shareP(rev - own, rev)}%</b></span>
-    <div class="vis">${ring(it, money(rev), L('выручка', 'შემოსავალი'))}${tiles(it, rev)}</div></div>`;
+    <div class="vis">${donut(it, money(rev), L('выручка', 'შემოსავალი'))}${tiles(it, rev)}</div></div>`;
 }
 function visPay(pm, payTot, siteN, onlN) {
   const PC = { cash: '#06D6A0', card: '#3A86FF', online: '#FF6B35', platform: '#00C2E8' }; const PI = { cash: '💵', card: '💳', online: '🌐', platform: '🛵' };
   const keys = ['cash', 'card', 'online', 'platform', ...Object.keys(pm).filter((k) => !PC[k] && k !== 'transfer')];
   const it = keys.map((k, i) => { const m = pm[k] || { n: 0, rev: 0 }; return { l: PAYNM()[k] || k, v: m.rev, c: PC[k] || PAL[i], i: PI[k] || '•', t: money(m.rev), s: m.n + ' ' + L('зак.', 'შეკვ.') }; });
   return `<div class="card"><h3 style="margin:0">💳 ${L('Как платят', 'როგორ იხდიან')}</h3><span class="mut" style="font-size:13px">${L('Заказов с сайта', 'საიტის შეკვეთები')}: <b>${siteN}</b> · ${L('оплачено онлайн', 'ონლაინ გადახდილი')}: <b>${onlN}</b></span>
-    <div class="vis">${ring(it, money(payTot), L('оплачено', 'გადახდილი'))}${tiles(it, payTot)}</div></div>`;
+    <div class="vis">${donut(it, money(payTot), L('оплачено', 'გადახდილი'))}${tiles(it, payTot)}</div></div>`;
 }
 /* витрина товаров: фото, место, сколько продано, доля, прибыль */
 const thumb = (id, em) => { const u = phOf(id); return u ? `<img class="th" src="${u}" width="34" height="34" alt="" loading="lazy">` : `<span class="th">${em || '🍕'}</span>`; };
@@ -994,7 +995,7 @@ function prodShow(rows, T, kind) {
   if (!rows.length) return `<div class="card"><div class="mut" style="padding:30px;text-align:center;font-size:17px">${kind === 'pizza' ? '🍕' : '🥤'} ${L('За этот период продаж нет', 'ამ პერიოდში გაყიდვები არ არის')}</div></div>`;
   const mx = Math.max(1, ...rows.map((r) => r.qty)); const med = ['🥇', '🥈', '🥉'];
   const top = rows.slice(0, 7); const rest = rows.slice(7).reduce((a, r) => a + r.qty, 0);
-  const pie = ring([...top.map((r, i) => ({ l: r.name, v: r.qty, c: PAL[i % PAL.length] })), ...(rest ? [{ l: L('Остальные', 'დანარჩენი'), v: rest, c: '#C9B79C' }] : [])], T.qty + ' ' + L('шт', 'ც'), L('продано', 'გაყიდულია'));
+  const pie = donut([...top.map((r, i) => ({ l: r.name, v: r.qty, c: PAL[i % PAL.length] })), ...(rest ? [{ l: L('Остальные', 'დანარჩენი'), v: rest, c: '#C9B79C' }] : [])], T.qty + ' ' + L('шт', 'ც'), L('продано', 'გაყიდულია'));
   const leg = `<div style="display:flex;flex-direction:column;gap:6px;min-width:200px;flex:1">${top.map((r, i) => `<div class="row" style="gap:8px;font-size:14px"><i style="width:12px;height:12px;border-radius:3px;background:${PAL[i % PAL.length]};flex:none"></i>${thumb(r.id, kind === 'pizza' ? '🍕' : '🥤')}<span style="flex:1">${esc(r.name)}</span><b>${shareP(r.qty, T.qty)}%</b></div>`).join('')}${rest ? `<div class="row" style="gap:8px;font-size:14px"><i style="width:12px;height:12px;border-radius:3px;background:#C9B79C;flex:none"></i><span style="flex:1">${L('Остальные', 'დანარჩენი')}</span><b>${shareP(rest, T.qty)}%</b></div>` : ''}</div>`;
   return `<div class="card"><h3 style="margin:0 0 8px">${kind === 'pizza' ? '🍕 ' + L('Какие пиццы берут', 'რომელ პიცებს იღებენ') : '🥤 ' + L('Какие напитки берут', 'რომელ სასმელებს იღებენ')}</h3><div class="vis">${pie}${leg}</div></div>
   <div class="card"><h3 style="margin:0 0 10px">🏆 ${L('Рейтинг продаж', 'გაყიდვების რეიტინგი')}</h3><div class="pgrid">${rows.map((r, i) => { const ph = phOf(r.id);
@@ -1033,7 +1034,7 @@ function viewDash() {
   const CN = { pizza: L('Пиццы', 'პიცები'), drinks: L('Напитки', 'სასმელები'), beer: L('Пиво', 'ლუდი'), coffee: L('Кофе и чай', 'ყავა და ჩაი') };
   const catIt = Object.entries(cat).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ l: CN[k] || CATN[k] || k, v, c: PAL[i % PAL.length] }));
   const catTot = catIt.reduce((a, x) => a + x.v, 0);
-  const pie = `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${L('Категории', 'კატეგორიები')}</h3><div class="vis" style="justify-content:center">${ring(catIt, money(catTot), L('продажи', 'გაყიდვები'))}<div style="display:flex;flex-direction:column;gap:6px;min-width:170px">${catIt.map((x) => `<div class="row" style="gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:${x.c}"></i><span style="flex:1">${esc(x.l)}</span><b>${money(x.v)}</b> <span class="mut">${shareP(x.v, catTot)}%</span></div>`).join('')}</div></div></div>`;
+  const pie = `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${L('Категории', 'კატეგორიები')}</h3><div class="vis" style="justify-content:center">${donut(catIt, money(catTot), L('продажи', 'გაყიდვები'))}<div style="display:flex;flex-direction:column;gap:6px;min-width:170px">${catIt.map((x) => `<div class="row" style="gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:${x.c}"></i><span style="flex:1">${esc(x.l)}</span><b>${money(x.v)}</b> <span class="mut">${shareP(x.v, catTot)}%</span></div>`).join('')}</div></div></div>`;
   return `<h1 style="margin-bottom:0">${L('Главная', 'მთავარი')}</h1>${periodBar()}
   <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics', 'sales')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'), null, 'avg')}
     ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales', 'orders')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash', 'cash')}
