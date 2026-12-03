@@ -523,8 +523,16 @@ await api('POST', `/api/print/kitchen/${po}/again`, {}, cash2); // как был
   const r3 = await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'cola', qty: 1 }] }, cash2); const did = r3.data.id;
   await api('POST', `/api/orders/${did}/pay`, { method: 'cash', tendered_tetri: 999900 }, cash2);
   const dj = (await papi('GET', '/api/print/kitchen', pk)).data.filter((x) => x.id === did);
-  ok(dj.length === 1 && dj[0].kind === 'cashier', 'заказ только из напитков: на кухню ничего, только чек кассиру', dj.map((x) => x.kind));
+  ok(dj.length === 2 && dj[0].kind === 'cashier' && dj[1].kind === 'client', 'заказ только из напитков: на кухню ничего, чек кассиру и чек клиенту', dj.map((x) => x.kind));
   ok(!(await api('GET', '/api/kitchen', null, cash2)).data.some((x) => x.id === did), 'заказ только из напитков не появляется на экране кухни');
+  ok(js.some((x) => x.kind === 'client') && js.find((x) => x.kind === 'client').lines.some((l) => /გმადლობთ/.test(l.t || '')), 'третий чек — для клиента, с «спасибо»');
+  ok((await api('GET', '/api/orders', null, cash2)).data.some((x) => x.id === mid), 'оплаченный заказ остаётся у кассира в текущих');
+  await api('POST', `/api/orders/${mid}/stage`, { stage: 'ready' }, cash2);
+  ok((await api('GET', '/api/orders', null, cash2)).data.find((x) => x.id === mid).ready_at, 'кассир отметила «готов» — видно в текущих');
+  await api('POST', `/api/orders/${mid}/stage`, { stage: 'delivered' }, cash2);
+  ok(!(await api('GET', '/api/orders', null, cash2)).data.some((x) => x.id === mid), 'после «отдали» заказ уходит из текущих');
+  const td = (await api('GET', '/api/pos/today', null, cash2)).data;
+  ok(td.orders.some((x) => x.id === mid) && td.total_tetri > 0 && td.by_method.cash > 0, 'история дня: заказ и выручка за сегодня видны кассиру');
   for (const id of [mid, did]) await papi('POST', `/api/print/kitchen/${id}/done`, pk); }
 { CLIENT_IP = '203.0.113.90'; const so = await api('POST', '/api/public/order', { name: 'Ко времени', phone: '+995 555 70 70 70', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] }); CLIENT_IP = '10.0.0.3';
   ok(so.status === 200, 'заказ ко времени создан', so.data); const sid = so.data.id;

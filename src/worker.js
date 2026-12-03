@@ -1439,6 +1439,11 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     if (o.address) K.push({ t: String(o.address).slice(0, 200), s: 11 });
     if (o.note) K.push({ t: '>> ' + String(o.note).slice(0, 300), s: 11 });
     jobs.push({ id: o.id, no, kind: 'cashier', lines: K });
+    // 3) чек для клиента — тот же состав и суммы, с реквизитами и «спасибо»
+    if (!only) { const C = K.map((x) => Object.assign({}, x)); C[0] = { t: 'PIZZA ROOM', s: 16, b: 1, a: 'c' };
+      C.splice(1, 0, { t: 'შპს პიცარუმი · ს/კ 445521016', s: 9, a: 'c' }, { t: 'ბათუმი, ზ. გორგილაძის 88 · Batumi Mall', s: 9, a: 'c' }, { t: '+995 514 88 88 00 · pizzaroom.ge', s: 9, a: 'c' });
+      C.push({ line: 1 }, { t: 'გმადლობთ! · Спасибо! · Thank you!', s: 11, b: 1, a: 'c' });
+      jobs.push({ id: o.id, no, kind: 'client', lines: C }); }
   }
   return jobs;
 }
@@ -2576,10 +2581,12 @@ async function withStages(env, rows) {
 function clientStatus(o) {
   if (o.status === 'cancelled') return 'cancelled';
   const del = o.mode === 'delivery';
-  if (del ? (o.out_at && (o.delivered_at || o.paid_at)) : (o.ready_at && (o.paid_at || o.delivered_at))) return 'delivered';
+  const ago = (t) => t ? (Date.now() - Date.parse(String(t).replace(' ', 'T') + (String(t).endsWith('Z') ? '' : 'Z'))) / 60000 : 0;
+  if (del ? (o.delivered_at || (o.out_at && ago(o.out_at) > 120)) : o.delivered_at) return 'delivered';
   if (del && o.out_at) return 'onway';
   if (o.ready_at) return 'ready';
-  if (o.cooking_at) return 'cooking';
+  // кассир принял → бланк сразу ушёл на кухню: через минуту клиент видит «Пицца готовится»
+  if (o.cooking_at || (o.accepted_at && ago(o.accepted_at) >= 1) || (!o.accepted_at && o.paid_at && ago(o.paid_at) >= 1 && o.channel !== 'site')) return 'cooking';
   if (o.accepted_at || o.paid_at || o.tg_ack_at) return 'accepted'; // пока касса не установлена — «Приняли» в Telegram тоже считается
   return 'received';
 }
@@ -2587,11 +2594,21 @@ function clientStatus(o) {
 // Касса: входящие и открытые заказы, этапы
 on('GET', '/api/orders', 'order.create', async ({ env }) => {
   try { await paySweep(env); } catch (e) {}
-  const rows = await db(env).all(`SELECT * FROM orders WHERE (status IN ('open','sent') AND COALESCE(pay_state, '') NOT IN ('pending','failed')) OR (channel = 'site' AND status = 'paid' AND delivered_at IS NULL AND paid_at > datetime('now','-1 day') AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'delivered')) ORDER BY id DESC LIMIT 80`);
+  const rows = await db(env).all(`SELECT *, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = orders.id) AS rno FROM orders WHERE (status IN ('open','sent') AND COALESCE(pay_state, '') NOT IN ('pending','failed')) OR (status = 'paid' AND delivered_at IS NULL AND paid_at > datetime('now','-14 hours') AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'delivered')
+      AND NOT ((mode = 'delivery' OR channel IN ('delivery','wolt','glovo','bolt')) AND (out_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'out')))) ORDER BY id DESC LIMIT 80`);
   const ids = rows.map((r) => r.id); if (!ids.length) return [];
   await withStages(env, rows);
   const items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids);
   return rows.map((o) => withTotals(Object.assign(o, { items: items.filter((i) => i.order_id === o.id) })));
+});
+// История за сегодня для кассира: только просмотр, только текущий день (по Тбилиси)
+on('GET', '/api/pos/today', 'order.create', async ({ env }) => {
+  const rows = await db(env).all(`SELECT p.order_id AS id, p.method, p.total_tetri, p.created_at, o.channel, o.mode, o.external_id, f.fiscal_number AS rno
+    FROM payments p JOIN orders o ON o.id = p.order_id LEFT JOIN fiscal_receipts f ON f.order_id = p.order_id
+    WHERE date(datetime(p.created_at, '+4 hours')) = date(datetime('now', '+4 hours')) AND o.status != 'cancelled' AND COALESCE(o.is_test, 0) = 0 ORDER BY p.id DESC`);
+  const ids = rows.map((r) => r.id); const items = ids.length ? await db(env).all(`SELECT oi.order_id, oi.qty, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND oi.order_id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
+  const by = {}; let total = 0; for (const r of rows) { by[r.method] = (by[r.method] || 0) + r.total_tetri; total += r.total_tetri; r.items = items.filter((i) => i.order_id === r.id).map((i) => i.qty + '× ' + i.name_ka).join(', '); }
+  return { day: (await db(env).one(`SELECT date(datetime('now','+4 hours')) AS d`)).d, count: rows.length, total_tetri: total, by_method: by, orders: rows };
 });
 on('POST', '/api/orders/:id/accept', 'order.send', async ({ env, me, params }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
