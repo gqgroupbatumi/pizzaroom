@@ -507,6 +507,7 @@ async function approveSubmit() {
 }
 
 /* ───────── касса ───────── */
+const bulkBp = (t) => t >= 50000 ? 1000 : t >= 30000 ? 700 : 0; // крупный заказ: от 300 ₾ −7%, от 500 ₾ −10% (не Wolt/Glovo)
 const draftTotal = () => S.draft.reduce((s, l) => s + l.price * l.qty, 0);
 function curLines() {
   if (S.order) return S.order.items.filter((i) => i.qty > 0).map((i) => ({ id: i.id, name: NAME(i) + (i.combo_n ? ' · კომბო ' + ((S.combos || []).find((c) => c.id === i.combo_id)?.name_ka || '') : ''), qty: i.qty, sum: i.qty * i.unit_price_tetri, sent: !!i.sent, combo: !!i.combo_n }));
@@ -526,7 +527,7 @@ function addProduct(p) {
   if (S.stopMode) return act(async () => { await api('POST', '/api/products/' + p.id + '/stock', { in_stock: !p.in_stock }); await loadMenu(); toast(p.in_stock ? '„' + NAME(p) + '“ სტოპ-ლისტშია' : '„' + NAME(p) + '“ დაბრუნდა გაყიდვაში'); });
   if (!p.in_stock) return toast(ERR_KA.stopped);
   if (S.order) return act(async () => { S.order = await api('POST', `/api/orders/${S.order.id}/items`, { product_id: p.id, qty: 1 }); });
-  const l = S.draft.find((x) => x.id === p.id); if (l) l.qty++; else S.draft.push({ id: p.id, name: NAME(p), price: p.price_tetri, qty: 1 });
+  const l = S.draft.find((x) => x.id === p.id); if (l) l.qty++; else S.draft.push({ id: p.id, name: NAME(p), price: p.price_tetri, qty: 1, pz: p.category_id === 'pizza' });
   render();
 }
 function lineInc(line) {
@@ -547,6 +548,18 @@ const doCancel = (reason) => act(async () => {
   S.modal = null; const id = S.order.id;
   await withApproval('შეკვეთის გაუქმება № ' + id, (pin) => api('POST', `/api/orders/${id}/cancel`, { reason, approval_pin: pin }));
   S.order = null; S.orderId = null; await loadOrders(); toast('შეკვეთა № ' + id + ' გაუქმდა');
+});
+const cpNum = (v) => Math.round((parseFloat(String(v || '').replace(',', '.')) || 0) * 100);
+const cpDue = (m) => Math.max(0, m.total - (m.split ? cpNum(m.card) : 0));
+function cpChange(m) { const due = cpDue(m), got = cpNum(m.got);
+  if (m.split && (cpNum(m.card) <= 0 || cpNum(m.card) >= m.total)) return '<span style="color:var(--redink);font-size:15px">ჩაწერეთ ბარათის ნაწილი</span>';
+  if (!m.got) return '<span class="mut" style="font-size:15px">ჩაწერეთ, რამდენი მოგცათ</span>';
+  return got < due ? `<span style="color:var(--redink)">აკლია ${money(due - got)}</span>` : `ხურდა: <b style="font-size:34px">${money(got - due)}</b>`; }
+function cpRefresh() { const m = S.modal; if (!m || m.type !== 'cashpay') return; const d = document.getElementById('cp_due'), c = document.getElementById('cp_ch'); if (d) d.textContent = money(cpDue(m)); if (c) c.innerHTML = cpChange(m); }
+const doMeal = (kind) => act(async () => {
+  if (!confirm(kind === 'staff' ? 'თანამშრომლის პიცა — უფასოდ, ყუთის გარეშე (დღეში მაქს. 2). გავაგზავნოთ სამზარეულოში?' : 'სატესტო პიცა — უფასოდ. გავაგზავნოთ სამზარეულოში?')) return;
+  const o = await ensureOrder(); await api('POST', `/api/orders/${o.id}/meal`, { kind });
+  S.order = null; S.orderId = null; S.draft = []; await loadOrders(); toast(kind === 'staff' ? 'თანამშრომლის პიცა გაიგზავნა სამზარეულოში' : 'სატესტო პიცა გაიგზავნა სამზარეულოში');
 });
 const doPay = (method, extra) => act(async () => {
   const o = await ensureOrder();
@@ -625,8 +638,11 @@ function viewPos() {
   const o = S.order; const plat = PLAT.includes(o ? o.channel : S.channel);
   const aggPct = plat && (o ? o.channel : S.channel) !== 'bolt' ? Number(S.settings?.delivery?.aggDisc || 0) : 0;
   const sub = o ? o.subtotal_tetri : draftTotal();
-  const platDisc = o ? o.platform_discount_tetri : Math.round(sub * aggPct / 100);
-  const total = o ? o.total_tetri : sub - platDisc + (S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0);
+  const platDisc = o ? o.platform_discount_tetri : Math.round(S.draft.reduce((t, l) => t + (l.pz ? l.price * l.qty : 0), 0) * aggPct / 100);
+  const own = !plat && (o ? !o.meal : true); const autoBp = o ? (o.auto_disc_bp || 0) : (own ? bulkBp(sub) : 0);
+  const autoDisc = o ? (autoBp ? o.manual_discount_tetri : 0) : Math.round(sub * autoBp / 10000);
+  const total = o ? o.total_tetri : sub - platDisc - autoDisc + (S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0);
+  S.posTotal = total;
   const has = lines.length > 0;
   const open = S.orders.filter((x) => x.status === 'open' || x.status === 'sent' || (x.channel === 'site' && !x.delivered_at) || inKitchen(x));
   return `${topBar()}<div class="pos ${S.stopMode ? 'stopmode' : ''}">
@@ -652,7 +668,9 @@ function viewPos() {
     </div>
     <div style="display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--line);padding-top:10px;font-size:14px">
       ${platDisc ? `<div class="row between" style="color:var(--warn);font-weight:700"><span>პლატფორმის ფასდაკლება</span><span>−${money(platDisc)}</span></div>` : ''}
-      ${o && o.manual_discount_tetri ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>ფასდაკლება ${o.discount_bp / 100}% · მენეჯერი</span><span>−${money(o.manual_discount_tetri)}</span></div>` : ''}
+      ${autoDisc ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>დიდი შეკვეთა −${autoBp / 100}% · ავტომატურად</span><span>−${money(autoDisc)}</span></div>` : ''}
+      ${!plat && !autoDisc && sub >= 25000 && sub < 30000 ? `<div class="mut" style="font-size:12px">300 ₾-დან ავტომატურად −7%</div>` : ''}
+      ${o && o.manual_discount_tetri && !autoBp ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>ფასდაკლება ${o.discount_bp / 100}% · მენეჯერი</span><span>−${money(o.manual_discount_tetri)}</span></div>` : ''}
       ${(o ? o.delivery_fee_tetri : S.channel === 'delivery') ? `<div class="row between"><span>მიტანა</span><span>${money(o ? o.delivery_fee_tetri : Math.round(Number(S.settings.delivery.zones[0].fee) * 100))}</span></div>` : ''}
       <div class="tot"><span>სულ</span><b>${money(total)}</b></div></div>
     <div class="pay">
@@ -662,7 +680,7 @@ function viewPos() {
       : o && o.pay_on && o.status === 'sent' && o.channel === 'delivery' ? `<button class="b by" style="grid-column:1/3;height:58px" data-a="pay" data-m="${o.pay_on}">✓ კურიერმა ჩააბარა: ${o.pay_on === 'card' ? 'ბარათი' : 'ნაღდი'} ${money(o.total_tetri)}</button><button class="b bw sm" style="grid-column:1/3" data-a="pay" data-m="${o.pay_on === 'card' ? 'cash' : 'card'}">კლიენტმა გადაიხადა ${o.pay_on === 'card' ? 'ნაღდით' : 'ბარათით'}</button>`
       : o && o.pay_state === 'paid' ? `<button class="b by" style="grid-column:1/3;height:58px" data-a="pay" data-m="online" ${has && !S.busy ? '' : 'disabled'}>✓ ${L('Завершить · оплачено онлайн', 'დასრულება · გადახდილია ონლაინ')} ${money(o.total_tetri)}</button><div class="mut" style="grid-column:1/3;font-size:12px;text-align:center">${L('Клиент уже оплатил картой на сайте. Деньги не берите.', 'კლიენტმა ბარათით უკვე გადაიხადა საიტზე. ფულს ნუ აიღებთ.')}</div>`
       : plat ? `<button class="b bd" style="grid-column:1/3" data-a="pay" data-m="platform" ${has && !S.busy ? '' : 'disabled'}>გადახდილია ${CH[o ? o.channel : S.channel]}-ით</button>`
-        : `<button class="b by" data-a="pay" data-m="cash" ${has && !S.busy ? '' : 'disabled'}>ნაღდი</button><button class="b bd" data-a="pay" data-m="card" ${has && !S.busy ? '' : 'disabled'}>ბარათი</button>${false ? `<button class="b bw" style="grid-column:1/3;height:42px" data-a="payTr" ${has && !S.busy ? '' : 'disabled'}>უნაღდო გადარიცხვა (კომპანია)</button>` : ''}`}
+        : `<button class="b by" data-a="cashPay" ${has && !S.busy ? '' : 'disabled'}>ნაღდი</button><button class="b bd" data-a="pay" data-m="card" ${has && !S.busy ? '' : 'disabled'}>ბარათი</button><button class="b bw" style="grid-column:1/3;height:42px" data-a="cashPay" data-split="1" ${has && !S.busy ? '' : 'disabled'}>ნაწილი ნაღდით + ნაწილი ბარათით</button>${(o ? o.channel : S.channel) === 'hall' || (o ? o.channel : S.channel) === 'takeaway' ? `<div class="row" style="grid-column:1/3;gap:6px"><button class="b bw sm" style="flex:1" data-a="meal" data-k="staff" ${has && !S.busy ? '' : 'disabled'}>👨‍🍳 თანამშრომელს</button><button class="b bw sm" style="flex:1" data-a="meal" data-k="test" ${has && !S.busy ? '' : 'disabled'}>🧪 სატესტო</button></div>` : ''}${false ? `<button class="b bw" style="grid-column:1/3;height:42px" data-a="payTr" ${has && !S.busy ? '' : 'disabled'}>უნაღდო გადარიცხვა (კომპანია)</button>` : ''}`}
       <button class="b bw" style="grid-column:1/3;height:40px;color:var(--redink)" data-a="cancel" ${has || o ? '' : 'disabled'}>${o ? 'შეკვეთის გაუქმება' : 'გასუფთავება'}</button>
     </div>
   </section></div>`;
@@ -684,6 +702,13 @@ function viewModal() {
     <p class="mut" style="margin:0">სამზარეულოში გაგზავნილი პიცა ჩამოიწერება. საჭიროა მენეჯერის PIN.</p><div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b br" style="flex:1" data-a="cGo">გაუქმება</button></div></div></div>`;
   if (m.type === 'reject') return `<div class="modal"><div class="mbox"><h3>საიტის შეკვეთაზე უარი № ${m.id}</h3><label class="l">მიზეზი<input id="reason" class="f" placeholder="მაგ.: ტელეფონზე არ პასუხობს"></label>
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b br" style="flex:1" data-a="rGo">უარი</button></div></div></div>`;
+  if (m.type === 'cashpay') { const T = m.total; return `<div class="modal"><div class="mbox"><h3>${m.split ? 'ნაღდი + ბარათი' : 'ნაღდი'} · სულ ${money(T)}</h3>
+    ${m.split ? `<label class="l">ბარათით (ტერმინალზე), ₾<input id="cp_card" class="f" inputmode="decimal" style="font-size:22px;font-weight:700" value="${esc(m.card)}" placeholder="0.00"></label>` : ''}
+    <div class="row between" style="font-size:16px"><span>ნაღდით გადასახდელი</span><b id="cp_due">${money(cpDue(m))}</b></div>
+    <label class="l">კლიენტმა მოგცათ (ნაღდი), ₾<input id="cp_got" class="f" inputmode="decimal" style="font-size:26px;font-weight:800" value="${esc(m.got)}" placeholder="მაგ.: 50"></label>
+    <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 5000, 10000, 20000].map((v) => `<button class="b bw sm" style="flex:1" data-a="cpQuick" data-v="${v}">${v ? money(v) : 'ზუსტად'}</button>`).join('')}</div>
+    <div id="cp_ch" class="ok" style="font-size:24px;text-align:center">${cpChange(m)}</div>
+    <div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b by" style="flex:2;min-height:54px;font-size:18px" data-a="cpGo">✓ გადახდილია</button></div></div></div>`; }
   if (m.type === 'paid') return `<div class="modal"><div class="mbox"><h3>გადახდილია · ${money(m.o.total_tetri)}</h3>
     ${m.no ? `<div class="ok" style="font-size:18px">ჩეკი № <b style="font-size:26px">${esc(m.no)}</b></div><span class="mut" style="font-size:13px">ნომერს პროგრამა თავად ანიჭებს — ყოველ დილით 101-დან. შეკვეთა უკვე სამზარეულოშია.</span>` : '<div class="ok">✓ შეკვეთა სამზარეულოშია</div>'}
     <button class="b by" style="width:100%;min-height:54px;font-size:18px" data-a="mClose">ახალი შეკვეთა</button></div></div>`;
@@ -692,7 +717,7 @@ function viewModal() {
     <label class="l">ნაღდი ფული ყუთში, ₾<input id="cnt" class="f" type="number" min="0" step="0.05" inputmode="decimal"></label>
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b bd" style="flex:1" data-a="closeGo">დახურვა</button></div></div></div>`;
   if (m.type === 'closed') return `<div class="modal"><div class="mbox"><h3>ცვლა დაიხურა</h3><div class="ok">მონაცემები გაეგზავნა მფლობელს.</div><button class="b by" data-a="logout">გასვლა</button></div></div>`;
-  if (m.type === 'today') { const d = m.d; const MN = { cash: 'ნაღდი', card: 'ბარათი', online: 'ონლაინ', platform: 'Wolt/Glovo' };
+  if (m.type === 'today') { const d = m.d; const MN = { mixed: 'ნაღდი+ბარათი', cash: 'ნაღდი', card: 'ბარათი', online: 'ონლაინ', platform: 'Wolt/Glovo' };
     return `<div class="modal"><div class="mbox wide" style="max-height:90vh;overflow:auto"><h3>📋 დღის ისტორია · ${esc(d.day)}</h3>
     <div class="ok" style="font-size:18px">დღის შემოსავალი: <b style="font-size:24px">${money(d.total_tetri)}</b> · ${d.count} შეკვეთა</div>
     <div class="row wrap" style="gap:8px">${Object.entries(d.by_method).map(([k, v]) => `<span class="chip">${MN[k] || k}: <b>${money(v)}</b></span>`).join('')}</div>
@@ -811,6 +836,13 @@ function menuMatrix(plist) {
     <div class="g2">${box('star', L('★ Звёзды', '★ ვარსკვლავები'), L('Популярные и прибыльные — держите на виду, первыми в меню', 'პოპულარული და მომგებიანი — მენიუში თვალსაჩინო ადგილას, პირველ რიგში'), '#DDE7D2')}${box('puzzle', L('? Загадки', '? გამოცანები'), L('Прибыльные, но берут редко — лучшее фото, место в топе, акция', 'მომგებიანი, მაგრამ იშვიათად იყიდება — უკეთესი ფოტო, ადგილი ტოპში, აქცია'), '#E5EEF9')}
     ${box('horse', L('🐴 Рабочие лошадки', '🐴 სამუშაო ცხენები'), L('Берут часто, но мало приносят — поднимите цену на 1–2 ₾ или удешевите рецепт', 'ხშირად იყიდება, მაგრამ ცოტა მოგება მოაქვს — გაზარდეთ ფასი 1–2 ₾-ით ან გააიაფეთ რეცეპტი'), '#FFF1C9')}${box('dog', L('✕ Слабые', '✕ სუსტები'), L('Редко и невыгодно — переделать или убрать из меню', 'იშვიათად იყიდება და წამგებიანია — გადააკეთეთ ან ამოიღეთ მენიუდან'), '#FCE3DE')}</div></div>`;
 }
+function mealsCard() { const M = S.A.meals; if (!M) return ''; const T = M.totals;
+  const tile = (k, ic, nm) => `<div class="card" style="flex:1;min-width:150px;margin:0"><span class="mut">${ic} ${nm}</span><b style="font-size:22px">${T[k].n} ${L('шт', 'ც')}</b><span class="mut">${L('себестоимость', 'თვითღირებულება')} ${money(T[k].cost)} · ${L('по меню', 'მენიუთი')} ${money(T[k].price)}</span></div>`;
+  return `<div class="card"><b>${L('Пиццы сотрудникам и тестовые', 'თანამშრომლების და სატესტო პიცები')}</b>
+    <p class="mut" style="margin:0">${L('Не продажа: без оплаты, продукты списаны. Сотрудникам — не больше', 'არ არის გაყიდვა: უფასოდ, პროდუქტი ჩამოიწერა. თანამშრომლებს — მაქს.')} ${M.staffPerDay} ${L('в день на всех.', 'დღეში ყველას ერთად.')}</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${tile('staff', '👨‍🍳', L('Сотрудникам', 'თანამშრომლებს'))}${tile('test', '🧪', L('Тестовые', 'სატესტო'))}</div>
+    <div style="overflow:auto;max-height:340px"><table><tr><th>${L('Когда', 'როდის')}</th><th>${L('Тип', 'ტიპი')}</th><th>${L('Пицца', 'პიცა')}</th><th class="n">${L('Шт', 'ც')}</th><th class="n">${L('Себест.', 'თვითღ.')}</th><th>${L('Кто пробил', 'ვინ გაატარა')}</th></tr>
+    ${M.rows.map((r) => `<tr><td>${esc(String(r.at || '').slice(0, 16))}</td><td>${r.meal === 'staff' ? '👨‍🍳' : '🧪'}</td><td>${esc(NAME(r))}</td><td class="n">${r.qty}</td><td class="n">${money(r.qty * r.unit_cost_tetri)}</td><td>${esc(r.staff_name || '')}</td></tr>`).join('') || `<tr><td colspan="6" class="mut">${L('За этот период нет', 'ამ პერიოდში არ არის')}</td></tr>`}</table></div></div>`; }
 function viewAnalytics() {
   const rows = S.A.sum?.rows || []; const losses = S.A.sum?.losses || [];
   const tot = rows.reduce((a, r) => { for (const k of ['orders', 'gross_tetri', 'commission_tetri', 'cost_tetri', 'profit_tetri', 'discount_tetri']) a[k] = (a[k] || 0) + (r[k] || 0); return a; }, {});
@@ -849,6 +881,7 @@ function viewAnalytics() {
     ${plist.map((p) => `<tr><td><b>${esc(p.name)}</b></td><td class="n">${p.qty}</td><td class="n">${money(p.rev)}</td><td class="n">${money(p.com)}</td><td class="n">${money(p.cost)}</td><td class="n"><b>${money(p.profit)}</b></td><td class="n"><span class="pos-pill ${p.margin > 0.6 ? 'good' : p.margin > 0.4 ? 'mid' : 'bad'}">${Math.round(p.margin * 100)}%</span></td>
       <td class="n">${p.ch.own?.qty || 0} · ${perUnit(p.ch.own)}</td><td class="n">${p.ch.wolt?.qty || 0} · ${perUnit(p.ch.wolt)}</td><td class="n">${p.ch.glovo?.qty || 0} · ${perUnit(p.ch.glovo)}</td></tr>`).join('') || `<tr><td colspan="10" class="mut">${L('Продаж ещё нет', 'გაყიდვები ჯერ არ არის')}</td></tr>`}</table></div></div>
   ${menuMatrix(plist)}
+  ${mealsCard()}
   <div class="row"><button class="b bo" data-a="repSend">${S.tgOn ? L('Отчёт за вчера (как утром в Telegram)', 'გუშინდელი ანგარიში (როგორც დილით Telegram-ში)') : L('Отчёт за вчера', 'გუშინდელი ანგარიში')}</button></div>`;
 }
 /* ───────── АНАЛИТИКА: один выбор периода на все вкладки (Выручка, Пиццы, Напитки, Прибыль, Дни и часы, Wolt и Glovo) ───────── */
@@ -934,6 +967,7 @@ async function loadAnalytics() {
   const pm = tab === 'pnl' ? jobs[0].then((ins) => { const a = ins.from, b = S.A.t > todayS() ? todayS() : S.A.t; if (a.slice(0, 7) === b.slice(0, 7)) return null;
     const ys = []; for (let y = +a.slice(0, 4); y <= +b.slice(0, 4) && ys.length < 4; y++) ys.push(y);
     return Promise.all(ys.map((y) => api('GET', '/api/pnl/months?year=' + y))).then((L2) => L2.flatMap((x) => x.months).filter((m) => m.month >= a.slice(0, 7) && m.month <= b.slice(0, 7))); }) : null;
+  if (tab === 'analytics') api('GET', `/api/reports/meals?${qs}`).then((x) => { S.A.meals = x; if (S.atab === 'analytics') render(); }).catch(() => {});
   if (tab === 'asales') S.A.daily = await api('GET', `/api/reports/daily?group=${S.A.group}&${qs}`);
   const r = await Promise.all(jobs); S.A.pmonths = await pm;
   S.A.ins = r[0]; if (r[1]) S.A.sum = r[1]; if (r[2]) S.A.pnl = r[2]; if (r[3]) S.A.check = r[3]; if (r[4]) S.A.promos = r[4]; if (r[5]) S.A.settle = r[5]; S.A.pmon = r[6];
@@ -2133,6 +2167,7 @@ document.addEventListener('input', (e) => {
   if (t.id === 'ext') { S.ext = t.value; return; }
   if (t.id === 'fnum' && S.modal) { S.modal.num = t.value; return; }
   if (t.id === 'reason' && S.modal) { S.modal.reason = t.value; return; }
+  if ((t.id === 'cp_got' || t.id === 'cp_card') && S.modal) { S.modal[t.id === 'cp_got' ? 'got' : 'card'] = t.value; cpRefresh(); return; }
   const a = t.dataset.a; const m = S.modal;
   if (a === 'rQty') { m.data.lines[t.dataset.k].qty = t.value; const keep = t.value; readProdForm(); render(); return; }
   if (a === 'xQty') { m.data.lines[t.dataset.k].qty = t.value; return; }
@@ -2266,6 +2301,13 @@ document.addEventListener('click', (e) => {
     case 'cancel': return askCancel();
     case 'cGo': { const r = val('reason'); if (r.trim().length < 3) return toast(ERR_KA.no_reason); return doCancel(r); }
     case 'pay': return doPay(d.m);
+    case 'cashPay': S.modal = { type: 'cashpay', total: S.posTotal || 0, split: !!d.split, got: '', card: '' }; render(); setTimeout(() => document.getElementById(d.split ? 'cp_card' : 'cp_got')?.focus(), 50); return;
+    case 'cpQuick': { const m = S.modal; const v = Number(d.v); m.got = ((v || cpDue(m)) / 100).toFixed(2); const i = document.getElementById('cp_got'); if (i) i.value = m.got; cpRefresh(); return; }
+    case 'cpGo': { const m = S.modal; const card = m.split ? cpNum(m.card) : 0;
+      if (m.split && (card <= 0 || card >= m.total)) return toast('ბარათის ნაწილი უნდა იყოს 0-ზე მეტი და სულ თანხაზე ნაკლები');
+      if (m.got && cpNum(m.got) < cpDue(m)) return toast('ნაღდი არ ჰყოფნის');
+      S.modal = null; return doPay('cash', card ? { card_tetri: card } : {}); }
+    case 'meal': return doMeal(d.k);
     case 'courier': { const m0 = d.m; return act(async () => { const o = await ensureOrder(); await api('POST', `/api/orders/${o.id}/courier`, { method: m0 }); S.order = null; S.orderId = null; S.draft = []; await loadOrders(); toast('სამზარეულოში გაიგზავნა · კურიერთან: ' + (m0 === 'card' ? 'ბარათი' : 'ნაღდი')); }); }
     case 'payTr': S.modal = { type: 'form', html: () => `<h3>უნაღდო გადარიცხვა</h3><label class="l">ვინ იხდის (კომპანია ან პირი)<input class="f" id="tr_payer" placeholder="მაგ.: შპს ოფისი"></label><label class="l">საიდენტიფიკაციო კოდი (არასავალდებულო)<input class="f" id="tr_tin" inputmode="numeric"></label>
       <div class="note">შეკვეთა ჩაიწერება „ველოდებით გადახდას“ სიაში, სანამ ფული ანგარიშზე არ შემოვა.</div><div class="row"><button class="b bo" style="flex:1" data-a="mClose">გაუქმება</button><button class="b bd" style="flex:1" data-a="payTrGo">დადასტურება</button></div>` }; return render();

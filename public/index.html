@@ -1305,7 +1305,8 @@ class Component extends DCLogic {
     const saving = Math.round((full - subtotal) * 100) / 100;
     const count = lines.reduce((s, l) => s + l.qty, 0);
     const DP = window.__PR_DP || null; const DPX = DP ? (window.__PR_DPT[lang] || window.__PR_DPT.ru) : null; const isDelivery = this.state.mode === 'delivery' && !DP;
-    const total = subtotal + (isDelivery ? fee : 0);
+    const bulkPct = subtotal >= 500 ? 10 : subtotal >= 300 ? 7 : 0; const bulk = Math.round(subtotal * bulkPct) / 100; // крупный заказ: от 300 ₾ −7%, от 500 ₾ −10%
+    const total = subtotal - bulk + (isDelivery ? fee : 0);
     const scr = this.state.screen;
     const on = 'background: #2A1D13; color: #FBF5EA;';
     const off = 'background: transparent; color: #2A1D13;';
@@ -1438,7 +1439,7 @@ class Component extends DCLogic {
       onSearch: (ev) => this.setState({ q: ev.target.value }),
       reviewSlots: [1, 2, 3].map(() => ({ text: L.reviewSlot })),
       lines, hasItems: count > 0, cartEmpty: count === 0, count,
-      fullLabel: fmt(full), hasSaving: saving > 0, savingName: (this.state.combos || []).length ? (promo.pct && this.readAdmin() && this.readAdmin().promo && this.readAdmin().promo.on ? L.discounts : L.comboSave) : promo.name + ' −' + promo.pct + '%', savingLabel: fmt(saving),
+      fullLabel: fmt(full), hasSaving: saving + bulk > 0, savingName: bulk && !saving ? '−' + bulkPct + '%' : (this.state.combos || []).length ? (promo.pct && this.readAdmin() && this.readAdmin().promo && this.readAdmin().promo.on ? L.discounts : L.comboSave) : promo.name + ' −' + promo.pct + '%', savingLabel: fmt(Math.round((saving + bulk) * 100) / 100),
       feeLabel: isDelivery ? (fee > 0 ? fmt(fee) : L.free) : '—', totalLabel: fmt(total),
       f, err, onName: setF('name'), onPhone: setF('phone'), onAddr: setF('addr'), onCom: setF('com'),
       payNow: isDelivery ? L.payCourier : L.payPlace,

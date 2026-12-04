@@ -474,6 +474,35 @@ ok(r.data.paid && /^\d+$/.test(r.data.receipt_no), 'курьер вернулс�
 const oh = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data;
 ok((await api('POST', `/api/orders/${oh.id}/courier`, { method: 'cash' }, cash2)).data.error === 'not_delivery', 'для зала оплата курьеру не нужна');
 
+console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt без скидки на напитки, пиццы сотрудникам');
+{ const big = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 30 }] }, cash2)).data;
+  const bp = big.subtotal_tetri >= 50000 ? 1000 : big.subtotal_tetri >= 30000 ? 700 : 0;
+  ok(bp > 0 && big.discount_bp === bp && big.total_tetri === big.subtotal_tetri - Math.round(big.subtotal_tetri * bp / 10000), 'от 300 ₾ скидка ставится сама (7% / 10%)', [big.subtotal_tetri, big.discount_bp, big.total_tetri]);
+  const r1 = await api('POST', `/api/orders/${big.id}/pay`, { method: 'cash', card_tetri: 10000 }, cash2);
+  const pp = DB.db.prepare('SELECT * FROM payments WHERE order_id = ?').get(big.id);
+  ok(r1.data.paid && pp.card_tetri === 10000 && pp.total_tetri === big.total_tetri && DB.db.prepare('SELECT discount_bp FROM orders WHERE id = ?').get(big.id).discount_bp === bp, 'часть картой: 100 ₾ картой, остальное наличными; скидка записана');
+  const td = (await api('GET', '/api/pos/today', null, cash2)).data;
+  ok(td.orders.some((x) => x.id === big.id && x.method === 'mixed') && td.by_method.card >= 10000, 'в истории дня видно «нал + карта»');
+  ok((await api('POST', `/api/orders/${(await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data.id}/pay`, { method: 'cash', card_tetri: 999999 }, cash2)).data.error === 'bad_split', 'картой больше суммы — нельзя');
+  const sm = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data;
+  ok(sm.discount_bp === 0, 'маленький заказ — без скидки');
+  const w = (await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-DR1', items: [{ product_id: 'marg', qty: 1 }, { product_id: 'cola', qty: 2 }] }, cash2)).data;
+  const pz = w.items.filter((i) => i.category_id === 'pizza').reduce((t, i) => t + i.qty * i.unit_price_tetri, 0);
+  ok(w.platform_discount_tetri === Math.round(pz * (w.platform_disc_bp || 0) / 10000) && w.discount_bp === 0, 'Wolt: постоянная скидка только на пиццы, напитки по полной', [w.platform_disc_bp, w.platform_discount_tetri, pz, w.subtotal_tetri]);
+  // пиццы сотрудникам
+  const s1 = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 2 }] }, cash2)).data;
+  const m1 = await api('POST', `/api/orders/${s1.id}/meal`, { kind: 'staff' }, cash2);
+  const s2 = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data;
+  const m2 = await api('POST', `/api/orders/${s2.id}/meal`, { kind: 'staff' }, cash2);
+  ok(m1.status === 200 && m2.data.error === 'staff_limit', 'сотрудникам 2 пиццы в день, третью пробить нельзя', m2.data);
+  ok(!DB.db.prepare('SELECT 1 FROM payments WHERE order_id = ?').get(s1.id) && DB.db.prepare("SELECT COUNT(*) n FROM stock_moves WHERE order_id = ? AND kind = 'writeoff'").get(s1.id).n > 0, 'пицца сотрудникам — не в выручке, продукты списаны');
+  const s3 = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'cola', qty: 1 }] }, cash2)).data;
+  ok((await api('POST', `/api/orders/${s3.id}/meal`, { kind: 'staff' }, cash2)).data.error === 'only_pizza', 'сотрудникам — только пиццы');
+  ok((await api('POST', `/api/orders/${s2.id}/meal`, { kind: 'test' }, cash2)).status === 200, 'тестовая пицца — без лимита');
+  const mr = (await api('GET', '/api/reports/meals', null, manager)).data;
+  ok(mr.totals.staff.n === 2 && mr.totals.test.n === 1 && mr.totals.staff.cost >= 0 && (await api('GET', '/api/reports/meals', null, cash2)).status === 403, 'в аналитике видно пиццы сотрудникам и тестовые', mr.totals);
+}
+
 console.log('\n15j. Наличные в кассе, обращения, права администратора');
 let cs = (await api('GET', '/api/cash', null, manager)).data;
 ok(typeof cs.now.tetri === 'number' && cs.conf.alert_tetri === 1000000, 'видно, сколько наличных в кассе; порог напоминания 10 000 ₾', cs.now);

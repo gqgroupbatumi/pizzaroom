@@ -183,13 +183,19 @@ async function requireApproval(env, me, approvalPin, action, orderId, details) {
 async function loadOrder(env, id) {
   const o = await db(env).one('SELECT * FROM orders WHERE id = ?', id);
   if (!o) fail(404, 'not_found', 'Заказ не найден');
-  o.items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id`, id);
+  o.items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id`, id);
   return withTotals(o);
 }
+const bulkBp = (t) => t >= 50000 ? 1000 : t >= 30000 ? 700 : 0;
 function withTotals(o) {
   const sub = o.items.reduce((s, i) => s + i.qty * i.unit_price_tetri, 0);
-  const plat = Math.round(sub * (o.platform_disc_bp || 0) / 10000);
-  const disc = Math.round((sub - plat) * o.discount_bp / 10000);
+  // постоянная скидка Wolt/Glovo — только на пиццы, напитки по полной цене
+  const pzSub = o.items.reduce((s, i) => s + ((i.category_id ? i.category_id === 'pizza' : PIZZA_IDS.has(i.product_id)) ? i.qty * i.unit_price_tetri : 0), 0);
+  const plat = Math.round(pzSub * (o.platform_disc_bp || 0) / 10000);
+  // крупный заказ (зал, вынос, своя доставка, сайт): от 300 ₾ — 7%, от 500 ₾ — 10%; кассир скидку не ставит — программа сама
+  const own = ['hall', 'takeaway', 'delivery', 'site'].includes(o.channel) && !o.meal;
+  const autoBp = own ? bulkBp(sub - plat) : 0; const bp = Math.max(o.discount_bp || 0, autoBp);
+  const disc = Math.round((sub - plat) * bp / 10000); o.auto_disc_bp = autoBp > (o.discount_bp || 0) ? autoBp : 0; o.discount_bp = bp;
   o.subtotal_tetri = sub; o.platform_discount_tetri = plat; o.manual_discount_tetri = disc;
   o.discount_tetri = plat + disc; o.total_tetri = sub - plat - disc + (o.delivery_fee_tetri || 0);
   delete o.track_token; delete o.source_ip;
@@ -350,7 +356,7 @@ on('POST', '/api/shifts/open', 'shift.open', async ({ env, me, body }) => {
 on('POST', '/api/shifts/close', 'shift.close', async ({ env, me, body }) => {
   const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Смена не открыта');
   const counted = int(body.counted_cash_tetri, 'counted_cash_tetri');
-  const cash = await db(env).one(`SELECT COALESCE(SUM(total_tetri),0) AS s FROM payments WHERE shift_id = ? AND method = 'cash'`, sh.id);
+  const cash = await db(env).one(`SELECT COALESCE(SUM(total_tetri - card_tetri),0) AS s FROM payments WHERE shift_id = ? AND method = 'cash'`, sh.id);
   const out = await db(env).one('SELECT COALESCE(SUM(amount_tetri),0) AS s FROM cash_moves WHERE shift_id = ?', sh.id);
   const expected = sh.opening_cash_tetri + cash.s - out.s; const diff = counted - expected;
   await db(env).run('UPDATE shifts SET closed_at = ?, counted_cash_tetri = ?, expected_cash_tetri = ?, diff_tetri = ? WHERE id = ?', isoNow(), counted, expected, diff, sh.id);
@@ -490,7 +496,7 @@ on('POST', '/api/orders/:id/void', 'order.edit', async ({ env, me, params, body 
   const reason = String(body.reason || '').trim().slice(0, 300); if (reason.length < 3) fail(400, 'no_reason', 'Укажите причину');
   let mv = null;
   if (p.method === 'cash') { const now = await cashNow(env);
-    mv = (await D.run('INSERT INTO cash_moves (kind, amount_tetri, staff_id, shift_id, note) VALUES (?,?,?,?,?)', 'refund', p.total_tetri, me.id, now.basis === 'open_shift' ? now.shift_id : null, 'Заказ №' + id + ': ' + reason)).last_row_id; }
+    mv = (await D.run('INSERT INTO cash_moves (kind, amount_tetri, staff_id, shift_id, note) VALUES (?,?,?,?,?)', 'refund', p.total_tetri - (p.card_tetri || 0), me.id, now.basis === 'open_shift' ? now.shift_id : null, 'Заказ №' + id + ': ' + reason)).last_row_id; }
   await D.run('INSERT INTO voids (order_id, reason, total_tetri, method, staff_id, cash_move_id) VALUES (?,?,?,?,?,?)', id, reason, p.total_tetri, p.method, me.id, mv);
   await D.run(`INSERT INTO order_stages (order_id, stage, staff_id) VALUES (?, 'ready', ?)`, id, me.id).catch(() => {}); // с экрана кухни убираем
   let bank = null;
@@ -508,7 +514,7 @@ on('GET', '/api/day-orders', 'order.edit', async ({ env, me, url }) => {
     FROM orders o LEFT JOIN payments p ON p.order_id = o.id LEFT JOIN voids v ON v.order_id = o.id LEFT JOIN fiscal_receipts f ON f.order_id = o.id
     WHERE date(datetime(COALESCE(p.created_at, o.cancelled_at, o.created_at), ${TZ})) = ? AND (p.order_id IS NOT NULL OR o.status = 'cancelled') ORDER BY o.id DESC LIMIT 300`, d);
   if (!rows.length) return [];
-  const items = await D.all(`SELECT oi.order_id, oi.qty, oi.unit_price_tetri, pr.name_ru, pr.name_ka FROM order_items oi JOIN products pr ON pr.id = oi.product_id WHERE oi.qty > 0 AND oi.order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id));
+  const items = await D.all(`SELECT oi.order_id, oi.product_id, oi.qty, oi.unit_price_tetri, pr.name_ru, pr.name_ka, pr.category_id FROM order_items oi JOIN products pr ON pr.id = oi.product_id WHERE oi.qty > 0 AND oi.order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id));
   return rows.map((o) => withTotals(Object.assign(o, { items: items.filter((i) => i.order_id === o.id) })));
 });
 
@@ -530,14 +536,19 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body })
   if (method === 'online' && payer.length < 2) fail(400, 'no_payer', 'Укажите, кто платит переводом (компания или человек)');
   if (method === 'online' && !pre && ((await getSettings(env)).pay || {}).transfer !== true) fail(403, 'transfer_off', 'Оплата переводом от компаний выключена в настройках');
   const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
+  if (o.meal) fail(409, 'meal', 'Это заказ для сотрудников/тест — он без оплаты');
+  // часть наличными, часть картой: method = 'cash', card_tetri — сколько прошло через терминал
+  const cardPart = method === 'cash' ? Math.round(Number(body.card_tetri) || 0) : 0;
+  if (cardPart < 0 || cardPart >= o.total_tetri) fail(400, 'bad_split', 'Картой должно быть меньше всей суммы');
   const ch = await db(env).one('SELECT commission_bp FROM channels WHERE id = ?', o.channel);
   const commission = Math.round(o.total_tetri * ch.commission_bp / 10000);
   const costs = await unitCosts(env, o.items.map((i) => i.product_id)); const pack = await packMoves(env, o, me.id);
   const stmts = [
     ...o.items.map((i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ? WHERE id = ?', (costs[i.product_id] || 0) + (pack.extra[i.id] || 0), i.id)),
     ...pack.st,
-    db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id) VALUES (?,?,?,?,?,?,?,?)',
-      o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id),
+    db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id, card_tetri) VALUES (?,?,?,?,?,?,?,?,?)',
+      o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id, cardPart),
+    ...(o.auto_disc_bp ? [db(env).stmt('UPDATE orders SET discount_bp = ? WHERE id = ?', o.auto_disc_bp, o.id)] : []),
     ...(await recipeMoves(env, o.items, 'sale', o.id, me.id, null, null)),
     db(env).stmt('UPDATE order_items SET sent = 1 WHERE order_id = ?', o.id),
     ...(method === 'online' && !pre ? [db(env).stmt('INSERT INTO receivables (order_id, payer, payer_tin, amount_tetri) VALUES (?,?,?,?)', o.id, payer, String(body.payer_tin || '').slice(0, 20) || null, o.total_tetri)] : []),
@@ -548,8 +559,44 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body })
   ];
   await db(env).batch(stmts);
   const rc = await db(env).one('SELECT fiscal_number FROM fiscal_receipts WHERE order_id = ?', o.id);
-  await audit(env, me.id, 'order.pay', 'order', o.id, { method, total_tetri: o.total_tetri, receipt: rc && rc.fiscal_number });
+  await audit(env, me.id, 'order.pay', 'order', o.id, { method, total_tetri: o.total_tetri, card_tetri: cardPart || undefined, auto_disc_bp: o.auto_disc_bp || undefined, receipt: rc && rc.fiscal_number });
   return { paid: true, order_id: o.id, total_tetri: o.total_tetri, receipt_no: rc ? rc.fiscal_number : null, fiscal_required: false };
+});
+
+// Пицца для сотрудников / тестовая: без оплаты и без коробки, на кухню печатается, продукты списываются.
+// Сотрудникам — не больше N пицц в день на всех (по умолчанию 2, меняется в настройках: meal.staffPerDay)
+on('POST', '/api/orders/:id/meal', 'order.pay', async ({ env, me, params, body }) => {
+  const o = await loadOrder(env, int(params.id, 'id')); editable(o);
+  const kind = body.kind === 'staff' ? 'staff' : body.kind === 'test' ? 'test' : fail(400, 'bad_kind', 'kind: staff или test');
+  if (o.channel !== 'hall' && o.channel !== 'takeaway') fail(400, 'bad_channel', 'Только из зала');
+  const items = o.items.filter((i) => i.qty > 0); if (!items.length) fail(400, 'empty', 'Заказ пустой');
+  if (kind === 'staff') {
+    if (items.some((i) => i.category_id !== 'pizza')) fail(400, 'only_pizza', 'Сотрудникам — только пиццы');
+    const lim = Number((((await getSettings(env)).meal) || {}).staffPerDay ?? 2);
+    const used = (await db(env).one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN orders x ON x.id = oi.order_id JOIN products p ON p.id = oi.product_id
+      WHERE x.meal = 'staff' AND x.status = 'paid' AND p.category_id = 'pizza' AND date(datetime(x.paid_at, '+4 hours')) = date(datetime('now', '+4 hours'))`)).n;
+    const want = items.reduce((t, i) => t + i.qty, 0);
+    if (used + want > lim) fail(409, 'staff_limit', `Сотрудникам положено ${lim} пиццы в день. Сегодня уже: ${used}. Больше пробить нельзя.`);
+  }
+  const costs = await unitCosts(env, items.map((i) => i.product_id)); const now = isoNow();
+  await db(env).batch([
+    ...items.map((i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ?, sent = 1 WHERE id = ?', costs[i.product_id] || 0, i.id)),
+    ...(await recipeMoves(env, items, 'writeoff', o.id, me.id, null, kind === 'staff' ? 'Пицца сотрудникам' : 'Тестовая пицца')),
+    db(env).stmt(`UPDATE orders SET meal = ?, status = 'paid', paid_at = ?, sent_at = COALESCE(sent_at, ?), delivered_at = ? WHERE id = ?`, kind, now, now, now, o.id)
+  ]);
+  const cost = items.reduce((t, i) => t + i.qty * (costs[i.product_id] || 0), 0);
+  await audit(env, me.id, 'order.meal', 'order', o.id, { kind, cost_tetri: cost, items: items.map((i) => i.qty + '×' + i.product_id).join(', ') });
+  return { ok: true, order_id: o.id, kind, cost_tetri: cost };
+});
+// Аналитика: все пиццы сотрудникам и тестовые — кто пробил, когда, себестоимость
+on('GET', '/api/reports/meals', 'reports.view', async ({ env, url }) => {
+  const from = url.searchParams.get('from') || '2000-01-01', to = url.searchParams.get('to') || '2100-01-01';
+  const rows = await db(env).all(`SELECT o.id, o.meal, datetime(o.paid_at, '+4 hours') AS at, s.name AS staff_name, oi.qty, oi.unit_cost_tetri, oi.unit_price_tetri, p.name_ru, p.name_ka
+    FROM orders o JOIN order_items oi ON oi.order_id = o.id AND oi.qty > 0 JOIN products p ON p.id = oi.product_id LEFT JOIN staff s ON s.id = o.created_by
+    WHERE o.meal IS NOT NULL AND o.status = 'paid' AND date(datetime(o.paid_at, ${TZ})) BETWEEN ? AND ? ORDER BY o.paid_at DESC LIMIT 1000`, from, to);
+  const tot = { staff: { n: 0, cost: 0, price: 0 }, test: { n: 0, cost: 0, price: 0 } };
+  for (const r of rows) { const t = tot[r.meal]; if (t) { t.n += r.qty; t.cost += r.qty * r.unit_cost_tetri; t.price += r.qty * r.unit_price_tetri; } }
+  return { rows, totals: tot, staffPerDay: Number((((await getSettings(env)).meal) || {}).staffPerDay ?? 2) };
 });
 
 // Касса напечатала фискальный чек через свой модуль и присылает номер
@@ -1056,7 +1103,7 @@ async function cashNow(env) {
   const D = db(env);
   const open = await D.one('SELECT * FROM shifts WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1');
   if (open) {
-    const cash = await D.one(`SELECT COALESCE(SUM(total_tetri),0) AS s FROM payments WHERE shift_id = ? AND method = 'cash'`, open.id);
+    const cash = await D.one(`SELECT COALESCE(SUM(total_tetri - card_tetri),0) AS s FROM payments WHERE shift_id = ? AND method = 'cash'`, open.id);
     const out = await D.one('SELECT COALESCE(SUM(amount_tetri),0) AS s FROM cash_moves WHERE shift_id = ?', open.id);
     return { tetri: open.opening_cash_tetri + cash.s - out.s, basis: 'open_shift', shift_id: open.id, since: open.opened_at };
   }
@@ -1413,6 +1460,7 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     const L = [];
     L.push({ t: 'PIZZA ROOM · სამზარეულო', s: 9, a: 'c' });
     if (o.is_test) L.push({ t: 'ტესტი · ТЕСТ', s: 14, b: 1, a: 'c', inv: 1 });
+    if (o.meal) L.push({ t: o.meal === 'staff' ? 'თანამშრომელი · СОТРУДНИКУ · без коробки' : 'სატესტო · ТЕСТОВАЯ', s: 14, b: 1, a: 'c', inv: 1 });
     L.push({ t: '# ' + (o.rno || o.id), s: 34, b: 1, a: 'c' });
     L.push({ t: (PCH[o.channel] || o.channel) + (o.external_id ? ' #' + o.external_id : '') + (mode ? ' · ' + mode : ''), s: 15, b: 1, a: 'c', inv: ['wolt', 'glovo', 'bolt'].includes(o.channel) ? 1 : 0 });
     const paid = !!o.paid_at || o.pay_state === 'paid';
@@ -1426,6 +1474,7 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     const no = String(o.rno || o.id);
     // 1) бланк на кухню — только пиццы (если в заказе одни напитки — на кухню ничего не печатаем)
     if (food.length && !only) jobs.push({ id: o.id, no, kind: 'kitchen', lines: L });
+    if (o.meal) continue; // сотрудникам/тест — только бланк на кухню
     // 2) чек кассиру — всё, что в заказе, с ценами; номер тот же, что на кухне
     const T = withTotals(Object.assign({}, o, { items: mine }));
     const K = [{ t: 'PIZZA ROOM · სალარო', s: 9, a: 'c' }];
@@ -1446,7 +1495,7 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     if (o.note) K.push({ t: '>> ' + String(o.note).slice(0, 300), s: 11 });
     jobs.push({ id: o.id, no, kind: 'cashier', lines: K });
     // 3) чек для клиента — тот же состав и суммы, с реквизитами и «спасибо»
-    if (!only) { const C = K.map((x) => Object.assign({}, x)); C[0] = { t: 'PIZZA ROOM', s: 16, b: 1, a: 'c' };
+    if (!only && !['wolt', 'glovo', 'bolt'].includes(o.channel)) { const C = K.map((x) => Object.assign({}, x)); // Wolt/Glovo: курьеру чек не нужен — только чек кассира C[0] = { t: 'PIZZA ROOM', s: 16, b: 1, a: 'c' };
       C.splice(1, 0, { t: 'შპს პიცარუმი · ს/კ 445521016', s: 9, a: 'c' }, { t: 'ბათუმი, ზ. გორგილაძის 88 · Batumi Mall', s: 9, a: 'c' }, { t: '+995 514 88 88 00 · pizzaroom.ge', s: 9, a: 'c' });
       C.push({ line: 1 }, { t: 'გმადლობთ! · Спасибо! · Thank you!', s: 11, b: 1, a: 'c' });
       jobs.push({ id: o.id, no, kind: 'client', lines: C }); }
@@ -2570,7 +2619,7 @@ on('GET', '/api/public/order/:token', null, async ({ env, params }) => {
   const S = await getSettings(env);
   await withStages(env, [o]);
   const st = clientStatus(o);
-  const items = await db(env).all('SELECT oi.qty, oi.unit_price_tetri, p.name_ru, p.name_en, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? AND qty > 0', o.id);
+  const items = await db(env).all('SELECT oi.qty, oi.product_id, oi.unit_price_tetri, p.name_ru, p.name_en, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? AND qty > 0', o.id);
   const full = withTotals(Object.assign({}, o, { items }));
   return { id: o.id, status: st, pay: o.pay_on === 'online' ? ({ created: 'pending', paid: 'paid', failed: 'failed', refunded: 'refunded' }[opay && opay.status] || o.pay_state || 'pending') : null, mode: o.mode, want_at: o.want_at, created_at: o.created_at, accepted_at: o.accepted_at || o.tg_ack_at || null, cooking_at: o.cooking_at, ready_at: o.ready_at, travel: Number(S.delivery.travel) || 20, out_at: o.out_at, delivered_at: o.delivered_at,
     tmin: S.delivery.tmin, tmax: S.delivery.tmax, total_tetri: full.total_tetri, items, lat: o.lat, lng: o.lng, courier_lat: o.courier_lat, courier_lng: o.courier_lng };
@@ -2604,16 +2653,16 @@ on('GET', '/api/orders', 'order.create', async ({ env }) => {
       AND NOT ((mode = 'delivery' OR channel IN ('delivery','wolt','glovo','bolt')) AND (out_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'out')))) ORDER BY id DESC LIMIT 80`);
   const ids = rows.map((r) => r.id); if (!ids.length) return [];
   await withStages(env, rows);
-  const items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids);
+  const items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids);
   return rows.map((o) => withTotals(Object.assign(o, { items: items.filter((i) => i.order_id === o.id) })));
 });
 // История за сегодня для кассира: только просмотр, только текущий день (по Тбилиси)
 on('GET', '/api/pos/today', 'order.create', async ({ env }) => {
-  const rows = await db(env).all(`SELECT p.order_id AS id, p.method, p.total_tetri, p.created_at, o.channel, o.mode, o.external_id, f.fiscal_number AS rno
+  const rows = await db(env).all(`SELECT p.order_id AS id, p.method, p.total_tetri, p.card_tetri, p.created_at, o.channel, o.mode, o.external_id, f.fiscal_number AS rno
     FROM payments p JOIN orders o ON o.id = p.order_id LEFT JOIN fiscal_receipts f ON f.order_id = p.order_id
     WHERE date(datetime(p.created_at, '+4 hours')) = date(datetime('now', '+4 hours')) AND o.status != 'cancelled' AND COALESCE(o.is_test, 0) = 0 ORDER BY p.id DESC`);
   const ids = rows.map((r) => r.id); const items = ids.length ? await db(env).all(`SELECT oi.order_id, oi.qty, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND oi.order_id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
-  const by = {}; let total = 0; for (const r of rows) { by[r.method] = (by[r.method] || 0) + r.total_tetri; total += r.total_tetri; r.items = items.filter((i) => i.order_id === r.id).map((i) => i.qty + '× ' + i.name_ka).join(', '); }
+  const by = {}; let total = 0; for (const r of rows) { if (r.card_tetri) { by.cash = (by.cash || 0) + r.total_tetri - r.card_tetri; by.card = (by.card || 0) + r.card_tetri; r.method = 'mixed'; } else by[r.method] = (by[r.method] || 0) + r.total_tetri; total += r.total_tetri; r.items = items.filter((i) => i.order_id === r.id).map((i) => i.qty + '× ' + i.name_ka).join(', '); }
   return { day: (await db(env).one(`SELECT date(datetime('now','+4 hours')) AS d`)).d, count: rows.length, total_tetri: total, by_method: by, orders: rows };
 });
 on('POST', '/api/orders/:id/accept', 'order.send', async ({ env, me, params }) => {
@@ -2675,10 +2724,10 @@ on('GET', '/api/reports/daily', 'reports.view', async ({ env, url }) => {
   const D = db(env);
   const [rows, cats] = await Promise.all([
     D.all(`SELECT strftime('${g}', datetime(p.created_at, ${TZ})) AS d, COUNT(*) AS n, SUM(p.total_tetri) AS rev,
-      SUM(CASE WHEN p.method = 'cash' THEN p.total_tetri ELSE 0 END) AS cash, SUM(CASE WHEN p.method = 'card' THEN p.total_tetri ELSE 0 END) AS card,
+      SUM(CASE WHEN p.method = 'cash' THEN p.total_tetri - p.card_tetri ELSE 0 END) AS cash, SUM(CASE WHEN p.method = 'card' THEN p.total_tetri ELSE p.card_tetri END) AS card,
       SUM(CASE WHEN p.method = 'online' THEN p.total_tetri ELSE 0 END) AS online, SUM(CASE WHEN p.method = 'platform' THEN p.total_tetri ELSE 0 END) AS platform
       FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY d ORDER BY d`, from, to),
-    D.all(`SELECT c.id, c.name_ru, c.name_ka, c.name_en, SUM(oi.qty) AS qty, ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - o.platform_disc_bp) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev
+    D.all(`SELECT c.id, c.name_ru, c.name_ka, c.name_en, SUM(oi.qty) AS qty, ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev
       FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id JOIN categories c ON c.id = pr.category_id
       WHERE oi.qty > 0 AND o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY c.id ORDER BY rev DESC`, from, to)]);
   return { rows, cats };
@@ -2687,8 +2736,8 @@ on('GET', '/api/reports/products', 'reports.view', async ({ env, url }) => {
   const g = url.searchParams.get('group'); const per = g ? `strftime('${periodFmt(g)}', datetime(p.created_at, ${TZ}))` : `'all'`;
   const from = url.searchParams.get('from') || '2000-01-01'; const to = url.searchParams.get('to') || '2100-01-01';
   return db(env).all(`SELECT ${per} AS period, oi.product_id, pr.name_ru, pr.name_ka, pr.category_id, o.channel, SUM(oi.qty) AS qty,
-      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - o.platform_disc_bp) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS revenue_tetri,
-      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - o.platform_disc_bp) / 10000.0 * (10000 - o.discount_bp) / 10000.0 * p.commission_tetri / MAX(p.total_tetri, 1))) AS commission_tetri,
+      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS revenue_tetri,
+      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0 * p.commission_tetri / MAX(p.total_tetri, 1))) AS commission_tetri,
       SUM(oi.qty * oi.unit_cost_tetri) AS cost_tetri
     FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id
     WHERE oi.qty > 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ?
@@ -2703,8 +2752,8 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
   const len = Math.min(dayDiff(f, t), 800); const shift = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
   const pf = shift(f, -len), pt = shift(f, -1); const D = db(env);
   const prodQ = (a, b) => D.all(`SELECT oi.product_id AS id, pr.name_ru, pr.name_ka, pr.category_id AS cat, SUM(oi.qty) AS qty,
-      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - o.platform_disc_bp) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev,
-      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - o.platform_disc_bp) / 10000.0 * (10000 - o.discount_bp) / 10000.0 * p.commission_tetri / MAX(p.total_tetri, 1))) AS com,
+      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev,
+      ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0 * p.commission_tetri / MAX(p.total_tetri, 1))) AS com,
       SUM(oi.qty * oi.unit_cost_tetri) AS cost, SUM(CASE WHEN oi.combo_id IS NOT NULL THEN oi.qty ELSE 0 END) AS in_combo
     FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id
     WHERE oi.qty > 0 AND o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY oi.product_id`, a, b);
@@ -2724,7 +2773,7 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
     D.all(`SELECT o.channel, p.method, COUNT(*) AS n, SUM(p.total_tetri) AS rev FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY o.channel, p.method`, f, t),
     D.one(`SELECT MIN(date(datetime(p.created_at, ${TZ}))) AS d FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0`),
     settlementsSummary(env),
-    D.all(`SELECT oi.product_id AS id, o.channel, SUM(oi.qty) AS qty, ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - o.platform_disc_bp) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev, SUM(oi.qty * oi.unit_cost_tetri) AS cost
+    D.all(`SELECT oi.product_id AS id, o.channel, SUM(oi.qty) AS qty, ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev, SUM(oi.qty * oi.unit_cost_tetri) AS cost
       FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id WHERE oi.qty > 0 AND o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY oi.product_id, o.channel`, f, t),
     D.all(`SELECT product_id, price_list, price_tetri FROM prices WHERE price_list IN ('wolt','glovo','bolt')`),
     D.all('SELECT id, commission_bp, price_list FROM channels')]);
@@ -2819,7 +2868,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm74';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm76';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -2846,9 +2895,10 @@ async function migrate(env) {
   const want = {
     staff: ['deleted INTEGER NOT NULL DEFAULT 0'],
     products: ['pack_ing TEXT', 'pack_qty INTEGER NOT NULL DEFAULT 1', "pack_mode TEXT NOT NULL DEFAULT 'away'", 'archived INTEGER NOT NULL DEFAULT 0', 'stop_reason TEXT', 'stop_at TEXT'],
-    orders: ['platform_disc_bp INTEGER NOT NULL DEFAULT 0', 'delivery_fee_tetri INTEGER NOT NULL DEFAULT 0', 'customer_name TEXT', 'address TEXT', 'mode TEXT', 'pay_on TEXT',
+    orders: ['meal TEXT', 'platform_disc_bp INTEGER NOT NULL DEFAULT 0', 'delivery_fee_tetri INTEGER NOT NULL DEFAULT 0', 'customer_name TEXT', 'address TEXT', 'mode TEXT', 'pay_on TEXT',
       'accepted_at TEXT', 'want_at TEXT', 'cooking_at TEXT', 'ready_at TEXT', 'out_at TEXT', 'delivered_at TEXT', 'track_token TEXT', 'source_ip TEXT', 'lat REAL', 'lng REAL', 'lang TEXT', 'courier_lat REAL', 'courier_lng REAL', 'promo_id INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'is_test INTEGER NOT NULL DEFAULT 0', 'pay_state TEXT'],
     order_items: ['unit_cost_tetri INTEGER NOT NULL DEFAULT 0', 'combo_id TEXT', 'combo_n INTEGER'],
+    payments: ['card_tetri INTEGER NOT NULL DEFAULT 0'],
     login_attempts: ['ip TEXT'],
     ingredients: ["buy_units TEXT NOT NULL DEFAULT '[]'", 'archived INTEGER NOT NULL DEFAULT 0', 'shelf_days INTEGER NOT NULL DEFAULT 0', 'out_of_stock INTEGER NOT NULL DEFAULT 0'],
     categories: ['active INTEGER NOT NULL DEFAULT 1', 'soon INTEGER NOT NULL DEFAULT 0', 'age18 INTEGER NOT NULL DEFAULT 0'],
@@ -3452,6 +3502,13 @@ async function migrate(env) {
       if (pack && pack.pack_ing) st.push(D.stmt('UPDATE products SET pack_ing = ?, pack_qty = ?, pack_mode = ? WHERE id = ?', pack.pack_ing, pack.pack_qty, pack.pack_mode, 'tuna'));
       await D.batch(st);
     }
+  }
+  { // тунец: новое фото на нашем фоне; Wolt/Glovo/Bolt — 39 ₾, сайт и зал — 31 ₾
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'tuna_v2'`).catch(() => null);
+    if (!f && await D.one(`SELECT id FROM products WHERE id = 'tuna'`)) await D.batch([
+      D.stmt(`UPDATE products SET photo = '/img/pizza-tuna2-c-600.webp' WHERE id = 'tuna'`),
+      ...[['base', 3100], ['wolt', 3900], ['glovo', 3900], ['bolt', 3900]].map(([pl, v]) => D.stmt('INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?,?,?) ON CONFLICT(product_id, price_list) DO UPDATE SET price_tetri = excluded.price_tetri', 'tuna', pl, v)),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v2', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
