@@ -277,7 +277,8 @@ async function packMoves(env, o, staffId) {
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   for (const it of o.items) {
     const r = by[it.product_id]; if (!r || !it.qty) continue;
-    if (r.pack_mode !== 'always' && o.channel === 'hall') continue;
+    // коробка для пиццы — всегда (зал, вынос, доставка, Wolt/Glovo); стакан/упаковка других товаров в зале — только если «always»
+    if (r.pack_mode !== 'always' && o.channel === 'hall' && it.category_id !== 'pizza') continue;
     const used = (r.pack_qty || 1) * it.qty;
     st.push(D.stmt('INSERT INTO stock_moves (ingredient_id, delta, kind, reason, order_id, staff_id, cost_tetri) VALUES (?,?,?,?,?,?,?)', r.ing, -used, 'sale', 'Упаковка', o.id, staffId, Math.round(used * r.cost_per_1000_tetri / 1000)));
     extra[it.id] = Math.round((r.pack_qty || 1) * r.cost_per_1000_tetri / 1000);
@@ -647,6 +648,59 @@ on('POST', '/api/offline/sync', 'order.create', async ({ env, me, body, url, req
   return { results: out };
 });
 on('GET', '/api/ping', null, async () => ({ ok: true, t: Date.now() }));
+
+// ───── 🎯 Контроль: план месяца, сколько поваров нужно по часам, расход продуктов «рецепт vs факт» ─────
+const planGet = async (env) => { const r = await db(env).one(`SELECT value FROM settings WHERE key = 'plan_v'`).catch(() => null); try { return Object.assign({ months: {}, cook_cap: 15 }, r ? JSON.parse(r.value) : {}); } catch (e) { return { months: {}, cook_cap: 15 }; } };
+on('PUT', '/api/plan', 'reports.view', async ({ env, me, body }) => {
+  const p = await planGet(env); const mo = String(body.month || '').slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(mo)) { const v = Math.max(0, Math.round(Number(body.goal_tetri) || 0)); if (v > 1e9) fail(400, 'too_big', 'Слишком большая сумма'); if (v) p.months[mo] = v; else delete p.months[mo]; }
+  if (body.cook_cap != null) { const c = Math.round(Number(body.cook_cap)); if (!(c >= 3 && c <= 60)) fail(400, 'bad_cap', 'Пицц в час на одного повара: от 3 до 60'); p.cook_cap = c; }
+  await db(env).run(`INSERT INTO settings (key, value) VALUES ('plan_v', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(p));
+  await audit(env, me.id, 'plan.set', 'settings', null, { month: mo || null, goal_tetri: body.goal_tetri ?? null, cook_cap: body.cook_cap ?? null });
+  return p;
+});
+on('GET', '/api/reports/control', 'reports.view', async ({ env, url }) => {
+  const q = url.searchParams; const from = dateArg(q.get('from'), 'с'); const to = dateArg(q.get('to'), 'по'); const D = db(env);
+  const today = tbDate(); const mo = today.slice(0, 7); const plan = await planGet(env);
+  const mStart = mo + '-01'; const md = monthDays(mo); const dayN = Number(today.slice(8, 10));
+  const prevMo = addDays(mStart, -1).slice(0, 7); const prevSame = `${prevMo}-${String(Math.min(dayN, monthDays(prevMo))).padStart(2, '0')}`;
+  const rev = async (a, b) => (await D.one(`SELECT COALESCE(SUM(p.total_tetri),0) AS s, COUNT(*) AS n FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0 AND ${DT('p.created_at')} BETWEEN ? AND ?`, a, b));
+  const wk = addDays(today, -7), wkS = addDays(today, -6), pwS = addDays(today, -13);
+  const [mtd, prevMtd, prevFull, td, lastWd, w1, w0, ly] = await Promise.all([rev(mStart, today), rev(prevMo + '-01', prevSame), rev(prevMo + '-01', `${prevMo}-${monthDays(prevMo)}`), rev(today, today), rev(wk, wk),
+    rev(wkS, today), rev(pwS, addDays(today, -7)), rev(addDays(today, -364), addDays(today, -364))]);
+  // сегодня неполный день: для честного сравнения берём тот же день неделю назад до этого же часа
+  const hh = new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16);
+  const lastWdToNow = await D.one(`SELECT COALESCE(SUM(p.total_tetri),0) AS s, COUNT(*) AS n FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0 AND ${DT('p.created_at')} = ? AND strftime('%H:%M', datetime(p.created_at, '+4 hours')) <= ?`, wk, hh);
+  const goal = plan.months[mo] || 0; const hNow = Number(hh.slice(0, 2)) + Number(hh.slice(3, 5)) / 60; const elapsed = dayN - 1 + Math.min(1, Math.max(0, (hNow - 11) / 12)); // работаем 11:00–23:00
+  const pace = elapsed > 0.3 ? Math.round(mtd.s / elapsed * md) : 0;
+  const left = Math.max(0, md - dayN + 1);
+  // повара по часам: среднее число пицц в каждый час каждого дня недели за период
+  // короткий период (день/неделя) — для честного среднего берём последние 8 недель
+  let hf = from, ht = to > today ? today : to; if (Date.parse(ht) - Date.parse(hf) < 13 * 864e5) { hf = addDays(today, -55); ht = today; }
+  const hrs = await D.all(`SELECT CAST(strftime('%w', datetime(p.created_at, '+4 hours')) AS INTEGER) AS wd, CAST(strftime('%H', datetime(p.created_at, '+4 hours')) AS INTEGER) AS h, SUM(oi.qty) AS pz, COUNT(DISTINCT ${DT('p.created_at')}) AS days
+    FROM sales p JOIN orders o ON o.id = p.order_id JOIN order_items oi ON oi.order_id = o.id JOIN products pr ON pr.id = oi.product_id
+    WHERE o.is_test = 0 AND pr.category_id = 'pizza' AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY wd, h`, hf, ht);
+  const wdCount = Array(7).fill(0); for (let d = hf; d <= ht; d = addDays(d, 1)) { wdCount[new Date(d + 'T12:00:00Z').getUTCDay()]++; if (wdCount.reduce((a, b) => a + b, 0) > 800) break; }
+  const heat = hrs.map((r) => ({ wd: r.wd, h: r.h, avg: wdCount[r.wd] ? Math.round(r.pz / wdCount[r.wd] * 10) / 10 : 0, max: r.pz }));
+  // продукты: рецепт vs факт по каждому ингредиенту
+  const ing = await D.all(`SELECT i.id, i.name, i.unit, i.cost_per_1000_tetri AS c,
+      COALESCE(SUM(CASE WHEN m.kind = 'receipt' THEN m.delta END),0) AS rec,
+      COALESCE(-SUM(CASE WHEN m.kind = 'sale' THEN m.delta END),0) AS sold,
+      COALESCE(-SUM(CASE WHEN m.kind = 'writeoff' AND o.meal IS NULL THEN m.delta END),0) AS waste,
+      COALESCE(-SUM(CASE WHEN m.kind = 'writeoff' AND o.meal IS NOT NULL THEN m.delta END),0) AS meals,
+      COALESCE(SUM(CASE WHEN m.kind = 'inventory' THEN m.delta END),0) AS inv,
+      COALESCE(SUM(CASE WHEN m.kind = 'inventory' THEN m.cost_tetri END),0) AS inv_cost,
+      COUNT(CASE WHEN m.kind = 'inventory' THEN 1 END) AS inv_n
+    FROM ingredients i JOIN stock_moves m ON m.ingredient_id = i.id LEFT JOIN orders o ON o.id = m.order_id
+    WHERE ${DT('m.created_at')} BETWEEN ? AND ? GROUP BY i.id HAVING sold > 0 OR waste > 0 OR inv != 0 OR rec > 0 ORDER BY inv_cost ASC, sold DESC LIMIT 200`, from, to);
+  const lastInv = await D.one(`SELECT MAX(${DT('created_at')}) AS d FROM stock_moves WHERE kind = 'inventory'`);
+  const items = ing.map((r) => ({ id: r.id, name: r.name, unit: r.unit, received: r.rec, by_recipe: r.sold, waste: r.waste, meals: r.meals, inventory: r.inv, inventory_cost_tetri: r.inv_cost, counted: r.inv_n > 0,
+    variance_pct: r.sold && r.inv_n ? Math.round((-r.inv / r.sold) * 1000) / 10 : null, waste_cost_tetri: Math.round(r.waste * r.c / 1000) }));
+  return { plan: { month: mo, goal_tetri: goal, mtd_tetri: mtd.s, mtd_orders: mtd.n, pace_tetri: pace, need_per_day_tetri: goal ? Math.max(0, Math.round((goal - mtd.s) / left)) : null, days_left: left, day: dayN, days_in_month: md,
+      prev_same_tetri: prevMtd.s, prev_month_tetri: prevFull.s, cook_cap: plan.cook_cap },
+    compare: { today_tetri: td.s, today_orders: td.n, last_week_same_tetri: lastWd.s, last_week_to_now_tetri: lastWdToNow.s, now: hh, week_tetri: w1.s, prev_week_tetri: w0.s, year_ago_tetri: ly.s, year_ago_date: addDays(today, -364) },
+    heat, heat_from: hf, heat_to: ht, wd_days: wdCount, items, last_inventory: lastInv && lastInv.d };
+});
 
 // Касса напечатала фискальный чек через свой модуль и присылает номер
 on('POST', '/api/orders/:id/fiscal', 'order.fiscal', async ({ env, me, params, body }) => {

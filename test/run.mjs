@@ -511,6 +511,17 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const po = DB.db.prepare('SELECT p.created_at, o.created_at oc FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.id = ?').get(y1.results[0].order_id);
   ok(po.created_at === sales[0].at && DB.db.prepare('SELECT 1 FROM kitchen_prints WHERE order_id = ?').get(y1.results[0].order_id), 'время продажи — как на кассе; на кухне повторно не печатается', po);
   ok(DB.db.prepare('SELECT card_tetri FROM payments WHERE order_id = ?').get(y1.results[2].order_id).card_tetri === 500, 'нал+карта без интернета тоже сохраняется');
+  // коробка для пиццы списывается везде, в том числе в зале; пиццы сотрудникам/тест — без коробки
+  DB.db.prepare("INSERT OR IGNORE INTO ingredients (id, name, unit, cost_per_1000_tetri) VALUES ('box_t', 'Коробка тест', 'pcs', 500000)").run();
+  const oldPack = DB.db.prepare("SELECT pack_ing, pack_mode FROM products WHERE id = 'marg'").get();
+  DB.db.prepare("UPDATE products SET pack_ing = 'box_t', pack_qty = 1, pack_mode = 'away' WHERE id = 'marg'").run();
+  const hb = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 2 }] }, cash2)).data; await api('POST', `/api/orders/${hb.id}/pay`, { method: 'card' }, cash2);
+  const tb = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data; await api('POST', `/api/orders/${tb.id}/meal`, { kind: 'test' }, cash2);
+  const bx = (id) => DB.db.prepare("SELECT COALESCE(-SUM(delta),0) n FROM stock_moves WHERE order_id = ? AND ingredient_id = 'box_t'").get(id).n;
+  ok(bx(hb.id) === 2 && bx(tb.id) === 0, 'коробки: в зале списались (2 шт), у тестовой пиццы — нет', [bx(hb.id), bx(tb.id)]);
+  DB.db.prepare("UPDATE products SET pack_ing = ?, pack_mode = ? WHERE id = 'marg'").run(oldPack.pack_ing, oldPack.pack_mode);
+  const ctl = (await api('GET', `/api/reports/control?from=2026-01-01&to=2026-12-31`, null, manager)).data;
+  ok(ctl.plan && Array.isArray(ctl.heat) && Array.isArray(ctl.items) && (await api('PUT', '/api/plan', { month: '2026-12', goal_tetri: 5000000 }, manager)).data.months['2026-12'] === 5000000, 'контроль и план: отчёт и цель месяца работают');
 }
 
 console.log('\n15j. Наличные в кассе, обращения, права администратора');
