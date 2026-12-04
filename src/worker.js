@@ -805,17 +805,23 @@ async function dailyJob(env, quiet) {
   await paySweep(env).catch(() => {});
   const promos = await db(env).all('SELECT holiday, date_from, date_to, active FROM promos');
   const soon = upcomingHolidays(10).filter((h) => !promos.some((p) => p.holiday === h.id || (p.active && p.date_from <= h.date && p.date_to >= h.date)));
-  const y = tbDate(new Date(Date.now() - 864e5));
+  // отчёт уходит в 23:30 после закрытия — за сегодня; если запущен утром/вручную до 20:00 — за вчера
+  const hTb = new Date(Date.now() + 4 * 3600e3).getUTCHours(); const y = hTb >= 20 ? tbDate() : tbDate(new Date(Date.now() - 864e5));
   const r = await db(env).one(`SELECT COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS gross, COALESCE(SUM(p.commission_tetri),0) AS com FROM sales p WHERE date(datetime(p.created_at, '+4 hours')) = ?`, y);
   const c = await db(env).one(`SELECT COALESCE(SUM(oi.qty * oi.unit_cost_tetri),0) AS cost FROM order_items oi JOIN sales p ON p.order_id = oi.order_id WHERE date(datetime(p.created_at, '+4 hours')) = ?`, y);
   const top = await db(env).all(`SELECT pr.name_ru, SUM(oi.qty) AS q FROM order_items oi JOIN sales p ON p.order_id = oi.order_id JOIN products pr ON pr.id = oi.product_id WHERE oi.qty > 0 AND date(datetime(p.created_at, '+4 hours')) = ? GROUP BY oi.product_id ORDER BY q DESC LIMIT 3`, y);
   const diff = await db(env).one(`SELECT COALESCE(SUM(diff_tetri),0) AS d FROM shifts WHERE date(datetime(closed_at, '+4 hours')) = ?`, y);
   const low = await db(env).all('SELECT i.name FROM ingredients i JOIN stock_levels s ON s.id = i.id WHERE s.qty < i.min_stock AND i.id NOT IN (SELECT parent_id FROM ingredient_parts)');
   const m = (t) => (t / 100).toFixed(2) + ' ₾';
-  let text = `Pizza Room · ${y}\nЗаказов: ${r.n} · выручка ${m(r.gross)} · комиссии ${m(r.com)} · себестоимость ${m(c.cost)} · прибыль ≈ ${m(r.gross - r.com - c.cost)}`;
+  let text = `📊 Итог дня ${y.slice(8, 10)}.${y.slice(5, 7)}\nЗаказов: ${r.n} · выручка ${m(r.gross)}`;
+  try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
+    text += `\n\nРасходы за день:\n• продукты по рецептам: ${m(P.cogs_tetri + (P.waste_tetri || 0))}` + (P.platform_fees_tetri ? `\n• комиссия Wolt/Glovo: ${m(P.platform_fees_tetri)}` : '')
+      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex)}` + (P.vat_tetri ? `\n• НДС с продаж: ${m(P.vat_tetri)}` : '')
+      + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
+  } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
   if (top.length) text += '\nТоп: ' + top.map((t) => `${t.name_ru} ×${t.q}`).join(', ');
-  if (diff.d) text += `\nРазница кассы за день: ${m(diff.d)}`;
-  if (low.length) text += '\nЗаканчивается: ' + low.map((l) => l.name).join(', ');
+  if (diff.d) text += `\n\n⚠️ ${diff.d < 0 ? 'Недостача' : 'Излишек'} в кассе при закрытии смен: ${m(Math.abs(diff.d))}`;
+  if (low.length) text += '\n\nЗаканчивается: ' + low.map((l) => l.name).join(', ');
   try { const cn = await cashNow(env); const cc = await cashConf(env); text += `\n💵 Наличных в кассе: ${(cn.tetri / 100).toFixed(2)} ₾${cn.tetri >= cc.alert_tetri ? ' — пора забрать или сдать в банк' : ''}`; if (!quiet) await cashReminder(env); } catch (e) {}
   try { const A = await advise(env); const act = A.items.filter((x) => x.kind !== 'info');
     if (act.length) text += `\n\n🤖 Советник (${act.length}):\n` + act.slice(0, 5).map((x) => '• ' + x.title.ru).join('\n') + '\nПодробно и одной кнопкой — админка → «Советник».'; } catch (e) {}
