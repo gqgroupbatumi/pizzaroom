@@ -519,7 +519,7 @@ on('GET', '/api/day-orders', 'order.edit', async ({ env, me, url }) => {
 });
 
 // Оплата: всё одним пакетом — оплата, статус, списание по рецептам
-on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body }) => {
+on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body, offAt }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
   if (!o.items.some((i) => i.qty > 0)) fail(400, 'empty', 'Заказ пустой');
   const pre = o.pay_state === 'paid'; // клиент уже оплатил картой на сайте
@@ -546,13 +546,13 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body })
   const stmts = [
     ...o.items.map((i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ? WHERE id = ?', (costs[i.product_id] || 0) + (pack.extra[i.id] || 0), i.id)),
     ...pack.st,
-    db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id, card_tetri) VALUES (?,?,?,?,?,?,?,?,?)',
-      o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id, cardPart),
+    db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id, card_tetri, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id, cardPart, offAt || isoNow()),
     ...(o.auto_disc_bp ? [db(env).stmt('UPDATE orders SET discount_bp = ? WHERE id = ?', o.auto_disc_bp, o.id)] : []),
     ...(await recipeMoves(env, o.items, 'sale', o.id, me.id, null, null)),
     db(env).stmt('UPDATE order_items SET sent = 1 WHERE order_id = ?', o.id),
     ...(method === 'online' && !pre ? [db(env).stmt('INSERT INTO receivables (order_id, payer, payer_tin, amount_tetri) VALUES (?,?,?,?)', o.id, payer, String(body.payer_tin || '').slice(0, 20) || null, o.total_tetri)] : []),
-    db(env).stmt(`UPDATE orders SET status = 'paid', paid_at = ?, sent_at = COALESCE(sent_at, ?), delivered_at = CASE WHEN channel = 'site' AND (COALESCE(mode, '') != 'delivery' OR out_at IS NOT NULL) THEN COALESCE(delivered_at, ?) ELSE delivered_at END WHERE id = ?`, isoNow(), isoNow(), isoNow(), o.id),
+    db(env).stmt(`UPDATE orders SET status = 'paid', paid_at = ?, sent_at = COALESCE(sent_at, ?), delivered_at = CASE WHEN channel = 'site' AND (COALESCE(mode, '') != 'delivery' OR out_at IS NOT NULL) THEN COALESCE(delivered_at, ?) ELSE delivered_at END WHERE id = ?`, offAt || isoNow(), offAt || isoNow(), offAt || isoNow(), o.id),
     // номер чека — сам, по порядку: каждый день с 101
     db(env).stmt(`INSERT OR IGNORE INTO fiscal_receipts (order_id, fiscal_number, staff_id) SELECT ?, CAST(COALESCE(MAX(CAST(fiscal_number AS INTEGER)), 100) + 1 AS TEXT), ? FROM fiscal_receipts
       WHERE date(datetime(created_at, '+4 hours')) = date(datetime('now', '+4 hours')) AND fiscal_number GLOB '[0-9]*'`, o.id, me.id)
@@ -565,7 +565,7 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body })
 
 // Пицца для сотрудников / тестовая: без оплаты и без коробки, на кухню печатается, продукты списываются.
 // Сотрудникам — не больше N пицц в день на всех (по умолчанию 2, меняется в настройках: meal.staffPerDay)
-on('POST', '/api/orders/:id/meal', 'order.pay', async ({ env, me, params, body }) => {
+on('POST', '/api/orders/:id/meal', 'order.pay', async ({ env, me, params, body, offAt }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
   const kind = body.kind === 'staff' ? 'staff' : body.kind === 'test' ? 'test' : fail(400, 'bad_kind', 'kind: staff или test');
   if (o.channel !== 'hall' && o.channel !== 'takeaway') fail(400, 'bad_channel', 'Только из зала');
@@ -578,7 +578,7 @@ on('POST', '/api/orders/:id/meal', 'order.pay', async ({ env, me, params, body }
     const want = items.reduce((t, i) => t + i.qty, 0);
     if (used + want > lim) fail(409, 'staff_limit', `Сотрудникам положено ${lim} пиццы в день. Сегодня уже: ${used}. Больше пробить нельзя.`);
   }
-  const costs = await unitCosts(env, items.map((i) => i.product_id)); const now = isoNow();
+  const costs = await unitCosts(env, items.map((i) => i.product_id)); const now = offAt || isoNow();
   await db(env).batch([
     ...items.map((i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ?, sent = 1 WHERE id = ?', costs[i.product_id] || 0, i.id)),
     ...(await recipeMoves(env, items, 'writeoff', o.id, me.id, null, kind === 'staff' ? 'Пицца сотрудникам' : 'Тестовая пицца')),
@@ -610,6 +610,43 @@ on('POST', '/api/client-error', null, async ({ env, body }) => {
   if (!seen) await notify(env, `⚠️ Ошибка в программе (${String(body.view || '')}${body.tab ? ' · ' + body.tab : ''}): ${key}`).catch(() => {});
   return { ok: true };
 });
+
+// ───── Работа без интернета ─────
+// Касса без связи сохраняет продажи у себя (с номером cid). Когда интернет вернулся — присылает пачкой сюда.
+// Повторная отправка той же продажи ничего не дублирует (таблица offline_sync). Время продажи — то, что было на кассе.
+const callRoute = async (method, path, ctx) => { for (const r of routes) { if (r.method !== method) continue; const m = path.match(r.re); if (m) { if (r.perm && !can(ctx.me, r.perm)) fail(403, 'forbidden', 'Нет прав'); return r.handler(Object.assign({}, ctx, { params: m.groups || {} })); } } fail(404, 'not_found', 'Нет такого адреса'); };
+on('POST', '/api/offline/sync', 'order.create', async ({ env, me, body, url, request }) => {
+  const list = Array.isArray(body.sales) ? body.sales.slice(0, 25) : []; const out = [];
+  for (const x of list) {
+    const cid = String(x.cid || '').slice(0, 40); if (!/^[A-Za-z0-9-]{8,40}$/.test(cid)) { out.push({ cid, ok: false, error: 'bad_cid' }); continue; }
+    try {
+      const D = db(env); let row = await D.one('SELECT * FROM offline_sync WHERE cid = ?', cid);
+      if (row && row.done) { out.push({ cid, ok: true, order_id: row.order_id, receipt_no: row.receipt_no, dup: true }); continue; }
+      let at = String(x.at || '').replace('T', ' ').slice(0, 19); const t = Date.parse(at.replace(' ', 'T') + 'Z');
+      if (!t || t > Date.now() + 5 * 60e3 || t < Date.now() - 3 * 864e5) at = isoNow(); // время кассы странное — берём текущее
+      const ctx = { env, me, url, request, offAt: at };
+      let oid = row && row.order_id;
+      if (!oid) {
+        const o = await callRoute('POST', '/api/orders', Object.assign({}, ctx, { body: { channel: x.channel, external_id: x.ext || null, delivery_fee_tetri: x.fee || 0, items: (x.items || []).slice(0, 60) } }));
+        oid = o.id;
+        await D.run('INSERT INTO offline_sync (cid, order_id, staff_id, at) VALUES (?,?,?,?) ON CONFLICT(cid) DO UPDATE SET order_id = excluded.order_id', cid, oid, me.id, at);
+        await D.run('UPDATE orders SET created_at = ?, accepted_at = ?, note = ? WHERE id = ?', at, at, 'Без интернета · ' + String(x.local_no || ''), oid);
+      }
+      let rno = null;
+      if (x.kind === 'meal') await callRoute('POST', `/api/orders/${oid}/meal`, Object.assign({}, ctx, { body: { kind: x.meal } }));
+      else { const r = await callRoute('POST', `/api/orders/${oid}/pay`, Object.assign({}, ctx, { body: { method: x.method, card_tetri: x.card_tetri || 0 } })); rno = r.receipt_no; }
+      // на кухне уже приготовили по бумажке/экрану кассы — повторно не печатаем и с экрана кухни убираем
+      await D.batch([D.stmt('INSERT OR IGNORE INTO kitchen_prints (order_id) VALUES (?)', oid),
+        D.stmt(`INSERT INTO order_stages (order_id, stage, staff_id) VALUES (?, 'ready', ?), (?, 'delivered', ?)`, oid, me.id, oid, me.id),
+        D.stmt('UPDATE offline_sync SET done = 1, receipt_no = ? WHERE cid = ?', rno, cid)]);
+      await audit(env, me.id, 'order.offline_sync', 'order', oid, { cid, at, local_no: x.local_no || null });
+      out.push({ cid, ok: true, order_id: oid, receipt_no: rno });
+    } catch (e) { out.push({ cid, ok: false, error: e.code || 'error', message: String(e.message || e).slice(0, 200) }); }
+  }
+  const bad = out.filter((r) => !r.ok); if (out.length) await notify(env, `📶 Касса снова на связи: загружено ${out.length - bad.length} продаж, сделанных без интернета${bad.length ? `. ⚠️ Не загрузились: ${bad.length} (${bad.map((b) => b.message || b.error).join('; ').slice(0, 300)})` : ''}`).catch(() => {});
+  return { results: out };
+});
+on('GET', '/api/ping', null, async () => ({ ok: true, t: Date.now() }));
 
 // Касса напечатала фискальный чек через свой модуль и присылает номер
 on('POST', '/api/orders/:id/fiscal', 'order.fiscal', async ({ env, me, params, body }) => {
@@ -2880,7 +2917,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm77';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm78';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3523,6 +3560,7 @@ async function migrate(env) {
       D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v2', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   await D.run(`CREATE TABLE IF NOT EXISTS client_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, msg TEXT, app TEXT, view TEXT, tab TEXT, at TEXT NOT NULL DEFAULT (datetime('now')))`);
+  await D.run('CREATE TABLE IF NOT EXISTS offline_sync (cid TEXT PRIMARY KEY, order_id INTEGER, staff_id INTEGER, at TEXT, done INTEGER NOT NULL DEFAULT 0, receipt_no TEXT, created_at TEXT NOT NULL DEFAULT (datetime(\'now\')))');
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
     const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_sub_514'`).catch(() => null);

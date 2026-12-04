@@ -501,6 +501,16 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   ok((await api('POST', `/api/orders/${s2.id}/meal`, { kind: 'test' }, cash2)).status === 200, 'тестовая пицца — без лимита');
   const mr = (await api('GET', '/api/reports/meals', null, manager)).data;
   ok(mr.totals.staff.n === 2 && mr.totals.test.n === 1 && mr.totals.staff.cost >= 0 && (await api('GET', '/api/reports/meals', null, cash2)).status === 403, 'в аналитике видно пиццы сотрудникам и тестовые', mr.totals);
+  // без интернета: продажи пришли пачкой; повтор той же пачки ничего не дублирует
+  const sales = [{ cid: 'ctest-0001', kind: 'pay', channel: 'hall', method: 'cash', items: [{ product_id: 'marg', qty: 2 }], at: new Date(Date.now() - 30 * 60e3).toISOString().slice(0, 19).replace('T', ' '), local_no: 'L1' },
+    { cid: 'ctest-0002', kind: 'pay', channel: 'wolt', ext: 'W-OFF1', method: 'platform', items: [{ product_id: 'marg', qty: 1 }], local_no: 'L2' },
+    { cid: 'ctest-0003', kind: 'pay', channel: 'hall', method: 'cash', card_tetri: 500, items: [{ product_id: 'marg', qty: 1 }], local_no: 'L3' }];
+  const y1 = (await api('POST', '/api/offline/sync', { sales }, cash2)).data; const y2 = (await api('POST', '/api/offline/sync', { sales }, cash2)).data;
+  const n1 = DB.db.prepare("SELECT COUNT(*) n FROM orders WHERE note LIKE 'Без интернета%'").get().n;
+  ok(y1.results.every((r) => r.ok) && y2.results.every((r) => r.ok && r.dup) && n1 === 3, 'продажи без интернета загрузились, повтор не дублирует', y1.results);
+  const po = DB.db.prepare('SELECT p.created_at, o.created_at oc FROM payments p JOIN orders o ON o.id = p.order_id WHERE o.id = ?').get(y1.results[0].order_id);
+  ok(po.created_at === sales[0].at && DB.db.prepare('SELECT 1 FROM kitchen_prints WHERE order_id = ?').get(y1.results[0].order_id), 'время продажи — как на кассе; на кухне повторно не печатается', po);
+  ok(DB.db.prepare('SELECT card_tetri FROM payments WHERE order_id = ?').get(y1.results[2].order_id).card_tetri === 500, 'нал+карта без интернета тоже сохраняется');
 }
 
 console.log('\n15j. Наличные в кассе, обращения, права администратора');
