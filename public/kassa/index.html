@@ -553,7 +553,7 @@ const cpNum = (v) => Math.round((parseFloat(String(v || '').replace(',', '.')) |
 const cpDue = (m) => Math.max(0, m.total - (m.split ? cpNum(m.card) : 0));
 function cpChange(m) { const due = cpDue(m), got = cpNum(m.got);
   if (m.split && (cpNum(m.card) <= 0 || cpNum(m.card) >= m.total)) return '<span style="color:var(--redink);font-size:15px">ჩაწერეთ ბარათის ნაწილი</span>';
-  if (!m.got) return '<span class="mut" style="font-size:15px">ჩაწერეთ, რამდენი მოგცათ</span>';
+  if (!m.got) return '<span class="mut" style="font-size:18px">ხურდა: —</span>';
   return got < due ? `<span style="color:var(--redink)">აკლია ${money(due - got)}</span>` : `ხურდა: <b style="font-size:34px">${money(got - due)}</b>`; }
 function cpRefresh() { const m = S.modal; if (!m || m.type !== 'cashpay') return; const d = document.getElementById('cp_due'), c = document.getElementById('cp_ch'); if (d) d.textContent = money(cpDue(m)); if (c) c.innerHTML = cpChange(m); }
 const doMeal = (kind) => act(async () => {
@@ -705,7 +705,7 @@ function viewModal() {
   if (m.type === 'cashpay') { const T = m.total; return `<div class="modal"><div class="mbox"><h3>${m.split ? 'ნაღდი + ბარათი' : 'ნაღდი'} · სულ ${money(T)}</h3>
     ${m.split ? `<label class="l">ბარათით (ტერმინალზე), ₾<input id="cp_card" class="f" inputmode="decimal" style="font-size:22px;font-weight:700" value="${esc(m.card)}" placeholder="0.00"></label>` : ''}
     <div class="row between" style="font-size:16px"><span>ნაღდით გადასახდელი</span><b id="cp_due">${money(cpDue(m))}</b></div>
-    <label class="l">კლიენტმა მოგცათ (ნაღდი), ₾<input id="cp_got" class="f" inputmode="decimal" style="font-size:26px;font-weight:800" value="${esc(m.got)}" placeholder="მაგ.: 50"></label>
+    <label class="l" style="font-size:16px;font-weight:700">ჩაწერეთ, რამდენი მოგცათ მომხმარებელმა<input id="cp_got" class="f" inputmode="decimal" style="font-size:26px;font-weight:800" value="${esc(m.got)}"></label>
     <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 5000, 10000, 20000].map((v) => `<button class="b bw sm" style="flex:1" data-a="cpQuick" data-v="${v}">${v ? money(v) : 'ზუსტად'}</button>`).join('')}</div>
     <div id="cp_ch" class="ok" style="font-size:24px;text-align:center">${cpChange(m)}</div>
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b by" style="flex:2;min-height:54px;font-size:18px" data-a="cpGo">✓ გადახდილია</button></div></div></div>`; }
