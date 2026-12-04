@@ -287,8 +287,11 @@ const ERR_KA = { no_payer: 'მიუთითეთ გადამხდელ
   no_price: 'ამ არხში ფასი არ არის', accepted: 'შეკვეთა უკვე მიღებულია', network: 'კავშირი არ არის — სცადეთ ხელახლა' };
 async function api(method, path, body) {
   let r;
-  try { r = await fetch(path, { method, headers: { 'content-type': 'application/json', ...(S.token ? { authorization: 'Bearer ' + S.token } : {}) }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) }); }
-  catch (e) { const err = new Error(ERR_KA.network); err.code = 'network'; throw err; }
+  // слабый интернет: запрос не висит вечно — через 25 с (запись — 40 с) кнопки снова работают
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; const tm = ac && setTimeout(() => ac.abort(), method === 'GET' ? 25000 : 40000);
+  try { r = await fetch(path, { method, signal: ac ? ac.signal : undefined, headers: { 'content-type': 'application/json', ...(S.token ? { authorization: 'Bearer ' + S.token } : {}) }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) }); }
+  catch (e) { clearTimeout(tm); const err = new Error(ERR_KA.network); err.code = 'network'; throw err; }
+  clearTimeout(tm);
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (!r.ok) {
     const err = new Error(d.message || 'Ошибка'); err.code = d.error; err.status = r.status;
@@ -522,6 +525,9 @@ async function ensureOrder() {
   S.order = o; S.orderId = o.id; S.draft = []; S.ext = '';
   return o;
 }
+let errAt = 0; function repErr(e) { const n = Date.now(); if (n - errAt < 30000) return; errAt = n; try { fetch('/api/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, view: S.view, tab: S.atab, msg: String(e && (e.stack || e.message) || e).slice(0, 600) }) }).catch(() => {}); } catch (x) {} }
+window.addEventListener('error', (ev) => { repErr(ev.error || ev.message); if (S.busy) { S.busy = false; try { render(); } catch (x) {} } });
+window.addEventListener('unhandledrejection', (ev) => { const e = ev.reason; if (e && (e.code || e.status)) return; repErr(e); });
 async function act(fn) { if (S.busy) return; S.busy = true; render(); try { await fn(); } catch (e) { if (e) toast(errText(e, S.view !== 'admin')); } S.busy = false; if (S.view === 'pos') await loadOrders(); render(); }
 function addProduct(p) {
   if (S.stopMode) return act(async () => { await api('POST', '/api/products/' + p.id + '/stock', { in_stock: !p.in_stock }); await loadMenu(); toast(p.in_stock ? '„' + NAME(p) + '“ სტოპ-ლისტშია' : '„' + NAME(p) + '“ დაბრუნდა გაყიდვაში'); });
@@ -998,7 +1004,7 @@ function viewSales() {
 }
 /* 💰 Выручка: сколько, откуда (зал, доставка, сайт, Wolt, Glovo) и как платят */
 /* ── наглядно: кольцо + плитки с иконками (даже когда продаж ещё нет) ── */
-function donut(items, center, sub) {
+function donutT(items, center, sub) {
   const tot = items.reduce((t, x) => t + Math.max(0, x.v), 0);
   if (tot) return donut(items, center, sub).replace(/<div style="display:flex;flex-direction:column;gap:6px;min-width:200px">[\s\S]*<\/div><\/div>$/, '</div>');
   return `<svg viewBox="0 0 180 180" width="180" height="180"><circle cx="90" cy="90" r="62" fill="none" stroke="#EADBC2" stroke-width="32"/><text x="90" y="88" text-anchor="middle" font-size="15" font-weight="900" fill="#2A1D13">${esc(center || '0')}</text><text x="90" y="106" text-anchor="middle" font-size="11" fill="#7A6450">${L('пока нет продаж', 'გაყიდვები ჯერ არ არის')}</text></svg>`;
@@ -1013,14 +1019,14 @@ function visChannels(chans, rev, own, P, prevBy, NM) {
   const it = keys.map((k) => { const c = by[k] || { orders: 0, revenue_tetri: 0 }; const pv = (prevBy[k] || {}).revenue_tetri;
     return { l: NM[k] || k, v: c.revenue_tetri, c: CHCOL[k], i: CHIC[k], t: money(c.revenue_tetri), s: c.orders + ' ' + L('зак.', 'შეკვ.') + (c.orders ? ' · ' + L('чек', 'ჩეკი') + ' ' + money(Math.round(c.revenue_tetri / c.orders)) : '') + (S.A.range !== 'all' && pv != null ? ' ' + cmp(c.revenue_tetri, pv) : '') }; });
   return `<div class="card"><h3 style="margin:0">📊 ${L('Откуда заказы', 'საიდან შეკვეთები')}</h3><span class="mut" style="font-size:13px">${L('Свои каналы', 'საკუთარი არხები')}: <b>${shareP(own, rev)}%</b> · Wolt + Glovo: <b>${shareP(rev - own, rev)}%</b></span>
-    <div class="vis">${donut(it, money(rev), L('выручка', 'შემოსავალი'))}${tiles(it, rev)}</div></div>`;
+    <div class="vis">${donutT(it, money(rev), L('выручка', 'შემოსავალი'))}${tiles(it, rev)}</div></div>`;
 }
 function visPay(pm, payTot, siteN, onlN) {
   const PC = { cash: '#06D6A0', card: '#3A86FF', online: '#FF6B35', platform: '#00C2E8' }; const PI = { cash: '💵', card: '💳', online: '🌐', platform: '🛵' };
   const keys = ['cash', 'card', 'online', 'platform', ...Object.keys(pm).filter((k) => !PC[k] && k !== 'transfer')];
   const it = keys.map((k, i) => { const m = pm[k] || { n: 0, rev: 0 }; return { l: PAYNM()[k] || k, v: m.rev, c: PC[k] || PAL[i], i: PI[k] || '•', t: money(m.rev), s: m.n + ' ' + L('зак.', 'შეკვ.') }; });
   return `<div class="card"><h3 style="margin:0">💳 ${L('Как платят', 'როგორ იხდიან')}</h3><span class="mut" style="font-size:13px">${L('Заказов с сайта', 'საიტის შეკვეთები')}: <b>${siteN}</b> · ${L('оплачено онлайн', 'ონლაინ გადახდილი')}: <b>${onlN}</b></span>
-    <div class="vis">${donut(it, money(payTot), L('оплачено', 'გადახდილი'))}${tiles(it, payTot)}</div></div>`;
+    <div class="vis">${donutT(it, money(payTot), L('оплачено', 'გადახდილი'))}${tiles(it, payTot)}</div></div>`;
 }
 /* витрина товаров: фото, место, сколько продано, доля, прибыль */
 const thumb = (id, em) => { const u = phOf(id); return u ? `<img class="th" src="${u}" width="34" height="34" alt="" loading="lazy">` : `<span class="th">${em || '🍕'}</span>`; };
@@ -1029,7 +1035,7 @@ function prodShow(rows, T, kind) {
   if (!rows.length) return `<div class="card"><div class="mut" style="padding:30px;text-align:center;font-size:17px">${kind === 'pizza' ? '🍕' : '🥤'} ${L('За этот период продаж нет', 'ამ პერიოდში გაყიდვები არ არის')}</div></div>`;
   const mx = Math.max(1, ...rows.map((r) => r.qty)); const med = ['🥇', '🥈', '🥉'];
   const top = rows.slice(0, 7); const rest = rows.slice(7).reduce((a, r) => a + r.qty, 0);
-  const pie = donut([...top.map((r, i) => ({ l: r.name, v: r.qty, c: PAL[i % PAL.length] })), ...(rest ? [{ l: L('Остальные', 'დანარჩენი'), v: rest, c: '#C9B79C' }] : [])], T.qty + ' ' + L('шт', 'ც'), L('продано', 'გაყიდულია'));
+  const pie = donutT([...top.map((r, i) => ({ l: r.name, v: r.qty, c: PAL[i % PAL.length] })), ...(rest ? [{ l: L('Остальные', 'დანარჩენი'), v: rest, c: '#C9B79C' }] : [])], T.qty + ' ' + L('шт', 'ც'), L('продано', 'გაყიდულია'));
   const leg = `<div style="display:flex;flex-direction:column;gap:6px;min-width:200px;flex:1">${top.map((r, i) => `<div class="row" style="gap:8px;font-size:14px"><i style="width:12px;height:12px;border-radius:3px;background:${PAL[i % PAL.length]};flex:none"></i>${thumb(r.id, kind === 'pizza' ? '🍕' : '🥤')}<span style="flex:1">${esc(r.name)}</span><b>${shareP(r.qty, T.qty)}%</b></div>`).join('')}${rest ? `<div class="row" style="gap:8px;font-size:14px"><i style="width:12px;height:12px;border-radius:3px;background:#C9B79C;flex:none"></i><span style="flex:1">${L('Остальные', 'დანარჩენი')}</span><b>${shareP(rest, T.qty)}%</b></div>` : ''}</div>`;
   return `<div class="card"><h3 style="margin:0 0 8px">${kind === 'pizza' ? '🍕 ' + L('Какие пиццы берут', 'რომელ პიცებს იღებენ') : '🥤 ' + L('Какие напитки берут', 'რომელ სასმელებს იღებენ')}</h3><div class="vis">${pie}${leg}</div></div>
   <div class="card"><h3 style="margin:0 0 10px">🏆 ${L('Рейтинг продаж', 'გაყიდვების რეიტინგი')}</h3><div class="pgrid">${rows.map((r, i) => { const ph = phOf(r.id);
@@ -1068,7 +1074,7 @@ function viewDash() {
   const CN = { pizza: L('Пиццы', 'პიცები'), drinks: L('Напитки', 'სასმელები'), beer: L('Пиво', 'ლუდი'), coffee: L('Кофе и чай', 'ყავა და ჩაი') };
   const catIt = Object.entries(cat).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ l: CN[k] || CATN[k] || k, v, c: PAL[i % PAL.length] }));
   const catTot = catIt.reduce((a, x) => a + x.v, 0);
-  const pie = `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${L('Категории', 'კატეგორიები')}</h3><div class="vis" style="justify-content:center">${donut(catIt, money(catTot), L('продажи', 'გაყიდვები'))}<div style="display:flex;flex-direction:column;gap:6px;min-width:170px">${catIt.map((x) => `<div class="row" style="gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:${x.c}"></i><span style="flex:1">${esc(x.l)}</span><b>${money(x.v)}</b> <span class="mut">${shareP(x.v, catTot)}%</span></div>`).join('')}</div></div></div>`;
+  const pie = `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${L('Категории', 'კატეგორიები')}</h3><div class="vis" style="justify-content:center">${donutT(catIt, money(catTot), L('продажи', 'გაყიდვები'))}<div style="display:flex;flex-direction:column;gap:6px;min-width:170px">${catIt.map((x) => `<div class="row" style="gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:${x.c}"></i><span style="flex:1">${esc(x.l)}</span><b>${money(x.v)}</b> <span class="mut">${shareP(x.v, catTot)}%</span></div>`).join('')}</div></div></div>`;
   return `<h1 style="margin-bottom:0">${L('Главная', 'მთავარი')}</h1>${periodBar()}
   <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics', 'sales')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'), null, 'avg')}
     ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales', 'orders')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash', 'cash')}
@@ -2112,7 +2118,10 @@ function render() {
   const ae = document.activeElement; const fid = ae && ae.id; const sel = fid && ae.selectionStart != null ? [ae.selectionStart, ae.selectionEnd] : null;
   const sc = document.querySelector('.main')?.scrollTop; const msc = document.querySelector('.mbox')?.scrollTop; const ssc = document.querySelector('.side')?.scrollTop; // меню слева остаётся там, где нажали
   let html = '';
-  if (S.view === 'login') html = viewLogin(); else if (S.view === 'kitchen') html = viewKitchen(); else if (S.view === 'shift') html = viewShift(); else if (S.view === 'admin') html = viewAdmin(); else html = viewPos();
+  try { if (S.view === 'login') html = viewLogin(); else if (S.view === 'kitchen') html = viewKitchen(); else if (S.view === 'shift') html = viewShift(); else if (S.view === 'admin') html = viewAdmin(); else html = viewPos(); }
+  catch (e) { // ошибка в одном разделе не «вешает» программу: показываем сообщение, меню и кнопки работают
+    console.error(e); repErr(e);
+    html = `<div style="padding:30px;max-width:560px;margin:40px auto" class="card"><b>⚠️ ${L('Этот раздел не открылся', 'ეს განყოფილება ვერ გაიხსნა')}</b><p class="mut">${esc(String(e && e.message || e).slice(0, 160))}</p><div class="row"><button class="b by" data-a="${S.view === 'admin' ? 'tab' : 'reload'}" data-k="dash">${L('На главную', 'მთავარზე')}</button><button class="b bo" onclick="location.reload()">${L('Обновить', 'განახლება')}</button></div></div>`; }
   // значения в открытом окне не теряются при перерисовке (тосты, обновление заказов)
   const keep = {}; const mref = S.modal; if (render._m === mref && mref) document.querySelectorAll('.modal [id]').forEach((e) => { if ('value' in e) keep[e.id] = e.type === 'checkbox' ? { c: e.checked } : { v: e.value }; });
   const tsc = [...document.querySelectorAll('.tscroll')].map((e) => [e.scrollLeft, e.scrollTop]);

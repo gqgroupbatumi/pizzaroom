@@ -599,6 +599,18 @@ on('GET', '/api/reports/meals', 'reports.view', async ({ env, url }) => {
   return { rows, totals: tot, staffPerDay: Number((((await getSettings(env)).meal) || {}).staffPerDay ?? 2) };
 });
 
+// Ошибки в программе у кассира/админа: записываем (не больше 30 в час), владелец получает сообщение раз в 6 часов на одну и ту же ошибку
+on('POST', '/api/client-error', null, async ({ env, body }) => {
+  const D = db(env); const msg = String(body.msg || '').slice(0, 600); if (!msg) return { ok: true };
+  const n = (await D.one(`SELECT COUNT(*) AS n FROM client_errors WHERE at > datetime('now', '-1 hour')`)).n; if (n >= 30) return { ok: true };
+  const key = msg.split('\n')[0].slice(0, 160);
+  const seen = await D.one(`SELECT 1 FROM client_errors WHERE key = ? AND at > datetime('now', '-6 hours')`, key);
+  await D.run('INSERT INTO client_errors (key, msg, app, view, tab) VALUES (?,?,?,?,?)', key, msg, String(body.app || '').slice(0, 20), String(body.view || '').slice(0, 20), String(body.tab || '').slice(0, 30));
+  await D.run(`DELETE FROM client_errors WHERE id NOT IN (SELECT id FROM client_errors ORDER BY id DESC LIMIT 300)`);
+  if (!seen) await notify(env, `⚠️ Ошибка в программе (${String(body.view || '')}${body.tab ? ' · ' + body.tab : ''}): ${key}`).catch(() => {});
+  return { ok: true };
+});
+
 // Касса напечатала фискальный чек через свой модуль и присылает номер
 on('POST', '/api/orders/:id/fiscal', 'order.fiscal', async ({ env, me, params, body }) => {
   const o = await loadOrder(env, int(params.id, 'id'));
@@ -2868,7 +2880,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm76';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm77';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3510,6 +3522,7 @@ async function migrate(env) {
       ...[['base', 3100], ['wolt', 3900], ['glovo', 3900], ['bolt', 3900]].map(([pl, v]) => D.stmt('INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?,?,?) ON CONFLICT(product_id, price_list) DO UPDATE SET price_tetri = excluded.price_tetri', 'tuna', pl, v)),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v2', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
+  await D.run(`CREATE TABLE IF NOT EXISTS client_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, msg TEXT, app TEXT, view TEXT, tab TEXT, at TEXT NOT NULL DEFAULT (datetime('now')))`);
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
   { // 01.12.2026: одноразовая ссылка на уведомления о заказах для телефона пиццерии (+995 514 888 800), 48 часов
     const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_sub_514'`).catch(() => null);
@@ -3682,7 +3695,7 @@ async function paySweep(env) {
 const gwLocked = (g) => !!(g.checked && gwReady(g)); // ключи проверены связью с банком — дальше только с PIN
 on('POST', '/api/pay/cb', null, async ({ env, url }) => {
   const ref = String(url.searchParams.get('ref') || '').slice(0, 40); const p = ref ? await db(env).one('SELECT * FROM online_pays WHERE ref = ?', ref) : null;
-  if (p) { try { await payCheck(env, p); } catch (e) { console.error('pay_cb', e && e.message); } }
+  if (p && p.status !== 'refunded') { try { await payCheck(env, p); } catch (e) { console.error('pay_cb', e && e.message); } }
   return { ok: true };
 });
 on('GET', '/api/paygw', 'settings.edit', async ({ env, me, request }) => {
@@ -4092,7 +4105,7 @@ async function seoRoute(request, env, url) {
 }
 
 // ───────── вход в сервер ─────────
-const SAME_ORIGIN_ONLY = /^\/api\/(public\/|login$|recover)/;
+const SAME_ORIGIN_ONLY = /^\/api\/(public\/|login$|recover|client-error$)/;
 const sameSite = (og, url) => { try { const o = new URL(og); return o.host === url.host || /^(www\.)?pizzaroom\.ge$/.test(o.hostname) && /^(www\.)?pizzaroom\.ge$/.test(url.hostname); } catch (e) { return false; } };
 export async function handle(request, env0) {
   const url = new URL(request.url); let staffSeen = false;
