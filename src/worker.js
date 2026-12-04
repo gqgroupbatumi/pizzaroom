@@ -911,7 +911,7 @@ async function dailyJob(env, quiet) {
   const m = (t) => (t / 100).toFixed(2) + ' ₾';
   let text = `📊 Итог дня ${y.slice(8, 10)}.${y.slice(5, 7)}\nЗаказов: ${r.n} · выручка ${m(r.gross)}`;
   try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
-    text += `\n\nРасходы за день:\n• продукты по рецептам: ${m(P.cogs_tetri + (P.waste_tetri || 0))}` + (P.platform_fees_tetri ? `\n• комиссия Wolt/Glovo: ${m(P.platform_fees_tetri)}` : '')
+    text += `\n\nРасходы за день:\n• продукты ${P.products_mode === 'purchases' ? '(закупки, без НДС)' : 'по рецептам (без НДС)'}: ${m(P.products_mode === 'purchases' ? P.purchases_tetri - P.purchases_vat_in_tetri : P.cogs_tetri + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.platform_fees_tetri ? `\n• комиссия Wolt/Glovo: ${m(P.platform_fees_tetri)}` : '')
       + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex)}` + (P.vat_tetri ? `\n• НДС с продаж: ${m(P.vat_tetri)}` : '')
       + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
   } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
@@ -2094,6 +2094,10 @@ async function pnlRange(env, from, to, opts = {}) {
   const months = monthsBetween(from, to); await Promise.all(months.map((mo) => materializeRecurring(env, mo)));
   const payP = Promise.all(months.map((mo) => payroll(env, mo)));
   const wasteP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'writeoff' AND ${DT('created_at')} BETWEEN ? AND ?`, from, to);
+  // пиццы сотрудникам и тестовые — это не «порча», считаем отдельной строкой (продукты всё равно ушли)
+  // инвентаризация: недостача (минус излишки) — продукты, которые ушли «мимо рецептов» (перерасход, порча, кражи)
+  const invP = D.one(`SELECT COALESCE(-SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'inventory' AND ${DT('created_at')} BETWEEN ? AND ?`, from, to);
+  const mealsP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'writeoff' AND o.meal IS NOT NULL AND ${DT('sm.created_at')} BETWEEN ? AND ?`, from, to);
   const buyP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'receipt' AND delta > 0 AND ${DT('created_at')} BETWEEN ? AND ?`, from, to); // закупки продуктов (приход на склад)
   const exP = D.all(`SELECT category, SUM(amount_tetri) AS gross, SUM(CASE WHEN vat_included = 1 THEN amount_tetri ELSE 0 END) AS with_vat FROM expenses WHERE deleted = 0 AND recurring_id IS NULL AND date BETWEEN ? AND ? AND date >= ? GROUP BY category`, from, to, startDay);
   // ежемесячные (аренда и т.п.) делим по дням месяца — иначе 1-го числа вся аренда падает на один день
@@ -2105,7 +2109,9 @@ async function pnlRange(env, from, to, opts = {}) {
     WHERE ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY o.channel`, from, to),
     D.one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN products pr ON pr.id = oi.product_id JOIN sales p ON p.order_id = oi.order_id
     WHERE pr.category_id = 'pizza' AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to)]);
-  const cogsBy = Object.fromEntries(cogsRows.map((r) => [r.channel, r.c || 0])); const pizzas = pizRow.n;
+  // продукты по рецептам считаем без НДС (как закупки): цены поставщиков внесены с НДС, а НДС плательщик возвращает
+  const noVat = (v) => (T.vatPayer && T.costsInclVat !== false ? Math.round(v * (1 - vatK)) : v);
+  const cogsBy = Object.fromEntries(cogsRows.map((r) => [r.channel, noVat(r.c || 0)])); const pizzas = pizRow.n;
   const [sett, chRows, pays, wasteRow, ex0, recRows] = await Promise.all([settP, chansP, payP, wasteP, exP, recP]);
   const ex = ex0.map((r) => Object.assign({}, r)); const todayD = tbDate();
   for (const r of recRows) { const md = monthDays(r.mo), ms = `${r.mo}-01`, me = `${r.mo}-${String(md).padStart(2, '0')}`;
@@ -2121,7 +2127,7 @@ async function pnlRange(env, from, to, opts = {}) {
       contribution_tetri: c.total_tetri - vat - cogs - fees, avg_check_tetri: c.orders ? Math.round(c.total_tetri / c.orders) : 0 };
   });
   const sum = (k) => channels.reduce((a, c) => a + c[k], 0);
-  const waste = wasteRow.c; const buy = (await buyP).c; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
+  const meals = noVat((await mealsP).c); const inv = noVat((await invP).c); const waste = Math.max(0, noVat(wasteRow.c) - meals); const buy = (await buyP).c; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
   const buyVat = buy && T.vatPayer ? Math.round(buy * vatK) : 0; const prodNet = buy ? buy - buyVat : null;
   // зарплаты: месячные начисления пропорционально дням периода в каждом месяце
   const prT = { gross: 0, net: 0, income_tax: 0, pension_emp: 0, pension_er: 0, employer_cost: 0, to_pay: 0, advances: 0, pool: 0 };
@@ -2137,10 +2143,10 @@ async function pnlRange(env, from, to, opts = {}) {
   const expNet = expenses.reduce((a, e) => a + e.net_tetri, 0);
   const rev = sum('revenue_tetri'), netRev = sum('net_revenue_tetri'), cogs = sum('cogs_tetri'), fees = sum('platform_fees_tetri');
   const labor = prT.employer_cost;
-  const gross = netRev - (prodNet != null ? prodNet : cogs + waste) - fees;
+  const gross = netRev - (prodNet != null ? prodNet : cogs + waste + meals + inv) - fees;
   const ebit = gross - labor - expNet;
   const lastDay = to > today ? today : to; const days = Math.max(1, dayDiff(from, lastDay < from ? from : lastDay)); const fullDays = dayDiff(from, to);
-  const fixed = labor + expNet, varRate = netRev ? (cogs + waste + fees) / netRev : 0.35;
+  const fixed = labor + expNet, varRate = netRev ? (cogs + waste + meals + Math.max(0, inv) + fees) / netRev : 0.35;
   const breakevenNet = varRate < 1 ? Math.round(fixed / (1 - varRate)) : null;
   const pct = (a) => (netRev ? Math.round(a * 1000 / netRev) / 10 : 0);
   const k = { food_cost_pct: pct(cogs), waste_pct: pct(waste), labor_pct: pct(labor), platform_pct: pct(fees), rent_pct: pct((expenses.find((e) => e.category === 'rent') || {}).net_tetri || 0), profit_pct: pct(ebit) };
@@ -2155,7 +2161,7 @@ async function pnlRange(env, from, to, opts = {}) {
   if (!expNet) F.push(['warn', 'Расходы за период не внесены (аренда, свет, газ…) — прибыль завышена.', 'ხარჯები პერიოდისთვის შეტანილი არ არის (იჯარა, დენი, გაზი…) — მოგება გაზრდილია.', 'noexp']);
   if (ebit < 0) { const be = breakevenNet ? (breakevenNet / (1 - vatK) / 100 / fullDays).toFixed(0) : '—'; F.push(['bad', `Период в минусе на ${(ebit / -100).toFixed(2)} ₾. Для безубыточности нужно ≈${be} ₾ продаж в день.`, `პერიოდი მინუსშია ${(ebit / -100).toFixed(2)} ₾-ით. უზარალობისთვის საჭიროა ≈${be} ₾ გაყიდვა დღეში.`, 'loss']); }
   const partial = to > today && from <= today;
-  return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste,
+  return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
       purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: buy ? 'purchases' : 'recipes',
       platform_fees_tetri: fees, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
       profit_per_pizza_tetri: pizzas ? Math.round(ebit / pizzas) : 0, breakeven_net_tetri: breakevenNet, breakeven_per_day_tetri: breakevenNet ? Math.round(breakevenNet / (1 - vatK) / fullDays) : null,
@@ -2199,7 +2205,7 @@ on('GET', '/api/pnl/months', 'reports.view', async ({ env, url }) => {
   const res = await Promise.all(mos.map((mo) => pnlRange(env, `${mo}-01`, `${mo}-${String(monthDays(mo)).padStart(2, '0')}`, { sett })));
   mos.forEach((mo, i) => rows.push({ month: mo, ...res[i].totals, kpi: res[i].kpi }));
   const tot = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
-  return { year: y, months: rows, totals: { revenue_tetri: tot('revenue_tetri'), net_revenue_tetri: tot('net_revenue_tetri'), cogs_tetri: tot('cogs_tetri'), waste_tetri: tot('waste_tetri'), platform_fees_tetri: tot('platform_fees_tetri'), labor_tetri: tot('labor_tetri'), expenses_tetri: tot('expenses_tetri'), profit_tetri: tot('profit_tetri'), orders: tot('orders') } };
+  return { year: y, months: rows, totals: { revenue_tetri: tot('revenue_tetri'), net_revenue_tetri: tot('net_revenue_tetri'), cogs_tetri: tot('cogs_tetri'), waste_tetri: tot('waste_tetri'), meals_tetri: tot('meals_tetri'), inventory_tetri: tot('inventory_tetri'), platform_fees_tetri: tot('platform_fees_tetri'), labor_tetri: tot('labor_tetri'), expenses_tetri: tot('expenses_tetri'), profit_tetri: tot('profit_tetri'), orders: tot('orders') } };
 });
 // Что ещё не заполнено, чтобы цифры были точными
 on('GET', '/api/setup-check', 'reports.view', async ({ env }) => {

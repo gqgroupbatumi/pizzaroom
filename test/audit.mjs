@@ -21,7 +21,7 @@ for (const [f, t] of [['2000-01-01', today], [mon + '-01', today], [today.slice(
   for (const c of P.channels) chk(c.contribution_tetri === c.revenue_tetri - c.vat_tetri - c.cogs_tetri - c.platform_fees_tetri, 'канал ' + c.channel + ': остаётся = выручка − НДС − продукты − комиссия');
   chk(T.cogs_tetri === sum(P.channels, 'cogs_tetri') && T.platform_fees_tetri === sum(P.channels, 'platform_fees_tetri'), 'продукты и комиссии = сумма по каналам');
   const prodRev = sum(I.cur, 'rev'), prodCost = sum(I.cur, 'cost');
-  chk(prodCost === T.cogs_tetri, 'себестоимость по товарам = себестоимость в прибыли', [prodCost, T.cogs_tetri]);
+  chk(Math.abs(Math.round(prodCost * 100 / 118) - T.cogs_tetri) <= 4, 'себестоимость по товарам (с НДС) без НДС = себестоимость в прибыли', [prodCost, T.cogs_tetri]);
   chk(near(prodRev, T.revenue_tetri - sum(S.rows, 'delivery_tetri'), 5 * T.orders), 'выручка по товарам ≈ выручка − доставка (округление по строкам)', [prodRev, T.revenue_tetri]);
   const bc = I.by_ch; chk(sum(bc, 'qty') === sum(I.cur, 'qty') && sum(bc, 'cost') === prodCost, 'товары по каналам = товары итого');
   const ex = P.expenses.reduce((a, e) => a + e.net_tetri, 0); chk(ex === T.expenses_tetri, 'расходы в прибыли = сумма категорий');
