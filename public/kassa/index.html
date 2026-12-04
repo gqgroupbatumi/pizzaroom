@@ -295,6 +295,8 @@ async function api(method, path, body) {
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (!r.ok) {
     const err = new Error(d.message || 'Ошибка'); err.code = d.error; err.status = r.status;
+    // сервер/база временно недоступны (лимит, сбой Cloudflare) — работаем как без интернета: продажи копятся в компьютере
+    if (r.status >= 500 && /D1|limit|unavailable|overloaded/i.test(String(d.detail || ''))) { err.code = 'network'; err.message = ERR_KA.network; if (!S.offline) { S.offline = true; setTimeout(render, 0); } throw err; }
     if (r.status === 401 && path !== '/api/login') { logout(true); }
     throw err;
   }

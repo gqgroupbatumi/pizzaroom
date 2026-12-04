@@ -133,7 +133,7 @@ async function tgSendSound(env, chat) { const c = await tgConf(env); if (!c.toke
   await tgCall(c.token, 'sendAudio', { chat_id: chat, audio: SITE + '/sound/pizzaroom-zakaz.mp3', title: 'pizzaroom-zakaz', performer: 'Pizza Room', caption: SOUND_HELP }); }
 async function orderReminders(env) {
   const D = db(env); const c = await tgConf(env); if (!c.token) return;
-  const list = await D.all(`SELECT id, created_at, want_at, tg_rem FROM orders WHERE channel = 'site' AND status = 'open' AND accepted_at IS NULL AND tg_ack_at IS NULL AND COALESCE(pay_state, '') NOT IN ('pending', 'failed')
+  const list = await D.all(`SELECT id, created_at, want_at, tg_rem FROM orders WHERE id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND channel = 'site' AND status = 'open' AND accepted_at IS NULL AND tg_ack_at IS NULL AND COALESCE(pay_state, '') NOT IN ('pending', 'failed')
     AND created_at <= datetime('now', '-2 minutes') AND created_at > datetime('now', '-3 hours') AND COALESCE(tg_rem, 0) < 6 AND (want_at IS NULL OR want_at <= datetime('now', '+40 minutes'))`).catch(() => []);
   for (const r of list) {
     const o = await loadOrder(env, r.id); const min = Math.max(2, Math.round((Date.now() - Date.parse(r.created_at.replace(' ', 'T') + 'Z')) / 60e3));
@@ -1512,7 +1512,7 @@ on('GET', '/api/waitlist', 'reports.view', async ({ env }) => db(env).all('SELEC
 // напитки на кухню не идут: повара готовят только пиццу (и суши, когда появятся) — напитки выдаёт кассир
 const DRINK_CATS = ['drinks', 'beer', 'wine', 'coffee', 'tea']; const DRINK_SQL = DRINK_CATS.map((c) => `'${c}'`).join(',');
 on('GET', '/api/kitchen', 'kitchen.view', async ({ env }) => {
-  const rows = await db(env).all(`SELECT o.*, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = o.id) AS rno FROM orders o WHERE o.status != 'cancelled' AND o.ready_at IS NULL
+  const rows = await db(env).all(`SELECT o.*, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = o.id) AS rno FROM orders o WHERE o.id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND o.status != 'cancelled' AND o.ready_at IS NULL
     AND (o.sent_at IS NOT NULL OR o.paid_at IS NOT NULL OR (o.channel = 'site' AND o.accepted_at IS NOT NULL))
     AND (COALESCE(o.sent_at, o.paid_at, o.created_at) > datetime('now','-4 hours') OR (o.want_at IS NOT NULL AND o.want_at > datetime('now','-4 hours')))
     AND EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}))
@@ -1543,7 +1543,7 @@ function tbsTime(iso) { const d = new Date(String(iso).replace(' ', 'T') + 'Z');
 async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
   const c = await secretGet(env, 'print_key'); const from = (c && c.from) || isoNow();
   // only = список заказов для повторной печати чека кассира (кнопка «печать чека» с телефона)
-  const rows = only ? (only.length ? await db(env).all(`SELECT o.*, f.fiscal_number AS rno FROM orders o LEFT JOIN fiscal_receipts f ON f.order_id = o.id WHERE o.status != 'cancelled' AND o.id IN (${only.map(() => '?').join(',')})`, ...only) : []) : await db(env).all(`SELECT o.*, f.fiscal_number AS rno FROM orders o LEFT JOIN fiscal_receipts f ON f.order_id = o.id WHERE o.status != 'cancelled'
+  const rows = only ? (only.length ? await db(env).all(`SELECT o.*, f.fiscal_number AS rno FROM orders o LEFT JOIN fiscal_receipts f ON f.order_id = o.id WHERE o.status != 'cancelled' AND o.id IN (${only.map(() => '?').join(',')})`, ...only) : []) : await db(env).all(`SELECT o.*, f.fiscal_number AS rno FROM orders o LEFT JOIN fiscal_receipts f ON f.order_id = o.id WHERE o.id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND o.status != 'cancelled'
     AND (o.sent_at IS NOT NULL OR o.paid_at IS NOT NULL OR (o.channel = 'site' AND o.accepted_at IS NOT NULL))
     AND (COALESCE(o.sent_at, o.paid_at, o.accepted_at) > datetime('now','-4 hours') OR (o.want_at IS NOT NULL AND o.want_at > datetime('now','-4 hours'))) AND COALESCE(o.sent_at, o.paid_at, o.accepted_at) > ?
     AND (o.want_at IS NULL OR ${START_SQL} <= datetime('now')) -- заказ ко времени печатается только когда пора готовить
@@ -2758,8 +2758,8 @@ function clientStatus(o) {
 // Касса: входящие и открытые заказы, этапы
 on('GET', '/api/orders', 'order.create', async ({ env }) => {
   try { await paySweep(env); } catch (e) {}
-  const rows = await db(env).all(`SELECT *, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = orders.id) AS rno FROM orders WHERE (status IN ('open','sent') AND COALESCE(pay_state, '') NOT IN ('pending','failed')) OR (status = 'paid' AND delivered_at IS NULL AND paid_at > datetime('now','-14 hours') AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'delivered')
-      AND NOT ((mode = 'delivery' OR channel IN ('delivery','wolt','glovo','bolt')) AND (out_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'out')))) ORDER BY id DESC LIMIT 80`);
+  const rows = await db(env).all(`SELECT *, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = orders.id) AS rno FROM orders WHERE id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND ((status IN ('open','sent') AND COALESCE(pay_state, '') NOT IN ('pending','failed')) OR (status = 'paid' AND delivered_at IS NULL AND paid_at > datetime('now','-14 hours') AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'delivered')
+      AND NOT ((mode = 'delivery' OR channel IN ('delivery','wolt','glovo','bolt')) AND (out_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'out'))))) ORDER BY id DESC LIMIT 80`);
   const ids = rows.map((r) => r.id); if (!ids.length) return [];
   await withStages(env, rows);
   const items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids);
