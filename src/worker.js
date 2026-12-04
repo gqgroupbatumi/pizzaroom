@@ -4236,7 +4236,7 @@ export async function handle(request, env0) {
     if (e instanceof HttpError) return json({ error: e.code, message: e.message }, e.status);
     console.error('server_error', url.pathname, e && e.stack || e);
     // подробности ошибки — только сотрудникам (вошедшим по PIN); посторонним не показываем устройство базы
-    return json(Object.assign({ error: 'server_error', message: 'Ошибка сервера' }, staffSeen ? { detail: String(e && e.message || e) } : {}), 500);
+    return json(Object.assign({ error: 'server_error', message: 'Ошибка сервера' }, staffSeen ? { detail: String(e && e.message || e) } : /limit|exceeded|overloaded|unavailable|timeout|reset|network/i.test(String(e && e.message)) ? { detail: String(e.message).slice(0, 160) } : {}), 500);
   }
 }
 
