@@ -522,6 +522,12 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   DB.db.prepare("UPDATE products SET pack_ing = ?, pack_mode = ? WHERE id = 'marg'").run(oldPack.pack_ing, oldPack.pack_mode);
   const ctl = (await api('GET', `/api/reports/control?from=2026-01-01&to=2026-12-31`, null, manager)).data;
   ok(ctl.plan && Array.isArray(ctl.heat) && Array.isArray(ctl.items) && (await api('PUT', '/api/plan', { month: '2026-12', goal_tetri: 5000000 }, manager)).data.months['2026-12'] === 5000000, 'контроль и план: отчёт и цель месяца работают');
+  // удаление раздела меню: раздел и его позиции исчезают с сайта и из кассы, пиццу удалить нельзя
+  await api('POST', '/api/categories', { id: 'cat-tst', name_ru: 'Тест раздел', name_ka: 'ტესტი' }, manager);
+  DB.db.prepare("INSERT INTO products (id, category_id, name_ka, name_en, name_ru) VALUES ('p-tst', 'cat-tst', 'ტ', 'T', 'Т')").run(); DB.db.prepare("INSERT INTO prices (product_id, price_list, price_tetri) VALUES ('p-tst', 'base', 100)").run();
+  const cd = await api('POST', '/api/categories/cat-tst/delete', null, manager); const pc2 = (await api('GET', '/api/public/catalog')).data;
+  ok(cd.data.removed === 1 && !pc2.categories.some((c) => c.id === 'cat-tst') && !pc2.products.some((p) => p.id === 'p-tst') && (await api('POST', '/api/categories/pizza/delete', null, manager)).data.error === 'protected' && (await api('POST', '/api/categories/drinks/delete', null, cash2)).status === 403,
+    'раздел меню можно удалить (вместе с позициями), «Пиццу» — нельзя, кассир — не может');
   // аналитика сайта: события посетителей и отчёт; Genius-гость
   await api('POST', '/api/public/ev', { vid: 'abcdefghij12', isNew: true, ref: 'https://www.google.com/', dev: 'm', lang: 'ru', evs: [['pv'], ['view', 'marg'], ['view', 'pep'], ['add', 'marg'], ['cart'], ['checkout']] });
   await api('POST', '/api/public/ev', { vid: 'abcdefghij12', evs: [['pv'], ['order']] });

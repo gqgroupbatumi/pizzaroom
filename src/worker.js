@@ -1864,6 +1864,17 @@ on('POST', '/api/categories', 'menu.edit', async ({ env, me, body }) => {
   await audit(env, me.id, 'category.save', 'category', id, body);
   return { id };
 });
+// Удаление раздела меню: раздел и все его позиции убираются отовсюду (сайт, касса, меню). История продаж и отчёты остаются.
+// «Пицца» удалить нельзя — это основа меню.
+on('POST', '/api/categories/:id/delete', 'menu.edit', async ({ env, me, params }) => {
+  const D = db(env); const id = String(params.id);
+  const c = await D.one('SELECT * FROM categories WHERE id = ?', id); if (!c) fail(404, 'not_found', 'Нет такого раздела');
+  if (id === 'pizza') fail(400, 'protected', 'Раздел «Пицца» удалить нельзя');
+  const prods = await D.all('SELECT id, name_ru FROM products WHERE category_id = ? AND archived = 0', id);
+  await D.batch([D.stmt('UPDATE products SET archived = 1, active = 0 WHERE category_id = ?', id), D.stmt('UPDATE categories SET active = 0 WHERE id = ?', id)]);
+  await audit(env, me.id, 'category.delete', 'category', id, { name: c.name_ru, products: prods.map((p) => p.name_ru) });
+  return { ok: true, removed: prods.length };
+});
 // Удаление ингредиента: если он нигде не используется. С историей движений — скрывается (отчёты не ломаются), без истории — удаляется совсем.
 on('POST', '/api/ingredients/:id/delete', 'menu.edit', async ({ env, me, params }) => {
   const D = db(env); const id = String(params.id);
