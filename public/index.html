@@ -901,8 +901,8 @@ window.PR_DUO = function (host) {
 // Объём и размер на языке посетителя: «33 см» → «33 სმ» / «33 cm»
 window.PR_SZ = function (s, lang) {
   if (!s) return s;
-  if (lang === 'ka') return s.replace(/см/g, 'სმ').replace(/\bл\b|л$/g, 'ლ').replace(/(\d) л/g, '$1 ლ');
-  if (lang === 'en') return s.replace(/см/g, 'cm').replace(/(\d),(\d)/g, '$1.$2').replace(/ л/g, ' L');
+  if (lang === 'ka') return s.replace(/шт/g, 'ც').replace(/см/g, 'სმ').replace(/\bл\b|л$/g, 'ლ').replace(/(\d) л/g, '$1 ლ');
+  if (lang === 'en') return s.replace(/шт/g, 'pc').replace(/см/g, 'cm').replace(/(\d),(\d)/g, '$1.$2').replace(/ л/g, ' L');
   return s;
 };
 

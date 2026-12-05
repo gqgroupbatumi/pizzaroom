@@ -3041,7 +3041,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm79';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm80';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3675,6 +3675,21 @@ async function migrate(env) {
       if (pack && pack.pack_ing) st.push(D.stmt('UPDATE products SET pack_ing = ?, pack_qty = ?, pack_mode = ? WHERE id = ?', pack.pack_ing, pack.pack_qty, pack.pack_mode, 'tuna'));
       await D.batch(st);
     }
+  }
+  { // влажные салфетки и фирменный пакет Pizza Room — по 0,50 ₾, только сайт и касса (в Wolt/Glovo нет цены — там не показываются)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'acc_v'`).catch(() => null);
+    if (!f) await D.batch([
+      D.stmt(`INSERT INTO categories (id, sort, name_ka, name_en, name_ru) VALUES ('extras', 13, 'დამატებით', 'Extras', 'Дополнительно') ON CONFLICT(id) DO NOTHING`),
+      D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES ('wipes', 'Влажная салфетка Pizza Room · სველი ხელსახოცი', 'pcs')`),
+      D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES ('bag', 'Пакет Pizza Room · პარკი', 'pcs')`),
+      D.stmt(`INSERT OR IGNORE INTO products (id, category_id, name_ka, name_en, name_ru, desc_ka, desc_en, desc_ru, size, photo, sort, active) VALUES ('wipes', 'extras', 'სველი ხელსახოცი', 'Wet wipe', 'Влажная салфетка',
+        'Pizza Room-ის ფირმული სველი ხელსახოცი — ხელების გასაწმენდად პიცის შემდეგ', 'Pizza Room branded wet wipe — fresh hands after pizza', 'Фирменная влажная салфетка Pizza Room — чистые руки после пиццы', '1 шт', '/img/acc-wipes-c-600.webp', 1, 1)`),
+      D.stmt(`INSERT OR IGNORE INTO products (id, category_id, name_ka, name_en, name_ru, desc_ka, desc_en, desc_ru, size, photo, sort, active) VALUES ('bag', 'extras', 'პარკი', 'Bag', 'Пакет',
+        'Pizza Room-ის ფირმული პარკი — მოსახერხებლად წასაღებად', 'Pizza Room branded carrier bag — easy to take away', 'Фирменный пакет Pizza Room — удобно унести заказ', '1 шт', '/img/acc-bag-c-600.webp', 2, 1)`),
+      D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) VALUES ('wipes', 'wipes', 1)`),
+      D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) VALUES ('bag', 'bag', 1)`),
+      ...['wipes', 'bag'].map((id) => D.stmt(`INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?, 'base', 50) ON CONFLICT(product_id, price_list) DO NOTHING`, id)),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('acc_v', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   { // тунец: новое фото на нашем фоне; Wolt/Glovo/Bolt — 39 ₾, сайт и зал — 31 ₾
     const f = await D.one(`SELECT value FROM settings WHERE key = 'tuna_v2'`).catch(() => null);
