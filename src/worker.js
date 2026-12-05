@@ -911,7 +911,7 @@ on('GET', '/api/settings', 'menu.read', async ({ env }) => {
   return S;
 });
 on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
-  const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company'];
+  const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company', 'site'];
   // раздел «Настройки» (доставка, часы, реквизиты, комиссии, способы оплаты) — только владелец; администратору — налоги в «Прибыли», фонд бонусов в «Зарплатах», акции и комбо
   if (me.role !== 'owner') { const own = Object.keys(body).filter((k) => !['tax', 'promo', 'combo', 'pay'].includes(k) || (k === 'pay' && Object.keys(body.pay || {}).some((x) => x !== 'poolPct')));
     if (own.length) fail(403, 'owner_only', 'Настройки меняет только владелец'); }
@@ -925,6 +925,7 @@ on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
       continue;
     }
     if (!allowed.includes(k)) continue;
+    if (k === 'site') body.site = { ny: body.site && body.site.ny !== false };
     if (k === 'company') { // реквизиты компании — для страниц условий и для банка
       const c0 = body.company || {}; const c = {};
       for (const f of ['name_ka', 'name_ru', 'name_en', 'addr_ka', 'addr_ru', 'addr_en', 'phone', 'email']) c[f] = String(c0[f] || '').trim().slice(0, 160);
@@ -941,7 +942,7 @@ on('GET', '/api/public/settings', null, async ({ env }) => {
   const S = await getSettings(env); const p = await activePromo(env, 'site');
   const ap = await db(env).one(`SELECT value FROM settings WHERE key = 'site_apps'`);
   const gw = await payGw(env); const co = S.company || {};
-  return { online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
+  return { season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
 });
 
 // ссылки на приложение на сайте (приложение принимает только доставку — когда её нет, ссылки прячем)

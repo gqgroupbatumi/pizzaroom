@@ -1636,7 +1636,10 @@ function viewSettings() {
   const sec = S.A.sec; const tg = sec && sec.tg; const rc = sec && sec.recovery;
   const okp = (on, t1, t2) => `<span class="pos-pill ${on ? 'good' : 'mid'}">${on ? '✓ ' + t1 : t2}</span>`;
   const dp = S.A.dp;
+  const nyOn = !(st.site && st.site.ny === false);
   return `<h1>${L('Настройки', 'პარამეტრები')}</h1>
+  <div class="card"><div class="row between wrap"><span><b>🎄 ${L('Новогоднее оформление сайта', 'საახალწლო დიზაინი საიტზე')}</b><br><span class="mut" style="font-size:13px">${L('Снег, гирлянда и поздравление на сайте. Само включается с 1 декабря по 14 января.', 'თოვლი, გირლიანდა და მილოცვა. ავტომატურად 1 დეკემბრიდან 14 იანვრამდე.')}</span></span>
+    <button class="b ${nyOn ? 'by' : 'bo'}" data-a="nySw">${nyOn ? L('Включено', 'ჩართულია') : L('Выключено', 'გამორთულია')}</button></div></div>
   ${staffAccess()}
   ${isBoss() ? `<div class="card" style="border-left:5px solid ${S.A.apps ? '#2F6B3A' : '#999'}"><b style="font-size:17px">📱 ${L('Ссылки на приложение на сайте', 'აპლიკაციის ბმულები საიტზე')} ${S.A.apps ? `<span class="pos-pill good">${L('показываются', 'ჩანს')}</span>` : `<span class="pos-pill mid">${L('скрыты', 'დამალულია')}</span>`}</b>
     <span class="mut" style="font-size:13px">${L('Блок «Скачайте приложение» (App Store и Google Play) на главной сайта. Приложение принимает только заказы на доставку — пока доставки нет, держите выключенным.', 'ბლოკი „ჩამოტვირთეთ აპლიკაცია“ საიტის მთავარ გვერდზე. აპლიკაცია იღებს მხოლოდ მიტანის შეკვეთებს.')}</span>
@@ -2457,6 +2460,7 @@ document.addEventListener('click', (e) => {
       S.modal = null; return doPay('cash', card ? { card_tetri: card } : {}); }
     case 'meal': return doMeal(d.k);
     case 'syncNow': return syncQueue();
+    case 'nySw': return run(async () => { const on = !(S.settings.site && S.settings.site.ny === false); S.settings = Object.assign(S.settings, await api('PUT', '/api/settings', { site: Object.assign({}, S.settings.site || {}, { ny: !on }) })); render(); });
     case 'ctlGoal': { const P = S.A.ctl.plan; const v = prompt(L('План выручки на месяц, ₾ (0 — убрать)', 'თვის შემოსავლის გეგმა, ₾ (0 — წაშლა)'), P.goal_tetri ? String(P.goal_tetri / 100) : ''); if (v == null) return;
       return run(async () => { await api('PUT', '/api/plan', { month: P.month, goal_tetri: Math.round((parseFloat(String(v).replace(',', '.')) || 0) * 100) }); await openAdmin('acontrol'); }); }
     case 'ctlCap': { const v = prompt(L('Сколько пицц в час успевает один повар?', 'რამდენ პიცას ასწრებს ერთი მზარეული საათში?'), String(S.A.ctl.plan.cook_cap)); if (v == null) return;
