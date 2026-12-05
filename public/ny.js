@@ -31,7 +31,7 @@
       '@media(min-width:900px){.ny-card{left:22px;bottom:22px}.ny-card b{font-size:19px}.ny-card span{font-size:14px}}' +
       '@media(prefers-reduced-motion:reduce){.ny-gar i{animation:none}}';
     document.head.appendChild(css);
-    css.textContent += '.ny-hdr{position:relative}.ny-hdr>.ny-gar{top:auto;bottom:-24px;z-index:30}' +
+    css.textContent += '.ny-hdr{position:relative}.ny-hdr>.ny-gar{top:-6px;bottom:auto;z-index:30}' +
       '.ny-toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%) translateY(20px);opacity:0;transition:all .5s;z-index:60;max-width:min(92vw,420px);text-align:center;cursor:pointer}' +
       '.ny-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}.ny-toast.ny-card{position:fixed;left:50%;bottom:88px}';
     function garland(el, w) {
@@ -45,7 +45,6 @@
       el.appendChild(cap); }
     // сайт перерисовывает страницу при переходах — раз в секунду досыпаем украшения туда, где их нет
     function decorate() {
-      var hd = document.querySelector('header'); if (hd && !hd.querySelector(':scope>.ny-gar')) { hd.classList.add('ny-hdr'); garland(hd, hd.clientWidth); }
       document.querySelectorAll('.pr-st-hero, .pr-hero-card').forEach(function (c) { if (c.querySelector(':scope>.ny-cap')) return; if (getComputedStyle(c).position === 'static') c.style.position = 'relative'; capOn(c); });
     }
     decorate(); setInterval(decorate, 1000);
