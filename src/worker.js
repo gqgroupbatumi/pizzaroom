@@ -107,7 +107,8 @@ async function orderTgText(env, o, head) {
   const lines = []; const combos = {};
   for (const it of o.items) {
     if (it.combo_id) { const k = it.combo_id + ':' + (it.combo_n || 0); (combos[k] = combos[k] || { id: it.combo_id, items: [], sum: 0 }).items.push(`${it.qty > 1 ? it.qty + '× ' : ''}${it.name_ru}`); combos[k].sum += it.qty * it.unit_price_tetri; }
-    else lines.push(`• ${it.name_ru} × ${it.qty} — ${g(it.qty * it.unit_price_tetri)}`);
+    else { lines.push(`• ${it.name_ru} × ${it.qty} — ${g(it.qty * it.unit_price_tetri)}`); const md = modsParse(it.mods);
+      if (md) { md.rm.forEach((r) => lines.push(`   ✖ <b>без ${r.ru}</b>`)); md.add.forEach((a) => lines.push(`   ➕ <b>${a.ru}</b> (+${g(a.p)})`)); } }
   }
   for (const c of Object.values(combos)) { const cb = await db(env).one('SELECT name_ru FROM combos WHERE id = ?', c.id).catch(() => null); lines.push(`• 🍕 Комбо «${cb ? cb.name_ru : c.id}» — ${g(c.sum)}\n   (${c.items.join(', ')})`); }
   const pay = o.pay_on === 'online' ? '💳 оплачен онлайн' : o.pay_on === 'card' ? 'картой курьеру / на кассе' : 'наличными';
@@ -193,6 +194,7 @@ async function loadOrder(env, id) {
   const o = await db(env).one('SELECT * FROM orders WHERE id = ?', id);
   if (!o) fail(404, 'not_found', 'Заказ не найден');
   o.items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id`, id);
+  for (const it of o.items) it.mods = modsParse(it.mods);
   return withTotals(o);
 }
 const bulkBp = (t) => t >= 50000 ? 1000 : t >= 30000 ? 700 : 0;
@@ -264,11 +266,42 @@ async function refreshComposite(env) {
     return D.stmt('UPDATE ingredients SET cost_per_1000_tetri = ? WHERE id = ?', Math.round(Object.entries(raw).reduce((s, [k, q]) => s + q * (cost[k] || 0) / 1000, 0)), id); });
   await D.batch(st);
 }
+// ───── Добавки и «без …» в пицце ─────
+// Только наши каналы (зал, вынос, наша доставка, сайт); Wolt/Glovo — нет. Убрать можно только то, что есть в рецепте (не тесто и не упаковку).
+const MOD_CHANNELS = ['hall', 'takeaway', 'delivery', 'site'];
+const NO_REMOVE = /тест|dough|ცომ|коробк|box|ყუთ|пакет|bag|салфет/i;
+const ingNm = (n) => { const p = String(n || '').split(' · ').map((x) => x.trim()); const ka = p.find((x) => /[\u10A0-\u10FF]/.test(x)); const ru = p.find((x) => !/[\u10A0-\u10FF]/.test(x)); return { ru: ru || ka || '', ka: ka || ru || '' }; };
+async function removables(env, productId) {
+  return (await db(env).all('SELECT r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id WHERE r.product_id = ? ORDER BY r.qty DESC', productId))
+    .filter((r) => !NO_REMOVE.test(r.name) && r.unit !== 'pcs').map((r) => Object.assign({ ing: r.ing, g: r.g }, ingNm(r.name)));
+}
+// проверяем и «замораживаем» выбор: граммы и цены сохраняются в заказе, чтобы история не менялась при правке добавок
+async function buildMods(env, productId, channel, add, rm) {
+  add = Array.isArray(add) ? add.slice(0, 10).map(String) : []; rm = Array.isArray(rm) ? rm.slice(0, 10).map(String) : [];
+  if (!add.length && !rm.length) return null;
+  if (!MOD_CHANNELS.includes(channel)) fail(400, 'no_mods', 'Добавки и «без …» — только в зале, на вынос, нашей доставке и на сайте');
+  const p = await db(env).one('SELECT category_id FROM products WHERE id = ?', productId); if (!p || p.category_id !== 'pizza') fail(400, 'no_mods', 'Добавки — только к пицце');
+  const out = { add: [], rm: [] };
+  if (add.length) { const all = Object.fromEntries((await db(env).all('SELECT * FROM addons WHERE active = 1')).map((a) => [a.id, a]));
+    for (const id of add) { const a = all[id]; if (!a) fail(400, 'bad_addon', 'Такой добавки нет'); out.add.push({ id, ing: a.ingredient_id, g: a.grams, p: a.price_tetri, ru: a.name_ru, ka: a.name_ka, en: a.name_en }); } }
+  if (rm.length) { const can = Object.fromEntries((await removables(env, productId)).map((r) => [r.ing, r]));
+    for (const ing of new Set(rm)) { const r = can[ing]; if (!r) fail(400, 'bad_remove', 'Этого нет в рецепте пиццы'); out.rm.push({ ing, g: r.g, ru: r.ru, ka: r.ka }); } }
+  return out;
+}
+const modsPrice = (m) => (m ? m.add.reduce((t, a) => t + a.p, 0) : 0);
+const modsParse = (s) => { if (!s) return null; try { return typeof s === 'string' ? JSON.parse(s) : s; } catch (e) { return null; } };
+const modsKey = (m) => (m ? JSON.stringify({ a: m.add.map((x) => x.id).sort(), r: m.rm.map((x) => x.ing).sort() }) : '');
+async function modsCost(env, m) { m = modsParse(m); if (!m) return 0; let c = 0;
+  const ids = [...m.add.map((a) => a.ing), ...m.rm.map((r) => r.ing)].filter(Boolean); if (!ids.length) return 0;
+  const cost = Object.fromEntries((await db(env).all(`SELECT id, cost_per_1000_tetri FROM ingredients WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)).map((r) => [r.id, r.cost_per_1000_tetri]));
+  for (const a of m.add) c += a.g * (cost[a.ing] || 0) / 1000; for (const r of m.rm) c -= r.g * (cost[r.ing] || 0) / 1000; return Math.round(c); }
 async function recipeMoves(env, items, kind, orderId, staffId, approvedBy, reason) {
   const D = db(env); const stmts = []; const parts = await partsMap(env); let cost = null;
   for (const it of items) {
     if (!it.qty) continue;
-    const rec = await D.all('SELECT r.ingredient_id, r.qty FROM recipes r WHERE r.product_id = ?', it.product_id);
+    let rec = await D.all('SELECT r.ingredient_id, r.qty FROM recipes r WHERE r.product_id = ?', it.product_id);
+    const md = modsParse(it.mods); // «без лука» — лук не списываем; добавка — списываем её граммы
+    if (md) { const rmS = new Set(md.rm.map((r) => r.ing)); rec = rec.filter((r) => !rmS.has(r.ingredient_id)).concat(md.add.filter((a) => a.ing && a.g > 0).map((a) => ({ ingredient_id: a.ing, qty: a.g }))); }
     const raw = {}; for (const r of rec) expandIng(parts, r.ingredient_id, r.qty * it.qty, raw);
     if (!cost) cost = Object.fromEntries((await D.all('SELECT id, cost_per_1000_tetri FROM ingredients')).map((r) => [r.id, r.cost_per_1000_tetri]));
     for (const [ing, q] of Object.entries(raw)) {
@@ -352,7 +385,7 @@ on('GET', '/api/public/menu', null, async ({ env }) => db(env).all(`SELECT p.id,
   p.size, p.photo, p.in_stock, pr.price_tetri FROM products p JOIN prices pr ON pr.product_id = p.id AND pr.price_list = 'base' WHERE p.active = 1 ORDER BY CASE WHEN p.category_id = 'pizza' THEN pr.price_tetri END, p.sort`));
 
 on('GET', '/api/public/catalog', null, async ({ env }) => ({
-  combos: await publicCombos(env, { showPaused: true }),
+  combos: await publicCombos(env, { showPaused: true }), extras: await addonsInfo(env, false),
   categories: await db(env).all('SELECT id, sort, name_ka, name_en, name_ru, soon, age18 FROM categories c WHERE active = 1 AND (soon = 1 OR EXISTS (SELECT 1 FROM products p WHERE p.category_id = c.id AND p.active = 1)) ORDER BY sort'),
   products: await db(env).all(`SELECT p.id, p.category_id, p.name_ka, p.name_en, p.name_ru, p.desc_ka, p.desc_en, p.desc_ru, p.size, p.photo, p.in_stock, pr.price_tetri
     FROM products p JOIN prices pr ON pr.product_id = p.id AND pr.price_list = 'base' JOIN categories c ON c.id = p.category_id WHERE p.active = 1 AND c.active = 1 ORDER BY c.sort, CASE WHEN p.category_id = 'pizza' THEN pr.price_tetri END, p.sort`)
@@ -397,21 +430,32 @@ on('POST', '/api/orders', 'order.create', async ({ env, me, body }) => {
   for (const it of body.items || []) {
     const qty = int(it.qty, 'qty'); if (qty < 1) fail(400, 'bad_qty', 'Количество от 1');
     const price = await priceFor(env, it.product_id, channel);   // цена — только из базы
-    await db(env).run('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by) VALUES (?,?,?,?,?)', id, it.product_id, qty, price, me.id);
+    const md = await buildMods(env, it.product_id, channel, it.add, it.rm);
+    await db(env).run('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by, mods) VALUES (?,?,?,?,?,?)', id, it.product_id, qty, price + modsPrice(md), me.id, md ? JSON.stringify(md) : null);
   }
   await audit(env, me.id, 'order.create', 'order', id, { channel, external_id: body.external_id ?? null });
   return loadOrder(env, id);
 });
 
+// добавки/«без …» у позиции, которая ещё не ушла на кухню (одна позиция = одна пицца с этим выбором; qty больше 1 — выбор на все)
+on('POST', '/api/orders/:id/items/:item/mods', 'order.edit', async ({ env, params, body }) => {
+  const o = await loadOrder(env, int(params.id, 'id')); editable(o);
+  const it = o.items.find((i) => i.id === int(params.item, 'item')); if (!it || it.qty < 1) fail(404, 'not_found', 'Нет такой позиции');
+  if (it.sent) fail(409, 'sent', 'Позиция уже на кухне — менять нельзя');
+  const base = await priceFor(env, it.product_id, o.channel); const md = await buildMods(env, it.product_id, o.channel, body.add, body.rm);
+  await db(env).run('UPDATE order_items SET mods = ?, unit_price_tetri = ? WHERE id = ?', md ? JSON.stringify(md) : null, base + modsPrice(md), it.id);
+  return loadOrder(env, o.id);
+});
 on('GET', '/api/orders/:id', 'order.create', async ({ env, params }) => loadOrder(env, int(params.id, 'id')));
 
 on('POST', '/api/orders/:id/items', 'order.edit', async ({ env, me, params, body }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
   const qty = int(body.qty ?? 1, 'qty'); if (qty < 1) fail(400, 'bad_qty', 'Количество от 1');
   const price = await priceFor(env, body.product_id, o.channel);
-  const same = o.items.find((i) => i.product_id === body.product_id && !i.sent && !i.combo_n);
+  const md = await buildMods(env, body.product_id, o.channel, body.add, body.rm);
+  const same = o.items.find((i) => i.product_id === body.product_id && !i.sent && !i.combo_n && modsKey(modsParse(i.mods)) === modsKey(md));
   if (same) await db(env).run('UPDATE order_items SET qty = qty + ? WHERE id = ?', qty, same.id);
-  else await db(env).run('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by) VALUES (?,?,?,?,?)', o.id, body.product_id, qty, price, me.id);
+  else await db(env).run('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by, mods) VALUES (?,?,?,?,?,?)', o.id, body.product_id, qty, price + modsPrice(md), me.id, md ? JSON.stringify(md) : null);
   await audit(env, me.id, 'order.add_item', 'order', o.id, { product_id: body.product_id, qty });
   return loadOrder(env, o.id);
 });
@@ -426,7 +470,7 @@ on('POST', '/api/orders/:id/items/:itemId/decrease', 'order.edit', async ({ env,
     let approver = null;
     if (group.some((x) => x.sent)) {
       approver = await requireApproval(env, me, body.approval_pin, 'Убрать комбо после кухни', o.id, { combo: it.combo_id });
-      const moves = await recipeMoves(env, group.filter((x) => x.sent).map((x) => ({ product_id: x.product_id, qty: x.qty })), 'writeoff', o.id, me.id, approver.id, 'Комбо убрано из заказа после кухни');
+      const moves = await recipeMoves(env, group.filter((x) => x.sent).map((x) => ({ product_id: x.product_id, qty: x.qty, mods: x.mods })), 'writeoff', o.id, me.id, approver.id, 'Комбо убрано из заказа после кухни');
       if (moves.length) await db(env).batch(moves);
     }
     await db(env).batch(group.map((x) => db(env).stmt('UPDATE order_items SET qty = 0 WHERE id = ?', x.id)));
@@ -437,7 +481,7 @@ on('POST', '/api/orders/:id/items/:itemId/decrease', 'order.edit', async ({ env,
   let approver = null;
   if (it.sent) {
     approver = await requireApproval(env, me, body.approval_pin, 'Убрать позицию после кухни', o.id, { item: it.name_ru, qty });
-    const moves = await recipeMoves(env, [{ product_id: it.product_id, qty }], 'writeoff', o.id, me.id, approver.id, 'Убрано из заказа после кухни');
+    const moves = await recipeMoves(env, [{ product_id: it.product_id, qty, mods: it.mods }], 'writeoff', o.id, me.id, approver.id, 'Убрано из заказа после кухни');
     if (moves.length) await db(env).batch(moves);
     await notify(env, `${approver.id === me.id ? me.name : 'Менеджер'} разрешил убрать «${it.name_ru}» ×${qty} из заказа №${o.id} после кухни (кассир ${me.name})`);
   }
@@ -558,7 +602,7 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body, o
   const commission = Math.round(o.total_tetri * ch.commission_bp / 10000);
   const costs = await unitCosts(env, o.items.map((i) => i.product_id)); const pack = await packMoves(env, o, me.id);
   const stmts = [
-    ...o.items.map((i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ? WHERE id = ?', (costs[i.product_id] || 0) + (pack.extra[i.id] || 0), i.id)),
+    ...(await Promise.all(o.items.map(async (i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ? WHERE id = ?', (costs[i.product_id] || 0) + (pack.extra[i.id] || 0) + (await modsCost(env, i.mods)), i.id)))),
     ...pack.st,
     db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id, card_tetri, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id, cardPart, offAt || isoNow()),
@@ -1585,10 +1629,10 @@ on('GET', '/api/kitchen', 'kitchen.view', async ({ env }) => {
     AND EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}))
     AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = o.id AND s.stage = 'ready') ORDER BY COALESCE(${START_SQL}, o.sent_at, o.paid_at, o.created_at)`);
   if (!rows.length) return [];
-  const items = await db(env).all(`SELECT oi.order_id, oi.qty, p.name_ka, p.name_ru, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}) AND oi.order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id));
+  const items = await db(env).all(`SELECT oi.order_id, oi.qty, oi.mods, p.name_ka, p.name_ru, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}) AND oi.order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id));
   await withStages(env, rows);
   const nowS = isoNow().slice(0, 19).replace('T', ' ');
-  return rows.map((o) => ({ id: o.id, no: o.rno || null, want_at: o.want_at, start_at: startAtOf(o), later: !!(o.want_at && !o.cooking_at && startAtOf(o) > nowS), cooking: !!o.cooking_at, paid: !!o.paid_at || o.pay_state === 'paid', test: !!o.is_test, channel: o.channel, external_id: o.external_id, mode: o.mode, note: o.channel === 'site' ? o.note : o.note, since: o.sent_at || o.paid_at || o.created_at, items: items.filter((i) => i.order_id === o.id) }));
+  return rows.map((o) => ({ id: o.id, no: o.rno || null, want_at: o.want_at, start_at: startAtOf(o), later: !!(o.want_at && !o.cooking_at && startAtOf(o) > nowS), cooking: !!o.cooking_at, paid: !!o.paid_at || o.pay_state === 'paid', test: !!o.is_test, channel: o.channel, external_id: o.external_id, mode: o.mode, note: o.channel === 'site' ? o.note : o.note, since: o.sent_at || o.paid_at || o.created_at, items: items.filter((i) => i.order_id === o.id).map((i) => Object.assign(i, { mods: modsParse(i.mods) })) }));
 });
 
 // ───────── Печать на кухню: программа на компьютере кассы забирает заказы и печатает бланк ─────────
@@ -1618,13 +1662,14 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id = o.id AND oi.qty > 0)
     ${onlyNew ? 'AND NOT EXISTS (SELECT 1 FROM kitchen_prints k WHERE k.order_id = o.id)' : ''} ORDER BY COALESCE(o.sent_at, o.paid_at, o.accepted_at) LIMIT ${limit}`, from);
   if (!rows.length) return [];
-  const items = await db(env).all(`SELECT oi.order_id, oi.qty, oi.unit_price_tetri, p.name_ka, p.name_ru, p.size, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id
+  const items = await db(env).all(`SELECT oi.order_id, oi.product_id, oi.qty, oi.unit_price_tetri, oi.mods, p.name_ka, p.name_ru, p.size, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id
     WHERE oi.qty > 0 AND oi.order_id IN (${rows.map(() => '?').join(',')}) ORDER BY oi.id`, ...rows.map((r) => r.id));
   const jobs = [];
   for (const o of rows) {
     const mine = items.filter((i) => i.order_id === o.id);
     const g = {}; mine.forEach((i) => { const k = (i.name_ka || i.name_ru) + (i.size ? ' ' + String(i.size).replace(/см/g, 'სმ').replace(/(\d)\s*л\b|(\d)\s*л$/g, '$1$2 ლ') : '');
-      g[k] = g[k] || { n: k, q: 0, sum: 0, d: DRINK_CATS.includes(i.category_id) }; g[k].q += i.qty; g[k].sum += i.qty * i.unit_price_tetri; });
+      const md = modsParse(i.mods); const kk = k + modsKey(md);
+      g[kk] = g[kk] || { n: k, q: 0, sum: 0, d: DRINK_CATS.includes(i.category_id), md }; g[kk].q += i.qty; g[kk].sum += i.qty * i.unit_price_tetri; });
     const all = Object.values(g); const food = all.filter((x) => !x.d);
     const mode = o.channel === 'site' ? (o.mode === 'pickup' ? 'წასაღები' : 'მიტანა') : '';
     const L = [];
@@ -1638,7 +1683,10 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     L.push({ t: paid ? 'გადახდილია ✓ ОПЛАЧЕНО' : 'არ არის გადახდილი · НЕ ОПЛАЧЕН', s: paid ? 18 : 12, b: 1, a: 'c', inv: paid ? 1 : 0 });
     L.push({ t: tbsTime(o.sent_at || o.paid_at || o.accepted_at), s: 10, a: 'c' });
     L.push({ line: 1 });
-    food.forEach((x) => L.push({ t: x.q + ' × ' + x.n, s: 17, b: 1 }));
+    food.forEach((x) => { L.push({ t: x.q + ' × ' + x.n, s: 17, b: 1 });
+      // изменения — сразу под этой пиццей, крупно, белым по чёрному: повар видит, в какой пицце что убрать/добавить
+      if (x.md) { if (x.md.rm.length) L.push({ t: '(-) გარეშე: ' + x.md.rm.map((r) => r.ka).join(', ').toUpperCase(), s: 18, b: 1, inv: 1 });
+        if (x.md.add.length) L.push({ t: '(+) დამატებით: ' + x.md.add.map((a) => a.ka).join(', ').toUpperCase(), s: 18, b: 1, inv: 1 }); L.push({ line: 1 }); } });
     if (o.note) { L.push({ line: 1 }); L.push({ t: '>> ' + String(o.note).slice(0, 300), s: 13, b: 1 }); }
     L.push({ line: 1 }); L.push({ t: 'შიდა #' + o.id, s: 8, a: 'c' });
     const no = String(o.rno || o.id);
@@ -1654,7 +1702,8 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     if (o.want_at) K.push({ t: '⏰ ' + tbsTime(o.want_at) + '-ისთვის', s: 16, b: 1, a: 'c', inv: 1 });
     K.push({ t: tbsTime(o.sent_at || o.paid_at || o.accepted_at), s: 10, a: 'c' }); K.push({ line: 1 });
     const gel = (t) => (t / 100).toFixed(2) + ' ₾';
-    all.forEach((x) => K.push({ t: x.q + ' × ' + x.n + '   ' + gel(x.sum), s: 12, b: x.d ? 0 : 1 }));
+    all.forEach((x) => { K.push({ t: x.q + ' × ' + x.n + '   ' + gel(x.sum), s: 12, b: x.d ? 0 : 1 });
+      if (x.md) { x.md.rm.forEach((r) => K.push({ t: '   (-) გარეშე: ' + r.ka, s: 11, b: 1 })); x.md.add.forEach((a) => K.push({ t: '   + ' + a.ka + '  ' + gel(a.p), s: 11, b: 1 })); } });
     K.push({ line: 1 });
     if (T.discount_tetri) K.push({ t: 'ფასდაკლება  −' + gel(T.discount_tetri), s: 11 });
     if (o.delivery_fee_tetri) K.push({ t: 'მიტანა  ' + gel(o.delivery_fee_tetri), s: 11 });
@@ -1843,6 +1892,27 @@ async function unitCosts(env, ids) {
   for (const r of rows) out[r.product_id] = Math.round(r.c);
   return out;
 }
+// добавки и «что можно убрать» для каждой пиццы — для кассы, сайта и админки
+async function addonsInfo(env, all) {
+  const addons = await db(env).all(`SELECT a.*, i.name AS ing_name, i.cost_per_1000_tetri FROM addons a LEFT JOIN ingredients i ON i.id = a.ingredient_id ${all ? '' : 'WHERE a.active = 1'} ORDER BY a.sort, a.name_ru`);
+  for (const a of addons) a.cost_tetri = Math.round(a.grams * (a.cost_per_1000_tetri || 0) / 1000);
+  const rows = await db(env).all(`SELECT r.product_id, r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id JOIN products p ON p.id = r.product_id WHERE p.category_id = 'pizza' AND p.archived = 0 ORDER BY r.qty DESC`);
+  const rm = {}; for (const r of rows) if (!NO_REMOVE.test(r.name) && r.unit !== 'pcs') (rm[r.product_id] = rm[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name)));
+  return { addons: all ? addons : addons.map((a) => ({ id: a.id, name_ru: a.name_ru, name_ka: a.name_ka, name_en: a.name_en, price_tetri: a.price_tetri })), rm, channels: MOD_CHANNELS };
+}
+on('GET', '/api/addons', 'menu.read', async ({ env, me }) => addonsInfo(env, can(me, 'menu.edit')));
+on('PUT', '/api/addons/:id', 'menu.edit', async ({ env, me, params, body }) => {
+  const id = String(params.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 30) || newId('add', body.name_ru || 'x');
+  const name_ru = String(body.name_ru || '').trim().slice(0, 60); if (!name_ru) fail(400, 'no_name', 'Введите название добавки');
+  const price = Math.round(Number(body.price_tetri)); if (!(price >= 0 && price <= 5000)) fail(400, 'bad_price', 'Цена добавки — от 0 до 50 ₾');
+  const grams = Math.round(Number(body.grams) || 0); if (grams < 0 || grams > 1000) fail(400, 'bad_grams', 'Граммы — от 0 до 1000');
+  const ing = body.ingredient_id ? (await db(env).one('SELECT id FROM ingredients WHERE id = ?', String(body.ingredient_id))) : null; if (body.ingredient_id && !ing) fail(400, 'bad_ing', 'Нет такого продукта на складе');
+  await db(env).run(`INSERT INTO addons (id, name_ru, name_ka, name_en, ingredient_id, grams, price_tetri, sort, active) VALUES (?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET name_ru = excluded.name_ru, name_ka = excluded.name_ka, name_en = excluded.name_en, ingredient_id = excluded.ingredient_id, grams = excluded.grams, price_tetri = excluded.price_tetri, sort = excluded.sort, active = excluded.active`,
+    id, name_ru, String(body.name_ka || name_ru).slice(0, 60), String(body.name_en || name_ru).slice(0, 60), ing ? ing.id : null, grams, price, Math.round(Number(body.sort) || 50), body.active === false ? 0 : 1);
+  await audit(env, me.id, 'addon.save', 'addon', id, body);
+  return addonsInfo(env, true);
+});
 on('GET', '/api/categories', 'menu.read', async ({ env }) => db(env).all('SELECT * FROM categories WHERE active = 1 ORDER BY sort, name_ru'));
 on('GET', '/api/catalog', 'menu.edit', async ({ env }) => {
   const D = db(env);
@@ -2744,7 +2814,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   const comboRows = [];
   for (const [k, cb] of combosIn.entries()) { const combo = await loadCombo(env, cb.combo_id); const q = await comboLines(env, combo, cb.picks, 'site'); q.lines.forEach((l) => comboRows.push({ ...l, combo_id: combo.id, n: k + 1 })); }
   const priced = [];
-  for (const it of items) { const q = int(it.qty, 'qty'); if (q > 20) fail(400, 'bad_qty', 'Слишком большое количество'); priced.push({ id: it.product_id, qty: q, price: await priceFor(env, it.product_id, 'site', delivery) }); }
+  for (const it of items) { const q = int(it.qty, 'qty'); if (q > 20) fail(400, 'bad_qty', 'Слишком большое количество'); const md = await buildMods(env, it.product_id, 'site', it.add, it.rm); priced.push({ id: it.product_id, qty: q, price: (await priceFor(env, it.product_id, 'site', delivery)) + modsPrice(md), mods: md ? JSON.stringify(md) : null }); }
   const token = randomHex(12);
   const lat = Number(body.lat), lng = Number(body.lng);
   // касса и кухня — на грузинском
@@ -2759,7 +2829,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   if (online) await D.run(`UPDATE orders SET pay_state = 'pending' WHERE id = ?`, id);
   if (await testMode(env)) await D.run('UPDATE orders SET is_test = 1 WHERE id = ?', id);
   const promo = await activePromo(env, 'site');
-  await D.batch([...priced.map((p) => D.stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri) VALUES (?,?,?,?)', id, p.id, p.qty, p.price)), ...comboRows.map((l) => D.stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, combo_id, combo_n) VALUES (?,?,1,?,?,?)', id, l.product_id, l.price, l.combo_id, l.n)), ...(promo ? [D.stmt('UPDATE orders SET promo_id = ? WHERE id = ?', promo.id, id)] : [])]);
+  await D.batch([...priced.map((p) => D.stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, mods) VALUES (?,?,?,?,?)', id, p.id, p.qty, p.price, p.mods)), ...comboRows.map((l) => D.stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, combo_id, combo_n) VALUES (?,?,1,?,?,?)', id, l.product_id, l.price, l.combo_id, l.n)), ...(promo ? [D.stmt('UPDATE orders SET promo_id = ? WHERE id = ?', promo.id, id)] : [])]);
   await audit(env, null, 'site.order', 'order', id, { items: priced, combos: combosIn, fee, ip });
   await D.run('UPDATE orders SET cust_n = ? WHERE id = ?', await custCount(env, '+995' + digits, id), id).catch(() => {});
   const o = await loadOrder(env, id);
@@ -2842,6 +2912,7 @@ on('GET', '/api/orders', 'order.create', async ({ env }) => {
   const ids = rows.map((r) => r.id); if (!ids.length) return [];
   await withStages(env, rows);
   const items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids);
+  for (const it of items) it.mods = modsParse(it.mods);
   return rows.map((o) => withTotals(Object.assign(o, { items: items.filter((i) => i.order_id === o.id) })));
 });
 // История за сегодня для кассира: только просмотр, только текущий день (по Тбилиси)
@@ -3056,7 +3127,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm80';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm81';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3085,7 +3156,7 @@ async function migrate(env) {
     products: ['pack_ing TEXT', 'pack_qty INTEGER NOT NULL DEFAULT 1', "pack_mode TEXT NOT NULL DEFAULT 'away'", 'archived INTEGER NOT NULL DEFAULT 0', 'stop_reason TEXT', 'stop_at TEXT'],
     orders: ['cust_n INTEGER', 'meal TEXT', 'platform_disc_bp INTEGER NOT NULL DEFAULT 0', 'delivery_fee_tetri INTEGER NOT NULL DEFAULT 0', 'customer_name TEXT', 'address TEXT', 'mode TEXT', 'pay_on TEXT',
       'accepted_at TEXT', 'want_at TEXT', 'cooking_at TEXT', 'ready_at TEXT', 'out_at TEXT', 'delivered_at TEXT', 'track_token TEXT', 'source_ip TEXT', 'lat REAL', 'lng REAL', 'lang TEXT', 'courier_lat REAL', 'courier_lng REAL', 'promo_id INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'is_test INTEGER NOT NULL DEFAULT 0', 'pay_state TEXT'],
-    order_items: ['unit_cost_tetri INTEGER NOT NULL DEFAULT 0', 'combo_id TEXT', 'combo_n INTEGER'],
+    order_items: ['unit_cost_tetri INTEGER NOT NULL DEFAULT 0', 'combo_id TEXT', 'combo_n INTEGER', 'mods TEXT'],
     payments: ['card_tetri INTEGER NOT NULL DEFAULT 0'],
     login_attempts: ['ip TEXT'],
     ingredients: ["buy_units TEXT NOT NULL DEFAULT '[]'", 'archived INTEGER NOT NULL DEFAULT 0', 'shelf_days INTEGER NOT NULL DEFAULT 0', 'out_of_stock INTEGER NOT NULL DEFAULT 0'],
@@ -3706,6 +3777,21 @@ async function migrate(env) {
       ...['wipes', 'bag'].map((id) => D.stmt(`INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?, 'base', 50) ON CONFLICT(product_id, price_list) DO NOTHING`, id)),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('acc_v', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
+  { // стартовый набор добавок: продукт ищем по названию на складе, граммы — по рецепту «Пепперони»/«Маргариты»
+    await D.run(`CREATE TABLE IF NOT EXISTS addons (id TEXT PRIMARY KEY, name_ru TEXT NOT NULL, name_ka TEXT NOT NULL, name_en TEXT NOT NULL, ingredient_id TEXT, grams INTEGER NOT NULL DEFAULT 0, price_tetri INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`);
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'addons_v'`).catch(() => null);
+    if (!f) {
+      const ing = await D.all(`SELECT id, name, unit FROM ingredients WHERE archived = 0`).catch(() => []);
+      const find = (re) => (ing.find((i) => re.test(i.name)) || {}).id || null;
+      const inRec = async (pid, id) => { if (!id) return 0; const r = await D.one('SELECT qty FROM recipes WHERE product_id = ? AND ingredient_id = ?', pid, id).catch(() => null); return r ? r.qty : 0; };
+      const mozz = find(/моцарел|mozzarel|მოცარელ/i), pep = find(/пеппер|pepperon|პეპერონ/i), jal = find(/халапен|jalape|ხალაპენ/i), ham = find(/ветчин|\bham\b|ლორ/i), oli = find(/маслин|олив|olive|ზეთისხილ/i), mush = find(/шампин|гриб|mushroom|სოკო|შამპინ/i);
+      // цены — чтобы «не кусались» рядом с пиццей 25–35 ₾: сыр и пепперони 4 ₾, грибы и ветчина 3 ₾, халапеньо и маслины 2 ₾ (меняются в админке)
+      const A = [['mozz', 'Двойная моцарелла', 'ორმაგი მოცარელა', 'Double mozzarella', mozz, (await inRec('marg', mozz)) || 120, 400, 1], ['pepperoni', 'Пепперони', 'პეპერონი', 'Pepperoni', pep, Math.round(((await inRec('pep', pep)) || 70) * 0.7), 400, 2],
+        ['mushrooms', 'Грибы', 'სოკო', 'Mushrooms', mush, 60, 300, 3], ['ham', 'Ветчина', 'ლორი', 'Ham', ham, 60, 300, 4], ['jalapeno', 'Халапеньо', 'ხალაპენიო', 'Jalapeño', jal, 30, 200, 5], ['olives', 'Маслины', 'ზეთისხილი', 'Olives', oli, 30, 200, 6]];
+      await D.batch([...A.map((a) => D.stmt('INSERT OR IGNORE INTO addons (id, name_ru, name_ka, name_en, ingredient_id, grams, price_tetri, sort, active) VALUES (?,?,?,?,?,?,?,?,1)', ...a)),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('addons_v', '1') ON CONFLICT(key) DO NOTHING`)]);
+    }
+  }
   { // тунец: новое фото на нашем фоне; Wolt/Glovo/Bolt — 39 ₾, сайт и зал — 31 ₾
     const f = await D.one(`SELECT value FROM settings WHERE key = 'tuna_v2'`).catch(() => null);
     if (!f && await D.one(`SELECT id FROM products WHERE id = 'tuna'`)) await D.batch([
@@ -3714,6 +3800,7 @@ async function migrate(env) {
       D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v2', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
+  // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
   await D.run(`CREATE TABLE IF NOT EXISTS site_vis (day TEXT NOT NULL, vid TEXT NOT NULL, src TEXT, dev TEXT, lang TEXT, is_new INTEGER DEFAULT 0, h INTEGER, pv INTEGER DEFAULT 0, viewed INTEGER DEFAULT 0, added INTEGER DEFAULT 0, cart INTEGER DEFAULT 0, checkout INTEGER DEFAULT 0, ordered INTEGER DEFAULT 0, PRIMARY KEY (day, vid))`);
   await D.run(`CREATE TABLE IF NOT EXISTS site_daily (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, k))`);
   await D.run(`CREATE TABLE IF NOT EXISTS client_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, msg TEXT, app TEXT, view TEXT, tab TEXT, at TEXT NOT NULL DEFAULT (datetime('now')))`);

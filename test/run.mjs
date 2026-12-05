@@ -533,6 +533,20 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   if (cof) { const wm = (await api('GET', '/api/menu?channel=wolt', null, cash2)).data, dm = (await api('GET', '/api/menu?channel=delivery', null, cash2)).data, hm = (await api('GET', '/api/menu?channel=hall', null, cash2)).data;
     const hc = await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: cof.id, qty: 1 }] }, cash2); const dc = await api('POST', '/api/orders', { channel: 'delivery', items: [{ product_id: cof.id, qty: 1 }] }, cash2);
     ok(!wm.some((r) => r.category_id === 'coffee') && !dm.some((r) => r.category_id === 'coffee') && hm.some((r) => r.category_id === 'coffee') && hc.status === 200 && dc.data.error === 'hot_no_delivery', 'кофе/чай: в зале есть, в доставке и Wolt — нет', [hc.status, dc.data]); }
+  // добавки и «без …»: цена, кухня крупно, склад, Wolt — нельзя
+  const ax = (await api('GET', '/api/addons', null, manager)).data; const ad = ax.addons[0]; const rmable = (ax.rm.marg || []).find((r) => r.ing !== ad.ingredient_id && !DB.db.prepare('SELECT 1 FROM ingredient_parts WHERE parent_id = ?').get(r.ing)) || (ax.rm.marg || [])[0];
+  ok(ax.addons.length >= 3 && rmable, 'есть добавки и список «что убрать» для пиццы', [ax.addons.map((x) => x.id), ax.rm.marg]);
+  const mo = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ad.id], rm: [rmable.ing] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
+  const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);
+  ok(mi && mi.unit_price_tetri === pl.unit_price_tetri + ad.price_tetri && mi.mods.rm[0].ing === rmable.ing, 'пицца с добавкой дороже на цену добавки, «без …» сохранено', mi);
+  ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data.error === 'no_mods', 'на Wolt добавки не принимаются');
+  await api('POST', `/api/orders/${mo.id}/pay`, { method: 'cash' }, cash2);
+  const rmMove = DB.db.prepare('SELECT COALESCE(-SUM(delta),0) n FROM stock_moves WHERE order_id = ? AND ingredient_id = ?').get(mo.id, rmable.ing).n;
+  const fullRec = DB.db.prepare("SELECT qty FROM recipes WHERE product_id = 'marg' AND ingredient_id = ?").get(rmable.ing).qty;
+  ok(rmMove === fullRec, '«без …»: этот продукт списан только за одну пиццу из двух', [rmMove, fullRec]);
+  const edit = (await api('POST', '/api/orders', { channel: 'takeaway', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data;
+  const e2 = (await api('POST', `/api/orders/${edit.id}/items/${edit.items[0].id}/mods`, { add: [ad.id] }, cash2)).data;
+  ok(e2.items[0].mods && e2.items[0].unit_price_tetri === edit.items[0].unit_price_tetri + ad.price_tetri, 'добавку можно поставить на позицию до кухни');
   // аналитика сайта: события посетителей и отчёт; Genius-гость
   await api('POST', '/api/public/ev', { vid: 'abcdefghij12', isNew: true, ref: 'https://www.google.com/', dev: 'm', lang: 'ru', evs: [['pv'], ['view', 'marg'], ['view', 'pep'], ['add', 'marg'], ['cart'], ['checkout']] });
   await api('POST', '/api/public/ev', { vid: 'abcdefghij12', evs: [['pv'], ['order']] });
@@ -570,6 +584,13 @@ ok((await papi('GET', '/api/print/kitchen', 'PR-WRONG')).status === 401 && (awai
 ok((await api('GET', '/api/print/status', null, manager)).data.configured === false, 'принтер ещё не подключён');
 const pk = (await api('POST', '/api/print/key', {}, ownA)).data.key;
 ok(/^PR-[0-9A-F]{24}$/.test(pk) && (await papi('GET', '/api/print/kitchen', pk)).data.length === 0, 'ключ создан; старые заказы не печатаются задним числом', pk);
+{ await new Promise((z) => setTimeout(z, 1100)); const ax2 = (await api('GET', '/api/addons', null, manager)).data; const rr = (ax2.rm.marg || [])[0];
+  const km = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ax2.addons[0].id], rm: [rr.ing] }] }, cash2)).data;
+  await api('POST', `/api/orders/${km.id}/pay`, { method: 'card' }, cash2);
+  const jobs = (await papi('GET', '/api/print/kitchen', pk)).data.filter((x) => x.id === km.id); const kj = jobs.find((x) => x.kind === 'kitchen');
+  const txt = kj ? kj.lines.map((l) => l.t || '').join('\n') : '';
+  ok(/\(-\) გარეშე: /.test(txt) && /\(\+\) დამატებით: /.test(txt) && kj.lines.some((l) => /გარეშე/.test(l.t || '') && l.inv && l.s >= 17), 'на кухонном бланке крупно: «გარეშე: …» и «დამატებით: …»', txt);
+  for (const j of jobs) await papi('POST', `/api/print/kitchen/${km.id}/done`, pk); }
 await new Promise((z) => setTimeout(z, 1100));
 r = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-77', items: [{ product_id: 'marg', qty: 2 }] }, cash2);
 const po = r.data.id; const pyr = await api('POST', `/api/orders/${po}/pay`, { method: 'platform' }, cash2);
