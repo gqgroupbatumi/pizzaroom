@@ -94,6 +94,14 @@ async function notifyOrders(env, text) {
 }
 
 // Текст нового заказа для Telegram: состав по порядку с ценами, клиент, телефон, адрес, оплата
+// сколько раз этот гость уже покупал у нас (оплаченные заказы, по последним 9 цифрам телефона — сайт, касса, телефон)
+async function custCount(env, phone, exceptId) {
+  const d = String(phone || '').replace(/\D/g, '').slice(-9); if (d.length < 9) return 0;
+  const r = await db(env).one(`SELECT COUNT(*) AS n FROM orders WHERE status = 'paid' AND COALESCE(is_test, 0) = 0 AND meal IS NULL AND id != ? AND customer_phone IS NOT NULL AND substr(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '+', ''), -9) = ?`, exceptId || 0, d);
+  return r ? r.n : 0;
+}
+const GENIUS_AT = 3; // после 3 оплаченных заказов гость — «Genius»
+const custTag = (n) => (n == null ? '' : n >= GENIUS_AT ? `⭐ <b>GENIUS-гость</b> · ${n + 1}-й заказ` : n > 0 ? `🔁 Постоянный гость · ${n + 1}-й заказ` : '🆕 Новый гость · первый заказ');
 async function orderTgText(env, o, head) {
   const g = (t) => (t / 100).toFixed(2).replace(/\.00$/, '') + ' ₾';
   const lines = []; const combos = {};
@@ -103,7 +111,8 @@ async function orderTgText(env, o, head) {
   }
   for (const c of Object.values(combos)) { const cb = await db(env).one('SELECT name_ru FROM combos WHERE id = ?', c.id).catch(() => null); lines.push(`• 🍕 Комбо «${cb ? cb.name_ru : c.id}» — ${g(c.sum)}\n   (${c.items.join(', ')})`); }
   const pay = o.pay_on === 'online' ? '💳 оплачен онлайн' : o.pay_on === 'card' ? 'картой курьеру / на кассе' : 'наличными';
-  const out = [head, '', ...lines];
+  const ct = o.customer_phone ? custTag(o.cust_n != null ? o.cust_n : await custCount(env, o.customer_phone, o.id)) : '';
+  const out = [head, ...(ct ? [ct] : []), '', ...lines];
   if (o.discount_tetri) out.push(`Скидка: −${g(o.discount_tetri)}`);
   if (o.delivery_fee_tetri) out.push(`Доставка: ${g(o.delivery_fee_tetri)}`);
   out.push(`<b>Итого: ${g(o.total_tetri)}</b> · ${pay}`, '', `👤 ${o.customer_name || '—'}`, `📞 ${o.customer_phone || '—'}`,
@@ -700,6 +709,59 @@ on('GET', '/api/reports/control', 'reports.view', async ({ env, url }) => {
       prev_same_tetri: prevMtd.s, prev_month_tetri: prevFull.s, cook_cap: plan.cook_cap },
     compare: { today_tetri: td.s, today_orders: td.n, last_week_same_tetri: lastWd.s, last_week_to_now_tetri: lastWdToNow.s, now: hh, week_tetri: w1.s, prev_week_tetri: w0.s, year_ago_tetri: ly.s, year_ago_date: addDays(today, -364) },
     heat, heat_from: hf, heat_to: ht, wd_days: wdCount, items, last_inventory: lastInv && lastInv.d };
+});
+
+// ───── Аналитика сайта (своя, без чужих сервисов и без личных данных) ─────
+// Сайт присылает пачку событий: просмотр страницы, открыл пиццу, добавил, корзина, оформление, заказ.
+const BOT_UA = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp|telegram/i;
+on('POST', '/api/public/ev', null, async ({ env, body, request }) => {
+  if (BOT_UA.test(request.headers.get('user-agent') || '')) return { ok: true };
+  const vid = String(body.vid || ''); if (!/^[a-z0-9]{10,24}$/.test(vid)) return { ok: true };
+  const evs = (Array.isArray(body.evs) ? body.evs : []).slice(0, 40).filter((e) => Array.isArray(e) && /^(pv|view|add|cart|checkout|order)$/.test(e[0]));
+  if (!evs.length) return { ok: true };
+  const day = tbDate(); const h = Number(new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 13));
+  const ref = String(body.ref || '').toLowerCase(), utm = String(body.utm || '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 20);
+  const src = utm || (/google\./.test(ref) ? 'google' : /yandex\./.test(ref) ? 'yandex' : /bing\.|duckduckgo|yahoo/.test(ref) ? 'other_search' : /instagram/.test(ref) ? 'instagram' : /facebook|fb\./.test(ref) ? 'facebook' : /t\.me|telegram/.test(ref) ? 'telegram'
+    : /tiktok/.test(ref) ? 'tiktok' : /wolt|glovo/.test(ref) ? 'delivery_apps' : /maps|goo\.gl/.test(ref) ? 'maps' : ref && !/pizzaroom\.ge/.test(ref) ? 'other_sites' : 'direct');
+  const dev = body.dev === 'm' ? 'mobile' : body.dev === 't' ? 'tablet' : 'desktop'; const lang = ['ka', 'ru', 'en'].includes(body.lang) ? body.lang : 'other';
+  const has = (k) => evs.some((e) => e[0] === k) ? 1 : 0; const pv = evs.filter((e) => e[0] === 'pv').length;
+  const D = db(env); const cnt = {};
+  for (const [k, key] of evs) if ((k === 'view' || k === 'add') && /^[a-z0-9_-]{1,40}$/.test(String(key || ''))) cnt[k + ':' + key] = (cnt[k + ':' + key] || 0) + 1;
+  if (pv) cnt.pv = pv;
+  await D.batch([
+    D.stmt(`INSERT INTO site_vis (day, vid, src, dev, lang, is_new, h, pv, viewed, added, cart, checkout, ordered) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+      ON CONFLICT(day, vid) DO UPDATE SET pv = pv + excluded.pv, viewed = MAX(viewed, excluded.viewed), added = MAX(added, excluded.added), cart = MAX(cart, excluded.cart), checkout = MAX(checkout, excluded.checkout), ordered = MAX(ordered, excluded.ordered)`,
+      day, vid, src, dev, lang, body.isNew ? 1 : 0, h, pv, has('view'), has('add'), has('cart'), has('checkout'), has('order')),
+    ...Object.entries(cnt).slice(0, 30).map(([k, n]) => D.stmt('INSERT INTO site_daily (day, k, n) VALUES (?,?,?) ON CONFLICT(day, k) DO UPDATE SET n = n + excluded.n', day, k, n))]);
+  return { ok: true };
+});
+on('GET', '/api/reports/site', 'reports.view', async ({ env, url }) => {
+  const q = url.searchParams; const from = dateArg(q.get('from'), 'с'); const to = dateArg(q.get('to'), 'по'); const D = db(env);
+  const [days, srcs, devs, langs, hours, funnel, cnt, ordersSite, ordItems, base, newC, top, compl] = await Promise.all([
+    D.all(`SELECT day, COUNT(*) AS visitors, SUM(is_new) AS new_v, SUM(pv) AS pv, SUM(ordered) AS ordered FROM site_vis WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day`, from, to),
+    D.all(`SELECT src AS k, COUNT(*) AS n, SUM(ordered) AS o FROM site_vis WHERE day BETWEEN ? AND ? GROUP BY src ORDER BY n DESC`, from, to),
+    D.all(`SELECT dev AS k, COUNT(*) AS n, SUM(ordered) AS o FROM site_vis WHERE day BETWEEN ? AND ? GROUP BY dev ORDER BY n DESC`, from, to),
+    D.all(`SELECT lang AS k, COUNT(*) AS n, SUM(ordered) AS o FROM site_vis WHERE day BETWEEN ? AND ? GROUP BY lang ORDER BY n DESC`, from, to),
+    D.all(`SELECT h AS k, COUNT(*) AS n FROM site_vis WHERE day BETWEEN ? AND ? GROUP BY h ORDER BY h`, from, to),
+    D.one(`SELECT COUNT(*) AS visitors, SUM(viewed) AS viewed, SUM(added) AS added, SUM(cart) AS cart, SUM(checkout) AS checkout, SUM(ordered) AS ordered, SUM(is_new) AS new_v, SUM(pv) AS pv FROM site_vis WHERE day BETWEEN ? AND ?`, from, to),
+    D.all(`SELECT k, SUM(n) AS n FROM site_daily WHERE day BETWEEN ? AND ? AND (k LIKE 'view:%' OR k LIKE 'add:%') GROUP BY k`, from, to),
+    D.one(`SELECT COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM orders o JOIN sales p ON p.order_id = o.id WHERE o.channel = 'site' AND COALESCE(o.is_test,0) = 0 AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to),
+    D.all(`SELECT oi.product_id AS id, SUM(oi.qty) AS n FROM orders o JOIN sales p ON p.order_id = o.id JOIN order_items oi ON oi.order_id = o.id WHERE o.channel = 'site' AND COALESCE(o.is_test,0) = 0 AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY oi.product_id`, from, to),
+    // база гостей: все телефоны из оплаченных заказов (сайт, касса, телефон)
+    D.one(`WITH g AS (SELECT substr(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '+', ''), -9) AS ph, COUNT(*) AS n FROM orders WHERE status = 'paid' AND COALESCE(is_test,0) = 0 AND meal IS NULL AND length(customer_phone) >= 9 GROUP BY ph)
+      SELECT COUNT(*) AS total, SUM(CASE WHEN n >= ${GENIUS_AT} THEN 1 ELSE 0 END) AS genius, SUM(CASE WHEN n >= 2 THEN 1 ELSE 0 END) AS repeat FROM g`),
+    D.one(`WITH f AS (SELECT substr(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '+', ''), -9) AS ph, MIN(paid_at) AS first FROM orders WHERE status = 'paid' AND COALESCE(is_test,0) = 0 AND meal IS NULL AND length(customer_phone) >= 9 GROUP BY ph)
+      SELECT COUNT(*) AS n FROM f WHERE date(datetime(first, '+4 hours')) BETWEEN ? AND ?`, from, to),
+    D.all(`WITH g AS (SELECT substr(replace(replace(replace(customer_phone, ' ', ''), '-', ''), '+', ''), -9) AS ph, COUNT(*) AS n, SUM(COALESCE((SELECT total_tetri FROM sales s WHERE s.order_id = orders.id), 0)) AS sum, MAX(id) AS last_id, MAX(paid_at) AS last_at
+        FROM orders WHERE status = 'paid' AND COALESCE(is_test,0) = 0 AND meal IS NULL AND length(customer_phone) >= 9 GROUP BY ph)
+      SELECT g.*, o.customer_name AS name, o.customer_phone AS phone FROM g JOIN orders o ON o.id = g.last_id ORDER BY g.n DESC, g.sum DESC LIMIT 30`),
+    D.one(`SELECT COUNT(*) AS n FROM complaints WHERE date(datetime(at, '+4 hours')) BETWEEN ? AND ?`, from, to).catch(() => ({ n: 0 }))]);
+  const names = Object.fromEntries((await D.all('SELECT id, name_ru, name_ka, category_id FROM products')).map((p) => [p.id, p]));
+  const pm = {}; const P = (id) => (pm[id] = pm[id] || { id, name_ru: names[id] ? names[id].name_ru : id, name_ka: names[id] ? names[id].name_ka : id, cat: names[id] ? names[id].category_id : '', views: 0, adds: 0, ordered: 0 });
+  for (const r of cnt) { const [k, id] = r.k.split(':'); P(id)[k === 'view' ? 'views' : 'adds'] += r.n; }
+  for (const r of ordItems) if (names[r.id]) P(r.id).ordered += r.n;
+  return { from, to, days, sources: srcs, devices: devs, langs, hours, funnel, products: Object.values(pm).sort((a, b) => b.views - a.views || b.ordered - a.ordered),
+    site_orders: ordersSite, customers: Object.assign({}, base, { new_in_period: newC.n, genius_at: GENIUS_AT }), top_customers: top, complaints: compl.n };
 });
 
 // Касса напечатала фискальный чек через свой модуль и присылает номер
@@ -2683,6 +2745,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   const promo = await activePromo(env, 'site');
   await D.batch([...priced.map((p) => D.stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri) VALUES (?,?,?,?)', id, p.id, p.qty, p.price)), ...comboRows.map((l) => D.stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, combo_id, combo_n) VALUES (?,?,1,?,?,?)', id, l.product_id, l.price, l.combo_id, l.n)), ...(promo ? [D.stmt('UPDATE orders SET promo_id = ? WHERE id = ?', promo.id, id)] : [])]);
   await audit(env, null, 'site.order', 'order', id, { items: priced, combos: combosIn, fee, ip });
+  await D.run('UPDATE orders SET cust_n = ? WHERE id = ?', await custCount(env, '+995' + digits, id), id).catch(() => {});
   const o = await loadOrder(env, id);
   if (online) { // сначала оплата в банке; касса и Telegram узнают о заказе только после подтверждения оплаты
     try { const r = await payStart(env, request, { orderId: id, amount: o.total_tetri, lang: o.lang, desc: 'Pizza Room order ' + id, back: '/?paid=' + token.slice(0, 8) });
@@ -2977,7 +3040,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm78';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm79';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3004,7 +3067,7 @@ async function migrate(env) {
   const want = {
     staff: ['deleted INTEGER NOT NULL DEFAULT 0'],
     products: ['pack_ing TEXT', 'pack_qty INTEGER NOT NULL DEFAULT 1', "pack_mode TEXT NOT NULL DEFAULT 'away'", 'archived INTEGER NOT NULL DEFAULT 0', 'stop_reason TEXT', 'stop_at TEXT'],
-    orders: ['meal TEXT', 'platform_disc_bp INTEGER NOT NULL DEFAULT 0', 'delivery_fee_tetri INTEGER NOT NULL DEFAULT 0', 'customer_name TEXT', 'address TEXT', 'mode TEXT', 'pay_on TEXT',
+    orders: ['cust_n INTEGER', 'meal TEXT', 'platform_disc_bp INTEGER NOT NULL DEFAULT 0', 'delivery_fee_tetri INTEGER NOT NULL DEFAULT 0', 'customer_name TEXT', 'address TEXT', 'mode TEXT', 'pay_on TEXT',
       'accepted_at TEXT', 'want_at TEXT', 'cooking_at TEXT', 'ready_at TEXT', 'out_at TEXT', 'delivered_at TEXT', 'track_token TEXT', 'source_ip TEXT', 'lat REAL', 'lng REAL', 'lang TEXT', 'courier_lat REAL', 'courier_lng REAL', 'promo_id INTEGER', "branch_id TEXT NOT NULL DEFAULT 'main'", 'is_test INTEGER NOT NULL DEFAULT 0', 'pay_state TEXT'],
     order_items: ['unit_cost_tetri INTEGER NOT NULL DEFAULT 0', 'combo_id TEXT', 'combo_n INTEGER'],
     payments: ['card_tetri INTEGER NOT NULL DEFAULT 0'],
@@ -3619,6 +3682,9 @@ async function migrate(env) {
       ...[['base', 3100], ['wolt', 3900], ['glovo', 3900], ['bolt', 3900]].map(([pl, v]) => D.stmt('INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?,?,?) ON CONFLICT(product_id, price_list) DO UPDATE SET price_tetri = excluded.price_tetri', 'tuna', pl, v)),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v2', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
+  // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
+  await D.run(`CREATE TABLE IF NOT EXISTS site_vis (day TEXT NOT NULL, vid TEXT NOT NULL, src TEXT, dev TEXT, lang TEXT, is_new INTEGER DEFAULT 0, h INTEGER, pv INTEGER DEFAULT 0, viewed INTEGER DEFAULT 0, added INTEGER DEFAULT 0, cart INTEGER DEFAULT 0, checkout INTEGER DEFAULT 0, ordered INTEGER DEFAULT 0, PRIMARY KEY (day, vid))`);
+  await D.run(`CREATE TABLE IF NOT EXISTS site_daily (day TEXT NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, k))`);
   await D.run(`CREATE TABLE IF NOT EXISTS client_errors (id INTEGER PRIMARY KEY AUTOINCREMENT, key TEXT, msg TEXT, app TEXT, view TEXT, tab TEXT, at TEXT NOT NULL DEFAULT (datetime('now')))`);
   await D.run('CREATE TABLE IF NOT EXISTS offline_sync (cid TEXT PRIMARY KEY, order_id INTEGER, staff_id INTEGER, at TEXT, done INTEGER NOT NULL DEFAULT 0, receipt_no TEXT, created_at TEXT NOT NULL DEFAULT (datetime(\'now\')))');
   await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);

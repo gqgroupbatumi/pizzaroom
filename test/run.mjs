@@ -522,6 +522,18 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   DB.db.prepare("UPDATE products SET pack_ing = ?, pack_mode = ? WHERE id = 'marg'").run(oldPack.pack_ing, oldPack.pack_mode);
   const ctl = (await api('GET', `/api/reports/control?from=2026-01-01&to=2026-12-31`, null, manager)).data;
   ok(ctl.plan && Array.isArray(ctl.heat) && Array.isArray(ctl.items) && (await api('PUT', '/api/plan', { month: '2026-12', goal_tetri: 5000000 }, manager)).data.months['2026-12'] === 5000000, 'контроль и план: отчёт и цель месяца работают');
+  // аналитика сайта: события посетителей и отчёт; Genius-гость
+  await api('POST', '/api/public/ev', { vid: 'abcdefghij12', isNew: true, ref: 'https://www.google.com/', dev: 'm', lang: 'ru', evs: [['pv'], ['view', 'marg'], ['view', 'pep'], ['add', 'marg'], ['cart'], ['checkout']] });
+  await api('POST', '/api/public/ev', { vid: 'abcdefghij12', evs: [['pv'], ['order']] });
+  await api('POST', '/api/public/ev', { vid: 'zzzzzzzzzz99', ref: 'https://instagram.com/', dev: 'd', lang: 'ka', evs: [['pv'], ['view', 'marg']] });
+  const today2 = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+  const sr = (await api('GET', `/api/reports/site?from=${today2}&to=${today2}`, null, manager)).data;
+  ok(sr.funnel.visitors === 2 && sr.funnel.ordered === 1 && sr.funnel.pv === 3 && sr.sources.some((x) => x.k === 'google') && sr.products.find((p) => p.id === 'marg').views === 2 && sr.customers.total >= 1, 'аналитика сайта: посетители, источники, воронка, просмотры пицц', sr.funnel);
+  ok((await api('GET', `/api/reports/site?from=${today2}&to=${today2}`, null, cash2)).status === 403, 'аналитику сайта видит только руководство');
+  const gph = '+995 599 77 66 55';
+  for (let k = 0; k < 3; k++) { const g = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data; DB.db.prepare('UPDATE orders SET customer_phone = ? WHERE id = ?').run(gph, g.id); await api('POST', `/api/orders/${g.id}/pay`, { method: 'card' }, cash2); }
+  const sr2 = (await api('GET', `/api/reports/site?from=${today2}&to=${today2}`, null, manager)).data;
+  ok(sr2.top_customers.some((c) => c.n === 3 && c.phone === gph) && sr2.customers.genius >= 1, 'после 3 оплаченных заказов гость — Genius (телефон в любом формате)', sr2.customers);
 }
 
 console.log('\n15j. Наличные в кассе, обращения, права администратора');

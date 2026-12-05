@@ -1,6 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /kassa/
+Disallow: /pos/
+Disallow: /kitchen/
 Disallow: /api/
 Disallow: /print/
 
