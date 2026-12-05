@@ -1685,8 +1685,8 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
     L.push({ line: 1 });
     food.forEach((x) => { L.push({ t: x.q + ' × ' + x.n, s: 17, b: 1 });
       // изменения — сразу под этой пиццей, крупно, белым по чёрному: повар видит, в какой пицце что убрать/добавить
-      if (x.md) { if (x.md.rm.length) L.push({ t: '(-) გარეშე: ' + x.md.rm.map((r) => r.ka).join(', ').toUpperCase(), s: 18, b: 1, inv: 1 });
-        if (x.md.add.length) L.push({ t: '(+) დამატებით: ' + x.md.add.map((a) => a.ka).join(', ').toUpperCase(), s: 18, b: 1, inv: 1 }); L.push({ line: 1 }); } });
+      if (x.md) { if (x.md.rm.length) L.push({ t: '(-) გარეშე: ' + x.md.rm.map((r) => r.ka).join(', '), s: 18, b: 1, inv: 1 });
+        if (x.md.add.length) L.push({ t: '(+) დამატებით: ' + x.md.add.map((a) => a.ka).join(', '), s: 18, b: 1, inv: 1 }); L.push({ line: 1 }); } });
     if (o.note) { L.push({ line: 1 }); L.push({ t: '>> ' + String(o.note).slice(0, 300), s: 13, b: 1 }); }
     L.push({ line: 1 }); L.push({ t: 'შიდა #' + o.id, s: 8, a: 'c' });
     const no = String(o.rno || o.id);
