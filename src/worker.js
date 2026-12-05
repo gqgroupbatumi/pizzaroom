@@ -163,14 +163,17 @@ async function findStaffByPin(env, pin, roles) {
   return null;
 }
 
+const SESS = new Map(); // токен → сотрудник на 15 с; любое изменение сотрудников/PIN/выход очищает
 async function authenticate(request, env) {
   const h = request.headers.get('authorization') || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
   if (!token) fail(401, 'no_session', 'Войдите по PIN');
+  const c = request.method === 'GET' ? SESS.get(token) : null; if (c && c.until > Date.now()) return Object.assign({}, c.me); // короткий кэш только для чтения: касса опрашивает сервер каждые 5–6 с
   const s = await db(env).one(`SELECT st.* FROM sessions se JOIN staff st ON st.id = se.staff_id
     WHERE se.token = ? AND se.expires_at > ? AND st.active = 1`, token, isoNow());
-  if (!s) fail(401, 'session_expired', 'Сессия закончилась, войдите снова');
-  return s;
+  if (!s) { SESS.delete(token); fail(401, 'session_expired', 'Сессия закончилась, войдите снова'); }
+  if (SESS.size > 500) SESS.clear(); SESS.set(token, { me: s, until: Date.now() + 15e3 });
+  return Object.assign({}, s);
 }
 
 // Подтверждение менеджера. Менеджер и владелец действуют сами; кассиру нужен PIN другого сотрудника с ролью manager/owner.
@@ -1631,8 +1634,7 @@ on('GET', '/api/kitchen', 'kitchen.view', async ({ env }) => {
     AND EXISTS (SELECT 1 FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.order_id = o.id AND oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}))
     AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = o.id AND s.stage = 'ready') ORDER BY COALESCE(${START_SQL}, o.sent_at, o.paid_at, o.created_at)`);
   if (!rows.length) return [];
-  const items = await db(env).all(`SELECT oi.order_id, oi.qty, oi.mods, p.name_ka, p.name_ru, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}) AND oi.order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id));
-  await withStages(env, rows);
+  const [items] = await Promise.all([db(env).all(`SELECT oi.order_id, oi.qty, oi.mods, p.name_ka, p.name_ru, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND p.category_id NOT IN (${DRINK_SQL}) AND oi.order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id)), withStages(env, rows)]);
   const nowS = isoNow().slice(0, 19).replace('T', ' ');
   return rows.map((o) => ({ id: o.id, no: o.rno || null, want_at: o.want_at, start_at: startAtOf(o), later: !!(o.want_at && !o.cooking_at && startAtOf(o) > nowS), cooking: !!o.cooking_at, paid: !!o.paid_at || o.pay_state === 'paid', test: !!o.is_test, channel: o.channel, external_id: o.external_id, mode: o.mode, note: o.channel === 'site' ? o.note : o.note, since: o.sent_at || o.paid_at || o.created_at, items: items.filter((i) => i.order_id === o.id).map((i) => Object.assign(i, { mods: modsParse(i.mods) })) }));
 });
@@ -2913,8 +2915,8 @@ on('GET', '/api/orders', 'order.create', async ({ env }) => {
   const rows = await db(env).all(`SELECT *, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = orders.id) AS rno FROM orders WHERE id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND ((status IN ('open','sent') AND COALESCE(pay_state, '') NOT IN ('pending','failed')) OR (status = 'paid' AND delivered_at IS NULL AND paid_at > datetime('now','-14 hours') AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'delivered')
       AND NOT ((mode = 'delivery' OR channel IN ('delivery','wolt','glovo','bolt')) AND (out_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'out'))))) ORDER BY id DESC LIMIT 80`);
   const ids = rows.map((r) => r.id); if (!ids.length) return [];
-  await withStages(env, rows);
-  const items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids);
+  const [, items] = await Promise.all([withStages(env, rows), // два запроса — одновременно, а не по очереди
+    db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id IN (${ids.map(() => '?').join(',')}) ORDER BY oi.id`, ...ids)]);
   for (const it of items) it.mods = modsParse(it.mods);
   return rows.map((o) => withTotals(Object.assign(o, { items: items.filter((i) => i.order_id === o.id) })));
 });
@@ -4413,6 +4415,7 @@ export async function handle(request, env0, ctx) {
   const env = Object.create(env0); env.__qc = new Map(); env.__ctx = ctx; // свой кэш чтений у каждого запроса
   try {
     await ensureSchema(env);
+    if (request.method !== 'GET' && /staff|people|pin|logout|login|role|owner/.test(url.pathname)) SESS.clear();
     const lg = request.method === 'GET' && url.pathname.match(/^\/(terms|refund|privacy)\/?$/);
     const sp = await seoRoute(request, env, url); if (sp) return sp;
     if (lg) { const l0 = url.searchParams.get('lang'); const al = String(request.headers.get('accept-language') || '').slice(0, 2); return legalPage(env, lg[1], ['ka', 'ru', 'en'].includes(l0) ? l0 : ['ru', 'en'].includes(al) ? al : 'ka'); }

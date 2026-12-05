@@ -285,12 +285,18 @@ const ERR_KA = { no_payer: 'მიუთითეთ გადამხდელ
   order_closed: 'შეკვეთა უკვე გადახდილია ან გაუქმებულია', duplicate: 'ეს შეკვეთა უკვე გატარებულია', empty: 'შეკვეთა ცარიელია', bad_discount: 'ფასდაკლება 0-დან 30%-მდე',
   no_reason: 'მიუთითეთ მიზეზი', session_expired: 'სესია დასრულდა, შედით თავიდან', no_session: 'შედით PIN-ით', forbidden: 'ამის უფლება არ გაქვთ', exists: 'ფისკალური ჩეკი უკვე ჩაწერილია',
   no_price: 'ამ არხში ფასი არ არის', accepted: 'შეკვეთა უკვე მიღებულია', network: 'კავშირი არ არის — სცადეთ ხელახლა' };
+// GET при коротком сбое связи повторяем один раз — экран не «мигает» надписью «нет интернета»; медленные ответы (> 6 с) отправляем в журнал для разбора
 async function api(method, path, body) {
+  const t0 = Date.now();
+  if (method === 'GET') { const was = S.offline; try { return await api1(method, path, body, !was); } catch (e) { if (e.code !== 'network' || was) throw e; await new Promise((z) => setTimeout(z, 900)); return api1(method, path, body); } finally { const ms = Date.now() - t0; if (ms > 6000) repErr(new Error('slow ' + method + ' ' + path.split('?')[0] + ' ' + ms + 'ms')); } }
+  try { return await api1(method, path, body); } finally { const ms = Date.now() - t0; if (ms > 6000) repErr(new Error('slow ' + method + ' ' + path.split('?')[0] + ' ' + ms + 'ms')); }
+}
+async function api1(method, path, body, quiet) {
   let r;
   // слабый интернет: запрос не висит вечно — через 25 с (запись — 40 с) кнопки снова работают
-  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; const tm = ac && setTimeout(() => ac.abort(), method === 'GET' ? 25000 : 40000);
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null; const tm = ac && setTimeout(() => ac.abort(), method === 'GET' ? 15000 : 40000);
   try { r = await fetch(path, { method, signal: ac ? ac.signal : undefined, headers: { 'content-type': 'application/json', ...(S.token ? { authorization: 'Bearer ' + S.token } : {}) }, body: method === 'GET' ? undefined : JSON.stringify(body || {}) }); }
-  catch (e) { clearTimeout(tm); if (!S.offline) { S.offline = true; setTimeout(render, 0); } const err = new Error(ERR_KA.network); err.code = 'network'; throw err; }
+  catch (e) { clearTimeout(tm); if (!S.offline && !quiet) { S.offline = true; setTimeout(render, 0); } const err = new Error(ERR_KA.network); err.code = 'network'; throw err; }
   clearTimeout(tm); if (S.offline) { S.offline = false; setTimeout(() => { render(); syncQueue(); }, 0); }
   let d = {}; try { d = await r.json(); } catch (e) {}
   if (!r.ok) {
