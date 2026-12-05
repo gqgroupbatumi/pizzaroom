@@ -269,6 +269,7 @@ async function refreshComposite(env) {
 // ───── Добавки и «без …» в пицце ─────
 // Только наши каналы (зал, вынос, наша доставка, сайт); Wolt/Glovo — нет. Убрать можно только то, что есть в рецепте (не тесто и не упаковку).
 const MOD_CHANNELS = ['hall', 'takeaway', 'delivery', 'site'];
+const RM_ONLY_CHANNELS = ['wolt', 'glovo', 'bolt']; // платформы: только «без …», платных добавок нет
 const NO_REMOVE = /тест|dough|ცომ|коробк|box|ყუთ|пакет|bag|салфет/i;
 const ingNm = (n) => { const p = String(n || '').split(' · ').map((x) => x.trim()); const ka = p.find((x) => /[\u10A0-\u10FF]/.test(x)); const ru = p.find((x) => !/[\u10A0-\u10FF]/.test(x)); const cl = (x) => String(x || '').replace(/\s*\(.*?\)\s*/g, ' ').trim(); return { ru: cl(ru || ka), ka: cl(ka || ru) }; };
 async function removables(env, productId) {
@@ -279,7 +280,8 @@ async function removables(env, productId) {
 async function buildMods(env, productId, channel, add, rm) {
   add = Array.isArray(add) ? add.slice(0, 10).map(String) : []; rm = Array.isArray(rm) ? rm.slice(0, 10).map(String) : [];
   if (!add.length && !rm.length) return null;
-  if (!MOD_CHANNELS.includes(channel)) fail(400, 'no_mods', 'Добавки и «без …» — только в зале, на вынос, нашей доставке и на сайте');
+  if (RM_ONLY_CHANNELS.includes(channel)) { if (add.length) fail(400, 'no_mods', 'Для Wolt/Glovo — только «без …», платные добавки нельзя'); }
+  else if (!MOD_CHANNELS.includes(channel)) fail(400, 'no_mods', 'Добавки и «без …» — только в зале, на вынос, доставке, на сайте и Wolt/Glovo («без …»)');
   const p = await db(env).one('SELECT category_id FROM products WHERE id = ?', productId); if (!p || p.category_id !== 'pizza') fail(400, 'no_mods', 'Добавки — только к пицце');
   const out = { add: [], rm: [] };
   if (add.length) { const all = Object.fromEntries((await db(env).all('SELECT * FROM addons WHERE active = 1')).map((a) => [a.id, a]));

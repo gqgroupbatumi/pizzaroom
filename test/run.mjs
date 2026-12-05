@@ -541,6 +541,9 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);
   ok(mi && mi.unit_price_tetri === pl.unit_price_tetri + ad.price_tetri && mi.mods.rm[0].ing === rmable.ing, 'пицца с добавкой дороже на цену добавки, «без …» сохранено', mi);
   ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data.error === 'no_mods', 'на Wolt добавки не принимаются');
+  { const wr = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-RM1', items: [{ product_id: 'marg', qty: 1, rm: [rmable.ing] }] }, cash2);
+    ok(wr.status === 200 && wr.data.items[0].mods && wr.data.items[0].mods.rm.length === 1 && wr.data.items[0].unit_price_tetri === wr.data.items[0].unit_price_tetri, 'Wolt/Glovo: «без …» принимается', wr.data);
+    if (wr.data && wr.data.id) await api('POST', '/api/orders/' + wr.data.id + '/cancel', { reason: 'тест' }, cash2); }
   await api('POST', `/api/orders/${mo.id}/pay`, { method: 'cash' }, cash2);
   const rmMove = DB.db.prepare('SELECT COALESCE(-SUM(delta),0) n FROM stock_moves WHERE order_id = ? AND ingredient_id = ?').get(mo.id, rmable.ing).n;
   const fullRec = DB.db.prepare("SELECT qty FROM recipes WHERE product_id = 'marg' AND ingredient_id = ?").get(rmable.ing).qty;

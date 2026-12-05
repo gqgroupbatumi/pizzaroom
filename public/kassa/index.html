@@ -526,7 +526,7 @@ async function approveSubmit() {
 const bulkBp = (t) => t >= 50000 ? 1000 : t >= 30000 ? 700 : 0; // крупный заказ: от 300 ₾ −7%, от 500 ₾ −10% (не Wolt/Glovo)
 const draftTotal = () => S.draft.reduce((s, l) => s + l.price * l.qty, 0);
 /* ── добавки и «без …» ── */
-const MOD_CH = ['hall', 'takeaway', 'delivery', 'site'];
+const MOD_CH = ['hall', 'takeaway', 'delivery', 'site', 'wolt', 'glovo', 'bolt']; const RM_ONLY = ['wolt', 'glovo', 'bolt']; // Wolt/Glovo — только «без …»
 const modsTxt = (m) => (!m ? '' : [...(m.rm || []).map((r) => '✖ გარეშე: ' + (r.ka || r.ru)), ...(m.add || []).map((a) => '＋ ' + (a.ka || a.ru))].join(' · '));
 // черновик хранит выбор как id; для показа достаём названия из справочника
 function draftMods(l) { if (!l.mods) return null; const A = S.addons || { addons: [], rm: {} };
@@ -746,7 +746,7 @@ function viewPos() {
     <div class="row between"><h2>${o ? 'შეკვეთა № ' + o.id : 'ახალი შეკვეთა'}</h2><span class="chip ch-${o ? o.channel : S.channel}">${CH[o ? o.channel : S.channel]}</span></div>
     ${o && o.customer_name ? `<div class="mut">${esc(o.customer_name)} · ${esc(o.customer_phone || '')}<br>${esc(o.note || '')}</div>` : ''}
     <div style="flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:6px">
-      ${lines.map((l, i) => `<div class="ln"><div><div style="font-weight:700">${esc(l.name)}</div>${l.mods && modsTxt(l.mods) ? `<div style="font-size:13px;font-weight:800;color:var(--redink)">${esc(modsTxt(l.mods))}</div>` : ''}${l.canMod ? `<button class="b bw sm" style="height:30px;padding:0 10px;margin:3px 0;font-size:13px" data-a="modsOpen" data-i="${i}">✎ ${l.mods ? 'შეცვლა' : 'დამატება / გარეშე'}</button>` : ''}<div class="mut" style="color:${l.sent ? 'var(--redink)' : ''}">${l.sent ? 'სამზარეულოშია · შემცირება მენეჯერით' : 'ახალი'}</div></div>
+      ${lines.map((l, i) => `<div class="ln"><div><div style="font-weight:700">${esc(l.name)}</div>${l.mods && modsTxt(l.mods) ? `<div style="font-size:13px;font-weight:800;color:var(--redink)">${esc(modsTxt(l.mods))}</div>` : ''}${l.canMod ? `<button class="b bw sm" style="height:30px;padding:0 10px;margin:3px 0;font-size:13px" data-a="modsOpen" data-i="${i}">✎ ${l.mods ? 'შეცვლა' : RM_ONLY.includes(S.order ? S.order.channel : S.channel) ? 'გარეშე' : 'დამატება / გარეშე'}</button>` : ''}<div class="mut" style="color:${l.sent ? 'var(--redink)' : ''}">${l.sent ? 'სამზარეულოშია · შემცირება მენეჯერით' : 'ახალი'}</div></div>
         <div class="qty"><button data-a="dec" data-i="${i}" aria-label="−1">−</button><b style="min-width:20px;text-align:center">${l.qty}</b><button data-a="inc" data-i="${i}" aria-label="+1" ${l.combo ? 'disabled' : ''}>+</button></div><b style="text-align:right">${money(l.sum)}</b></div>`).join('') || '<span class="mut" style="padding:20px 0">დასამატებლად დააჭირეთ პოზიციას.</span>'}
     </div>
     <div style="display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--line);padding-top:10px;font-size:14px">
@@ -799,7 +799,7 @@ function viewModal() {
     const extra = m.add.reduce((t, id) => t + ((A.addons.find((a) => a.id === id) || {}).price_tetri || 0), 0);
     return `<div class="modal"><div class="mbox" style="max-width:560px"><h3>${esc(m.name)}${m.qty > 1 ? ' · ' + m.qty + ' ც (ყველას)' : ''}</h3>
     <b style="color:#C0392B;font-size:17px">✖ ამოღება (უფასოდ)</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${rmL.map((r) => chip(m.rm.includes(r.ing), 'modRm', r.ing, '✖ ' + esc(String(r.ka).replace(/\s*\(.*?\)\s*/g, ' ').trim()))).join('') || '<span class="mut">—</span>'}</div>
-    <b style="color:#2F6B3A;font-size:17px">＋ დამატება (ფასიანი)</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${A.addons.map((a) => chip(m.add.includes(a.id), 'modAdd', a.id, esc(a.name_ka) + ' +' + money(a.price_tetri))).join('')}</div>
+    ${m.rmOnly ? '' : `<b style="color:#2F6B3A;font-size:17px">＋ დამატება (ფასიანი)</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${A.addons.map((a) => chip(m.add.includes(a.id), 'modAdd', a.id, esc(a.name_ka) + ' +' + money(a.price_tetri))).join('')}</div>`}
     ${extra ? `<div class="row between" style="font-size:16px"><span>დანამატები ერთ პიცაზე</span><b>+${money(extra)}</b></div>` : ''}
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">გაუქმება</button><button class="b by" style="flex:2;min-height:52px;font-size:17px" data-a="modSave">✓ შენახვა</button></div></div></div>`; }
   if (m.type === 'offpaid') return `<div class="modal"><div class="mbox"><h3>✓ შენახულია · ${m.e.kind === 'meal' ? 'უფასო' : money(m.e.total)}</h3>
@@ -2517,7 +2517,7 @@ document.addEventListener('click', (e) => {
     case 'adNew': { const n = prompt(L('Название новой добавки (рус.)', 'ახალი დანამატის სახელი (რუს.)')); if (!n) return;
       return run(async () => { S.A.adOpen = true; S.A.addons = await api('PUT', '/api/addons/' + encodeURIComponent('a' + Date.now().toString(36)), { name_ru: n, name_ka: n, name_en: n, price_tetri: 200, grams: 30, active: false, sort: 90 }); }); }
     case 'modsOpen': { const l = curLines()[Number(d.i)]; if (!l) return; const cur = l.mods || { add: [], rm: [] };
-      S.modal = { type: 'mods', i: Number(d.i), name: l.name, qty: l.qty, pid: l.pid, add: (cur.add || []).map((a) => a.id), rm: (cur.rm || []).map((r) => r.ing) }; return render(); }
+      S.modal = { type: 'mods', rmOnly: RM_ONLY.includes(S.order ? S.order.channel : S.channel), i: Number(d.i), name: l.name, qty: l.qty, pid: l.pid, add: (cur.add || []).map((a) => a.id), rm: (cur.rm || []).map((r) => r.ing) }; return render(); }
     case 'modAdd': { const m = S.modal; m.add = m.add.includes(d.v) ? m.add.filter((x) => x !== d.v) : m.add.concat(d.v); return render(); }
     case 'modRm': { const m = S.modal; m.rm = m.rm.includes(d.v) ? m.rm.filter((x) => x !== d.v) : m.rm.concat(d.v); return render(); }
     case 'modSave': { const m = S.modal; const l = curLines()[m.i]; S.modal = null; const none = !m.add.length && !m.rm.length;
