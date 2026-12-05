@@ -2905,8 +2905,9 @@ function clientStatus(o) {
 }
 
 // Касса: входящие и открытые заказы, этапы
+let sweepAt = 0; // проверка «зависших» онлайн-оплат у банка — в фоне и не чаще раза в 30 с, чтобы касса не ждала банк
 on('GET', '/api/orders', 'order.create', async ({ env }) => {
-  try { await paySweep(env); } catch (e) {}
+  if (env.__ctx && env.__ctx.waitUntil) { if (Date.now() - sweepAt > 30e3) { sweepAt = Date.now(); env.__ctx.waitUntil(paySweep(env).catch(() => {})); } } else await paySweep(env).catch(() => {});
   const rows = await db(env).all(`SELECT *, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = orders.id) AS rno FROM orders WHERE id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND ((status IN ('open','sent') AND COALESCE(pay_state, '') NOT IN ('pending','failed')) OR (status = 'paid' AND delivered_at IS NULL AND paid_at > datetime('now','-14 hours') AND NOT EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'delivered')
       AND NOT ((mode = 'delivery' OR channel IN ('delivery','wolt','glovo','bolt')) AND (out_at IS NOT NULL OR EXISTS (SELECT 1 FROM order_stages s WHERE s.order_id = orders.id AND s.stage = 'out'))))) ORDER BY id DESC LIMIT 80`);
   const ids = rows.map((r) => r.id); if (!ids.length) return [];
@@ -4389,9 +4390,9 @@ async function seoRoute(request, env, url) {
 // ───────── вход в сервер ─────────
 const SAME_ORIGIN_ONLY = /^\/api\/(public\/|login$|recover|client-error$)/;
 const sameSite = (og, url) => { try { const o = new URL(og); return o.host === url.host || /^(www\.)?pizzaroom\.ge$/.test(o.hostname) && /^(www\.)?pizzaroom\.ge$/.test(url.hostname); } catch (e) { return false; } };
-export async function handle(request, env0) {
+export async function handle(request, env0, ctx) {
   const url = new URL(request.url); let staffSeen = false;
-  const env = Object.create(env0); env.__qc = new Map(); // свой кэш чтений у каждого запроса
+  const env = Object.create(env0); env.__qc = new Map(); env.__ctx = ctx; // свой кэш чтений у каждого запроса
   try {
     await ensureSchema(env);
     const lg = request.method === 'GET' && url.pathname.match(/^\/(terms|refund|privacy)\/?$/);
@@ -4429,10 +4430,10 @@ export async function handle(request, env0) {
 const EDGE = ['/api/public/catalog', '/api/public/settings', '/api/public/menu'];
 async function edgeCached(request, env, ctx) {
   const u = new URL(request.url);
-  if (request.method !== 'GET' || !EDGE.includes(u.pathname) || typeof caches === 'undefined' || request.headers.get('authorization')) return handle(request, env);
+  if (request.method !== 'GET' || !EDGE.includes(u.pathname) || typeof caches === 'undefined' || request.headers.get('authorization')) return handle(request, env, ctx);
   const key = new Request(u.origin + u.pathname, { method: 'GET' }); const c = caches.default;
   const hit = await c.match(key); if (hit) { const r = new Response(hit.body, hit); r.headers.set('cache-control', 'no-store'); return r; }
-  const res = await handle(request, env); if (res.status !== 200) return res;
+  const res = await handle(request, env, ctx); if (res.status !== 200) return res;
   const out = new Response(res.body, res); out.headers.set('cache-control', 'public, max-age=15, s-maxage=15');
   ctx.waitUntil(c.put(key, out.clone()));
   // браузеру — не хранить: иначе Cloudflare (Browser Cache TTL) растягивает до 4 часов и телефоны видят старое меню

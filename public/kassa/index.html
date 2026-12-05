@@ -352,14 +352,20 @@ function logout(silent) {
   S.view = 'login'; S.order = null; S.orderId = null; S.draft = []; S.modal = null; render();
 }
 async function loadMenu() { try { [S.menu, S.promoNow] = await Promise.all([api('GET', '/api/menu?channel=' + S.channel), api('GET', '/api/promo/now?channel=' + S.channel).catch(() => null)]); store.set('pr_c_menu_' + S.channel, S.menu); } catch (e) { const c = store.get('pr_c_menu_' + S.channel, null); if (c) S.menu = c; else toast(errText(e, true)); } }
-async function loadOrders() {
-  try { S.orders = await api('GET', '/api/orders'); if (S.orderId) { S.order = S.orders.find((o) => o.id === S.orderId) || S.order; } }
-  catch (e) {}
+let ordersLoading = null, stageSeq = 0; const GONE = new Map(), KDONE = new Map(); // только что убранные заказы: 20 с не показываем их снова из «старого» ответа
+async function loadOrders() { // один запрос за раз: если уже идёт — ждём его, а не шлём второй
+  if (ordersLoading) return ordersLoading;
+  const seq = stageSeq;
+  ordersLoading = (async () => { try { const list = await api('GET', '/api/orders'); if (seq !== stageSeq) return; // пока шёл запрос, кассир нажал кнопку — не затираем его нажатие старыми данными
+      const now = Date.now(); S.orders = list.filter((o) => !(GONE.get(o.id) > now - 20000)); if (S.orderId) { S.order = S.orders.find((o) => o.id === S.orderId) || S.order; } } catch (e) {} finally { ordersLoading = null; } })();
+  return ordersLoading;
 }
-setInterval(() => { if ((S.view === 'pos' || (S.view === 'admin' && S.atab === 'orders')) && !S.modal) loadOrders().then(render); }, 6000);
+// опрос раз в 6 с; перерисовываем экран только если что-то изменилось (меньше мерцания и «подвисаний»)
+let ordSig = '';
+setInterval(() => { if ((S.view === 'pos' || (S.view === 'admin' && S.atab === 'orders')) && !S.modal && !S.busy) loadOrders().then(() => { const sg = JSON.stringify(S.orders); if (sg !== ordSig) { ordSig = sg; render(); } }); }, 6000);
 async function loadKitchen() {
   try {
-    const k = await api('GET', '/api/kitchen');
+    const k0 = await api('GET', '/api/kitchen'); const kn = Date.now(); const k = k0.filter((o) => !(KDONE.get(o.id) > kn - 20000));
     if (!S.kackLoaded) { S.kackLoaded = true; String(store.get('pr_kack', '')).split(',').filter(Boolean).map(Number).forEach((x) => S.kack.add(x)); } const kNow = k.filter((o) => !o.later); const fresh = kNow.filter((o) => !S.kseen.has(o.id)); kNow.forEach((o) => S.kseen.add(o.id)); // заказ «ко времени» звенит, только когда пора готовить
     if (fresh.length && S.kInit && S.view === 'kitchen') ring(sndOf(fresh[0].channel)); if (!S.kInit && S.view !== 'kitchen') k.forEach((o) => S.kack.add(o.id));
     S.kInit = true; S.kitchen = k;
@@ -386,7 +392,8 @@ function alarms() {
 }
 setInterval(() => { const a = alarms(); if (a.length) ring(a.includes('glovo') ? 'glovo' : a.includes('wolt') ? 'wolt' : 'std'); }, 4000);
 setInterval(() => { if (S.view === 'admin' && isBoss() && S.atab !== 'orders' && !S.modal) loadOrders().then(() => { if (alarms().length) render(); }); }, 10000);
-setInterval(() => { if (S.token && S.view !== 'login' && !S.modal) loadKitchen().then(() => { if (S.view === 'kitchen' || S.view === 'pos') render(); }); }, 5000);
+let kitSig = '';
+setInterval(() => { if (S.token && S.view !== 'login' && !S.modal && !S.busy) loadKitchen().then(() => { const sg = JSON.stringify(S.kitchen); if (S.view === 'kitchen' || (S.view === 'pos' && sg !== kitSig)) { kitSig = sg; render(); } /* кухня — всегда (идут таймеры) */ }); }, 5000);
 function viewKitchen() {
   const now = Date.now();
   const later = S.kitchen.filter((o) => o.later);
@@ -543,7 +550,7 @@ async function ensureOrder() {
 let errAt = 0; function repErr(e) { const n = Date.now(); if (n - errAt < 30000) return; errAt = n; try { fetch('/api/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, view: S.view, tab: S.atab, msg: String(e && (e.stack || e.message) || e).slice(0, 600) }) }).catch(() => {}); } catch (x) {} }
 window.addEventListener('error', (ev) => { repErr(ev.error || ev.message); if (S.busy) { S.busy = false; try { render(); } catch (x) {} } });
 window.addEventListener('unhandledrejection', (ev) => { const e = ev.reason; if (e && (e.code || e.status)) return; repErr(e); });
-async function act(fn) { if (S.busy) return; S.busy = true; render(); try { await fn(); } catch (e) { if (e) toast(errText(e, S.view !== 'admin')); } S.busy = false; if (S.view === 'pos') await loadOrders(); render(); }
+async function act(fn) { if (S.busy) return; S.busy = true; render(); try { await fn(); } catch (e) { if (e) toast(errText(e, S.view !== 'admin')); } S.busy = false; render(); if (S.view === 'pos') loadOrders().then(render); }
 function addProduct(p) {
   if (S.stopMode) return act(async () => { await api('POST', '/api/products/' + p.id + '/stock', { in_stock: !p.in_stock }); await loadMenu(); toast(p.in_stock ? '„' + NAME(p) + '“ სტოპ-ლისტშია' : '„' + NAME(p) + '“ დაბრუნდა გაყიდვაში'); });
   if (!p.in_stock) return toast(ERR_KA.stopped);
@@ -645,7 +652,14 @@ function printReceipt(o, method) {
   window.print();
 }
 const accept = (o) => act(async () => { await api('POST', `/api/orders/${o.id}/accept`); await loadOrders(); if (S.orderId === o.id) newOrder(); toast('შეკვეთა მიღებულია და გაიგზავნა სამზარეულოში · გადახდა — როცა სტუმარი მოვა'); });
-const stage = (o, st) => act(async () => { await api('POST', `/api/orders/${o.id}/stage`, { stage: st }); await loadOrders(); });
+// «Готово», «Отдали курьеру», «Выдали»: экран меняется сразу, запрос уходит в фоне — касса не «замирает»
+function stage(o, st) { if (!o || o['_b' + st] || o[{ ready: 'ready_at', out: 'out_at', delivered: 'delivered_at' }[st]]) return; o['_b' + st] = true; // повторное нажатие той же кнопки — игнор stageSeq++;
+  const col = { ready: 'ready_at', out: 'out_at', delivered: 'delivered_at' }[st]; const was = o[col]; o[col] = new Date().toISOString().slice(0, 19).replace('T', ' ');
+  const gone = (st === 'delivered') || (st === 'out' && isDel(o) && o.status === 'paid'); const idx = S.orders.indexOf(o);
+  if (gone && idx >= 0) { S.orders.splice(idx, 1); GONE.set(o.id, Date.now()); if (S.orderId === o.id) newOrder(); }
+  render();
+  api('POST', `/api/orders/${o.id}/stage`, { stage: st }).then(() => { o['_b' + st] = false; stageSeq++; setTimeout(() => loadOrders().then(render), 800); })
+    .catch((e) => { o['_b' + st] = false; o[col] = was; GONE.delete(o.id); if (gone && idx >= 0) S.orders.splice(Math.min(idx, S.orders.length), 0, o); toast(errText(e, true)); render(); }); }
 function selectOrder(id) { S.orderId = id; S.order = S.orders.find((o) => o.id === id) || null; S.draft = []; if (S.order && S.order.channel !== S.channel) { S.channel = S.order.channel === 'site' ? 'hall' : S.order.channel; loadMenu().then(render); } render(); }
 function newOrder() { S.order = null; S.orderId = null; S.draft = []; S.ext = ''; render(); }
 async function setChannel(c) { if (S.order) return; S.channel = c; S.draft = []; await loadMenu(); render(); }
@@ -2453,8 +2467,11 @@ document.addEventListener('click', (e) => {
     case 'prTest': return run(async () => { await api('POST', '/api/print/test'); toast(L('Отправлено — бланк выйдет за 3–5 секунд', 'გაიგზავნა — ფურცელი 3–5 წამში დაიბეჭდება')); setTimeout(async () => { try { S.A.pst = await api('GET', '/api/print/status'); render(); } catch (e) {} }, 6000); });
     case 'prRefresh': return run(async () => { S.A.pst = await api('GET', '/api/print/status'); });
     case 'prAgain': { const id = Number(d.id); return run(async () => { await api('POST', `/api/print/kitchen/${id}/again`); toast('🖨 № ' + id + ' — იბეჭდება'); }); }
-    case 'kCook': { const id = Number(d.id); S.kack.add(id); return run(async () => { await api('POST', `/api/orders/${id}/stage`, { stage: 'cooking' }); const k = S.kitchen.find((x) => x.id === id); if (k) k.cooking = true; toast('№ ' + ((k && k.no) || id) + ' — მზადდება'); }); }
-    case 'kReady': { const id = Number(d.id); const kno = (S.kitchen.find((x) => x.id === id) || {}).no || id; return run(async () => { await api('POST', `/api/orders/${id}/stage`, { stage: 'ready' }); S.kitchen = S.kitchen.filter((o) => o.id !== id); toast('№ ' + kno + ' მზადაა'); }); }
+    // кухня: экран меняется сразу, запрос — в фоне; при ошибке возвращаем как было
+    case 'kCook': { const id = Number(d.id); S.kack.add(id); const k = S.kitchen.find((x) => x.id === id); if (k) k.cooking = true; render(); toast('№ ' + ((k && k.no) || id) + ' — მზადდება');
+      api('POST', `/api/orders/${id}/stage`, { stage: 'cooking' }).catch((e) => { if (k) k.cooking = false; toast(errText(e, true)); render(); }); return; }
+    case 'kReady': { const id = Number(d.id); const k = S.kitchen.find((x) => x.id === id); const kno = (k || {}).no || id; S.kitchen = S.kitchen.filter((o) => o.id !== id); KDONE.set(id, Date.now()); render(); toast('№ ' + kno + ' მზადაა');
+      api('POST', `/api/orders/${id}/stage`, { stage: 'ready' }).catch((e) => { if (k) S.kitchen.push(k); toast(errText(e, true)); render(); }); return; }
     case 'stopMode': S.stopMode = !S.stopMode; return render();
     case 'askClose': S.modal = { type: 'close' }; return render();
     case 'closeGo': { const v = val('cnt'); if (v === '') return; S.modal = null; return closeShift(v); }
