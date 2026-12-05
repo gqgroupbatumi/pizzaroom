@@ -65,7 +65,7 @@
       '@keyframes nyWave{0%,100%{transform:rotate(0)}50%{transform:rotate(16deg)}}@keyframes nyPeek{0%,100%{transform:translateX(-34px)}18%,82%{transform:translateX(0)}}' +
       '@media(min-width:900px){.ny-santa{width:100px;bottom:30px}}' +
       '.ny-hat{position:absolute;z-index:5;pointer-events:none;width:46px;transform:rotate(-18deg)}' +
-      '.ny-bell{position:fixed;top:0;z-index:35;width:70px;pointer-events:none}.ny-bell svg{width:100%;height:auto}.ny-bell .sw{transform-origin:35px 0;animation:nyRing 3.2s ease-in-out infinite}.ny-bell.r .sw{animation-delay:-1.6s}' +
+      '.ny-bell{position:fixed;top:0;z-index:35;width:70px;pointer-events:none}.ny-bell svg{width:100%;height:auto}.ny-bell .sw{transform-origin:35px 0;animation:nyRing 3.2s ease-in-out infinite}.ny-bell.r .sw{animation-delay:-1.6s}.ny-bell.b2{width:46px;top:6px;z-index:34}.ny-bell.b2 .sw{animation-delay:-.8s;animation-duration:2.6s}.ny-bell.r.b2 .sw{animation-delay:-2.2s}' +
       '@keyframes nyRing{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}@media(max-width:1300px){.ny-bell{display:none}}' +
       '.ny-card.red{background:linear-gradient(135deg,#C8102E,#8E0B20);border-color:#fff;border-width:2px}.ny-card.red b{color:#fff}' +
       '@media(prefers-reduced-motion:reduce){.ny-santa,.ny-arm,.ny-bell .sw{animation:none}}';
@@ -73,7 +73,9 @@
     // колокольчики по краям — только на широком компьютере, где по бокам есть пустое место
     var BELL = '<svg viewBox="0 0 70 190"><g class="sw"><line x1="35" y1="0" x2="35" y2="96" stroke="#C8102E" stroke-width="3"/><path d="M14 150 Q14 112 35 104 Q56 112 56 150 L62 158 H8Z" fill="#F2B632" stroke="#B07A10" stroke-width="2"/><circle cx="35" cy="162" r="6" fill="#B07A10"/>' +
       '<path d="M35 100 Q14 86 18 104 Q24 112 35 104 Q46 112 52 104 Q56 86 35 100Z" fill="#C8102E"/><circle cx="35" cy="102" r="5" fill="#8E0B20"/></g></svg>';
-    ['l', 'r'].forEach(function (k) { var b = document.createElement('div'); b.className = 'ny-bell ' + k; b.innerHTML = BELL; b.style[k === 'l' ? 'left' : 'right'] = 'max(8px, calc((100vw - 1180px) / 2 - 90px))'; document.body.appendChild(b); });
+    // по два колокольчика с каждой стороны: большой у края и поменьше рядом, качаются вразнобой
+    ['l', 'r'].forEach(function (k) { [0, 1].forEach(function (n) { var b = document.createElement('div'); b.className = 'ny-bell ' + k + (n ? ' b2' : ''); b.innerHTML = BELL;
+      b.style[k === 'l' ? 'left' : 'right'] = 'max(' + (4 + n * 40) + 'px, calc((100vw - 1180px) / 2 - ' + (96 - n * 40) + 'px))'; document.body.appendChild(b); }); });
     // красная шапка Деда Мороза на логотипе в шапке сайта
     var HAT = '<svg viewBox="0 0 60 44"><path d="M6 34 Q10 6 34 4 Q52 4 56 22 L46 26 Q42 14 34 14 Q20 16 18 34Z" fill="#C8102E"/><rect x="2" y="30" width="40" height="11" rx="5.5" fill="#fff"/><circle cx="54" cy="24" r="6" fill="#fff"/></svg>';
     function hatOn() { var hd = document.querySelector('header'); var lg = hd && hd.querySelector('img'); if (!lg || hd.querySelector('.ny-hat')) return; var r = lg.getBoundingClientRect(), hr = hd.getBoundingClientRect(); if (!r.width) return;
