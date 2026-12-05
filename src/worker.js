@@ -270,7 +270,7 @@ async function refreshComposite(env) {
 // Только наши каналы (зал, вынос, наша доставка, сайт); Wolt/Glovo — нет. Убрать можно только то, что есть в рецепте (не тесто и не упаковку).
 const MOD_CHANNELS = ['hall', 'takeaway', 'delivery', 'site'];
 const NO_REMOVE = /тест|dough|ცომ|коробк|box|ყუთ|пакет|bag|салфет/i;
-const ingNm = (n) => { const p = String(n || '').split(' · ').map((x) => x.trim()); const ka = p.find((x) => /[\u10A0-\u10FF]/.test(x)); const ru = p.find((x) => !/[\u10A0-\u10FF]/.test(x)); return { ru: ru || ka || '', ka: ka || ru || '' }; };
+const ingNm = (n) => { const p = String(n || '').split(' · ').map((x) => x.trim()); const ka = p.find((x) => /[\u10A0-\u10FF]/.test(x)); const ru = p.find((x) => !/[\u10A0-\u10FF]/.test(x)); const cl = (x) => String(x || '').replace(/\s*\(.*?\)\s*/g, ' ').trim(); return { ru: cl(ru || ka), ka: cl(ka || ru) }; };
 async function removables(env, productId) {
   return (await db(env).all('SELECT r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id WHERE r.product_id = ? ORDER BY r.qty DESC', productId))
     .filter((r) => !NO_REMOVE.test(r.name) && r.unit !== 'pcs').map((r) => Object.assign({ ing: r.ing, g: r.g }, ingNm(r.name)));

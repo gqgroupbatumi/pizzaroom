@@ -781,11 +781,11 @@ function viewModal() {
   if (m.type === 'mods') { const A = S.addons || { addons: [], rm: {} }; const rmL = A.rm[m.pid] || [];
     // «убрать» — красные рамки, «добавить» — зелёные; выбранное — залито цветом, сразу видно
     const chip = (on, a, v, t) => { const c = a === 'modRm' ? '#C0392B' : '#2F6B3A';
-      return `<button class="b" style="min-height:52px;font-size:15px;font-weight:800;padding:4px 8px;border:2.5px solid ${c};border-radius:12px;background:${on ? c : '#fff'};color:${on ? '#fff' : c}" data-a="${a}" data-v="${esc(v)}">${on && a === 'modAdd' ? '✓ ' : ''}${t}</button>`; };
+      return `<button class="b" style="min-height:54px;font-size:15px;font-weight:800;padding:6px 10px;white-space:normal;line-height:1.2;text-align:center;overflow-wrap:anywhere;min-width:0;border:2.5px solid ${c};border-radius:12px;background:${on ? c : '#fff'};color:${on ? '#fff' : c}" data-a="${a}" data-v="${esc(v)}">${on && a === 'modAdd' ? '✓ ' : ''}${t}</button>`; };
     const extra = m.add.reduce((t, id) => t + ((A.addons.find((a) => a.id === id) || {}).price_tetri || 0), 0);
     return `<div class="modal"><div class="mbox" style="max-width:560px"><h3>${esc(m.name)}${m.qty > 1 ? ' · ' + m.qty + ' ც (ყველას)' : ''}</h3>
-    <b style="color:#C0392B;font-size:17px">✖ ამოღება (უფასოდ)</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${rmL.map((r) => chip(m.rm.includes(r.ing), 'modRm', r.ing, '✖ ' + esc(r.ka))).join('') || '<span class="mut">—</span>'}</div>
-    <b style="color:#2F6B3A;font-size:17px">＋ დამატება (ფასიანი)</b><div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px">${A.addons.map((a) => chip(m.add.includes(a.id), 'modAdd', a.id, esc(a.name_ka) + ' +' + money(a.price_tetri))).join('')}</div>
+    <b style="color:#C0392B;font-size:17px">✖ ამოღება (უფასოდ)</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${rmL.map((r) => chip(m.rm.includes(r.ing), 'modRm', r.ing, '✖ ' + esc(String(r.ka).replace(/\s*\(.*?\)\s*/g, ' ').trim()))).join('') || '<span class="mut">—</span>'}</div>
+    <b style="color:#2F6B3A;font-size:17px">＋ დამატება (ფასიანი)</b><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${A.addons.map((a) => chip(m.add.includes(a.id), 'modAdd', a.id, esc(a.name_ka) + ' +' + money(a.price_tetri))).join('')}</div>
     ${extra ? `<div class="row between" style="font-size:16px"><span>დანამატები ერთ პიცაზე</span><b>+${money(extra)}</b></div>` : ''}
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">გაუქმება</button><button class="b by" style="flex:2;min-height:52px;font-size:17px" data-a="modSave">✓ შენახვა</button></div></div></div>`; }
   if (m.type === 'offpaid') return `<div class="modal"><div class="mbox"><h3>✓ შენახულია · ${m.e.kind === 'meal' ? 'უფასო' : money(m.e.total)}</h3>
