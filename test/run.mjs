@@ -534,7 +534,8 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
     const hc = await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: cof.id, qty: 1 }] }, cash2); const dc = await api('POST', '/api/orders', { channel: 'delivery', items: [{ product_id: cof.id, qty: 1 }] }, cash2);
     ok(!wm.some((r) => r.category_id === 'coffee') && !dm.some((r) => r.category_id === 'coffee') && hm.some((r) => r.category_id === 'coffee') && hc.status === 200 && dc.data.error === 'hot_no_delivery', 'кофе/чай: в зале есть, в доставке и Wolt — нет', [hc.status, dc.data]); }
   // добавки и «без …»: цена, кухня крупно, склад, Wolt — нельзя
-  const ax = (await api('GET', '/api/addons', null, manager)).data; const ad = ax.addons[0]; const rmable = (ax.rm.marg || []).find((r) => r.ing !== ad.ingredient_id && !DB.db.prepare('SELECT 1 FROM ingredient_parts WHERE parent_id = ?').get(r.ing)) || (ax.rm.marg || [])[0];
+  const ax = (await api('GET', '/api/addons', null, manager)).data;
+  { const lk = Object.fromEntries(ax.addons.map((x) => [x.id, x.ingredient_id])); console.log('   addon links:', JSON.stringify(lk)); ok(lk.pepperoni === 'pepp' && lk.mozz === 'mozz' && lk.olives !== 'olive_oil', 'добавки привязаны к правильным продуктам склада'); } const ad = ax.addons[0]; const rmable = (ax.rm.marg || []).find((r) => r.ing !== ad.ingredient_id && !DB.db.prepare('SELECT 1 FROM ingredient_parts WHERE parent_id = ?').get(r.ing)) || (ax.rm.marg || [])[0];
   ok(ax.addons.length >= 3 && rmable, 'есть добавки и список «что убрать» для пиццы', [ax.addons.map((x) => x.id), ax.rm.marg]);
   const mo = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ad.id], rm: [rmable.ing] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
   const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);

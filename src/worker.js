@@ -3128,7 +3128,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm81';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm82';   // меняйте при добавлении новой миграции
 async function ensureSchema(env) {
   if (schemaReady.has(env.DB)) return;
   try { const r = await env.DB.prepare(`SELECT value FROM settings WHERE key = 'schema_mark'`).first(); if (r && r.value === SCHEMA_MARK) { schemaReady.add(env.DB); return; } } catch (e) {}
@@ -3783,7 +3783,7 @@ async function migrate(env) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'addons_v'`).catch(() => null);
     if (!f) {
       const ing = await D.all(`SELECT id, name, unit FROM ingredients WHERE archived = 0`).catch(() => []);
-      const find = (re) => (ing.find((i) => re.test(i.name)) || {}).id || null;
+      const find = (re) => (ing.find((i) => re.test(i.name) && !['olive_oil', 'chorizo', 'salami'].includes(i.id) && i.unit !== 'ml') || {}).id || null;
       const inRec = async (pid, id) => { if (!id) return 0; const r = await D.one('SELECT qty FROM recipes WHERE product_id = ? AND ingredient_id = ?', pid, id).catch(() => null); return r ? r.qty : 0; };
       const mozz = find(/моцарел|mozzarel|მოცარელ/i), pep = find(/пеппер|pepperon|პეპერონ/i), jal = find(/халапен|jalape|ხალაპენ/i), ham = find(/ветчин|\bham\b|ლორ/i), oli = find(/маслин|олив|olive|ზეთისხილ/i), mush = find(/шампин|гриб|mushroom|სოკო|შამპინ/i);
       // цены — чтобы «не кусались» рядом с пиццей 25–35 ₾: сыр и пепперони 4 ₾, грибы и ветчина 3 ₾, халапеньо и маслины 2 ₾ (меняются в админке)
@@ -3791,6 +3791,22 @@ async function migrate(env) {
         ['mushrooms', 'Грибы', 'სოკო', 'Mushrooms', mush, 60, 300, 3], ['ham', 'Ветчина', 'ლორი', 'Ham', ham, 60, 300, 4], ['jalapeno', 'Халапеньо', 'ხალაპენიო', 'Jalapeño', jal, 30, 200, 5], ['olives', 'Маслины', 'ზეთისხილი', 'Olives', oli, 30, 200, 6]];
       await D.batch([...A.map((a) => D.stmt('INSERT OR IGNORE INTO addons (id, name_ru, name_ka, name_en, ingredient_id, grams, price_tetri, sort, active) VALUES (?,?,?,?,?,?,?,?,1)', ...a)),
         D.stmt(`INSERT INTO settings (key, value) VALUES ('addons_v', '1') ON CONFLICT(key) DO NOTHING`)]);
+    }
+  }
+  { // добавки: точная привязка к складу по id (раньше поиск по названию мог взять «оливковое масло» для маслин и «чоризо» для пепперони)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'addons_fix1'`).catch(() => null);
+    if (!f) {
+      const has = async (id) => !!(id && await D.one('SELECT id FROM ingredients WHERE id = ? AND archived = 0', id).catch(() => null));
+      const olive = (await D.one(`SELECT i.id FROM ingredients i WHERE i.archived = 0 AND i.unit != 'ml' AND i.id != 'olive_oil' AND (i.name LIKE '%ზეთისხილ%' OR i.name LIKE '%аслин%' OR i.name LIKE '%Маслин%' OR i.name LIKE '%Оливки%' OR i.name LIKE '%оливки%')
+        ORDER BY (SELECT COUNT(*) FROM recipes r WHERE r.ingredient_id = i.id) DESC LIMIT 1`).catch(() => null) || {}).id || null;
+      const want = { mozz: 'mozz', pepperoni: 'pepp', mushrooms: 'champ', ham: 'ham_turkey', jalapeno: 'jalapeno', olives: olive };
+      const bad = ['olive_oil', 'chorizo', 'salami'];
+      const st = [];
+      for (const [aid, ing] of Object.entries(want)) { if (!(await has(ing))) continue;
+        st.push(D.stmt(`UPDATE addons SET ingredient_id = ? WHERE id = ? AND (ingredient_id IS NULL OR ingredient_id IN (${bad.map(() => '?').join(',')}) OR NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.action = 'addon.save' AND l.entity_id = addons.id))`, ing, aid, ...bad)); }
+      st.push(D.stmt(`UPDATE addons SET ingredient_id = NULL WHERE ingredient_id = 'olive_oil'`)); // оливковое масло — точно не маслины
+      st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('addons_fix1', '1') ON CONFLICT(key) DO NOTHING`));
+      await D.batch(st).catch(() => {});
     }
   }
   { // тунец: новое фото на нашем фоне; Wolt/Glovo/Bolt — 39 ₾, сайт и зал — 31 ₾
