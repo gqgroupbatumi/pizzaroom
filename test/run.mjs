@@ -528,6 +528,11 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const cd = await api('POST', '/api/categories/cat-tst/delete', null, manager); const pc2 = (await api('GET', '/api/public/catalog')).data;
   ok(cd.data.removed === 1 && !pc2.categories.some((c) => c.id === 'cat-tst') && !pc2.products.some((p) => p.id === 'p-tst') && (await api('POST', '/api/categories/pizza/delete', null, manager)).data.error === 'protected' && (await api('POST', '/api/categories/drinks/delete', null, cash2)).status === 403,
     'раздел меню можно удалить (вместе с позициями), «Пиццу» — нельзя, кассир — не может');
+  // горячие напитки — не в доставку (наша, Wolt, Glovo), в зал и навынос — можно
+  const cof = DB.db.prepare("SELECT p.id FROM products p JOIN prices pr ON pr.product_id = p.id AND pr.price_list = 'base' WHERE p.category_id = 'coffee' AND p.active = 1 LIMIT 1").get();
+  if (cof) { const wm = (await api('GET', '/api/menu?channel=wolt', null, cash2)).data, dm = (await api('GET', '/api/menu?channel=delivery', null, cash2)).data, hm = (await api('GET', '/api/menu?channel=hall', null, cash2)).data;
+    const hc = await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: cof.id, qty: 1 }] }, cash2); const dc = await api('POST', '/api/orders', { channel: 'delivery', items: [{ product_id: cof.id, qty: 1 }] }, cash2);
+    ok(!wm.some((r) => r.category_id === 'coffee') && !dm.some((r) => r.category_id === 'coffee') && hm.some((r) => r.category_id === 'coffee') && hc.status === 200 && dc.data.error === 'hot_no_delivery', 'кофе/чай: в зале есть, в доставке и Wolt — нет', [hc.status, dc.data]); }
   // аналитика сайта: события посетителей и отчёт; Genius-гость
   await api('POST', '/api/public/ev', { vid: 'abcdefghij12', isNew: true, ref: 'https://www.google.com/', dev: 'm', lang: 'ru', evs: [['pv'], ['view', 'marg'], ['view', 'pep'], ['add', 'marg'], ['cart'], ['checkout']] });
   await api('POST', '/api/public/ev', { vid: 'abcdefghij12', evs: [['pv'], ['order']] });

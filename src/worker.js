@@ -212,13 +212,16 @@ function withTotals(o) {
 }
 const editable = (o) => { if (o.status !== 'open' && o.status !== 'sent') fail(409, 'order_closed', 'Заказ уже оплачен или отменён'); };
 
-async function priceFor(env, productId, channel) {
+// кофе, чай и горячие напитки — только в зале и самовывоз: в доставку (наша, Wolt, Glovo, Bolt) не продаём
+const NO_DELIVERY_CATS = ['coffee'];
+async function priceFor(env, productId, channel, delivery) {
   const r = await db(env).one(`SELECT pr.price_tetri, p.active, p.in_stock, p.category_id, cat.soon FROM channels c
     JOIN prices pr ON pr.price_list = c.price_list AND pr.product_id = ?
     JOIN products p ON p.id = pr.product_id JOIN categories cat ON cat.id = p.category_id WHERE c.id = ?`, productId, channel);
   if (!r || !r.active) fail(400, 'no_price', 'Нет цены для этой позиции в этом канале');
   if (r.soon) fail(409, 'soon', 'Этот раздел скоро откроется');
   if (!r.in_stock) fail(409, 'stopped', 'Позиция в стоп-листе');
+  if (NO_DELIVERY_CATS.includes(r.category_id) && (delivery || ['delivery', 'wolt', 'glovo', 'bolt'].includes(channel))) fail(409, 'hot_no_delivery', 'Кофе, чай и горячие напитки — только в зале или самовывоз, в доставку не продаём');
   const promo = await activePromo(env, channel);
   if (promo && (promo.cats.includes(r.category_id) || promo.cats.includes(productId))) return Math.round(r.price_tetri * (100 - promo.pct) / 100);
   return r.price_tetri;
@@ -331,6 +334,7 @@ on('GET', '/api/menu', 'menu.read', async ({ env, url }) => {
   const rows = await db(env).all(`SELECT p.id, p.category_id, p.name_ru, p.name_ka, p.name_en, p.size, p.photo, p.in_stock, pr.price_tetri
     FROM products p JOIN channels c ON c.id = ? JOIN prices pr ON pr.product_id = p.id AND pr.price_list = c.price_list
     JOIN categories cat ON cat.id = p.category_id WHERE p.active = 1 AND cat.active = 1 AND cat.soon = 0 ORDER BY cat.sort, p.sort`, channel);
+  if (['delivery', 'wolt', 'glovo', 'bolt'].includes(channel)) for (let i = rows.length - 1; i >= 0; i--) if (NO_DELIVERY_CATS.includes(rows[i].category_id)) rows.splice(i, 1);
   // акция программы: цена в кассе сразу со скидкой — кассир ничего не вводит
   const promo = await activePromo(env, channel);
   if (promo) for (const r of rows) if (promo.cats.includes(r.category_id) || promo.cats.includes(r.id)) { r.base_tetri = r.price_tetri; r.price_tetri = Math.round(r.price_tetri * (100 - promo.pct) / 100); r.promo_pct = promo.pct; }
@@ -2740,7 +2744,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   const comboRows = [];
   for (const [k, cb] of combosIn.entries()) { const combo = await loadCombo(env, cb.combo_id); const q = await comboLines(env, combo, cb.picks, 'site'); q.lines.forEach((l) => comboRows.push({ ...l, combo_id: combo.id, n: k + 1 })); }
   const priced = [];
-  for (const it of items) { const q = int(it.qty, 'qty'); if (q > 20) fail(400, 'bad_qty', 'Слишком большое количество'); priced.push({ id: it.product_id, qty: q, price: await priceFor(env, it.product_id, 'site') }); }
+  for (const it of items) { const q = int(it.qty, 'qty'); if (q > 20) fail(400, 'bad_qty', 'Слишком большое количество'); priced.push({ id: it.product_id, qty: q, price: await priceFor(env, it.product_id, 'site', delivery) }); }
   const token = randomHex(12);
   const lat = Number(body.lat), lng = Number(body.lng);
   // касса и кухня — на грузинском
