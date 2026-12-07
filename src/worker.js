@@ -1406,7 +1406,7 @@ async function setDpause(env, me, body) {
   await audit(env, me ? me.id : null, on ? 'delivery.pause' : 'delivery.resume', 'settings', 'dpause', v);
   const R = { couriers: 'нет курьеров', weather: 'плохая погода', busy: 'очень много заказов', other: v.note || 'другое' };
   const ul = until ? new Date(Date.parse(until) + 4 * 3600e3).toISOString().slice(11, 16) : null;
-  await notify(env, on ? `🛵⏸ Доставка на паузе (${R[v.reason]})${ul ? ' до ' + ul : ' — пока не включите'}. Сайт принимает только самовывоз. Включить: админка → Настройки или /delivery_on` : '🛵▶ Доставка снова работает.');
+  await notify(env, (me ? `[${me.name}] ` : '') + (on ? `🛵⏸ Доставка на паузе (${R[v.reason]})${ul ? ' до ' + ul : ' — пока не включите'}. Сайт принимает только самовывоз. Включить: админка → Настройки или /delivery_on` : '🛵▶ Доставка снова работает.'));
   return dpauseNow(await getSettings(env));
 }
 on('POST', '/api/delivery/pause', 'settings.edit', async ({ env, me, body }) => ({ dpause: await setDpause(env, me, body) }));
@@ -1438,7 +1438,7 @@ async function setIngOut(env, me, id, out, stop = true) {
     else { await D.run('UPDATE products SET in_stock = 1, stop_reason = NULL, stop_at = NULL WHERE id = ?', p.id); back.push(p); }
   }
   await audit(env, me ? me.id : null, 'ingredient.back', 'ingredient', id, { resumed: back.map((p) => p.id) });
-  await notify(env, `▶ ${nm} снова есть. Вернулись в продажу: ${back.map((p) => p.name_ru).join(', ') || '—'}.`);
+  await notify(env, `▶ ${nm} снова есть` + (me ? ` (${me.name})` : ' (пришла поставка)') + `. Вернулись в продажу: ${back.map((p) => p.name_ru).join(', ') || '—'}.`);
   return { resumed: back };
 }
 on('POST', '/api/ingredients/:id/out', 'menu.edit', async ({ env, me, params, body }) => setIngOut(env, me, params.id, !!body.out, body.stop === true));
@@ -1968,6 +1968,7 @@ on('POST', '/api/categories/:id/delete', 'menu.edit', async ({ env, me, params }
   const prods = await D.all('SELECT id, name_ru FROM products WHERE category_id = ? AND archived = 0', id);
   await D.batch([D.stmt('UPDATE products SET archived = 1, active = 0 WHERE category_id = ?', id), D.stmt('UPDATE categories SET active = 0 WHERE id = ?', id)]);
   await audit(env, me.id, 'category.delete', 'category', id, { name: c.name_ru, products: prods.map((p) => p.name_ru) });
+  await notify(env, `🗑 Удалён раздел меню «${c.name_ru}» (${me.name})${prods.length ? ': ' + prods.map((p) => p.name_ru).join(', ') : ''}`);
   return { ok: true, removed: prods.length };
 });
 // Удаление ингредиента: если он нигде не используется. С историей движений — скрывается (отчёты не ломаются), без истории — удаляется совсем.
@@ -1988,6 +1989,7 @@ on('POST', '/api/ingredients/:id/delete', 'menu.edit', async ({ env, me, params 
   else await D.batch([D.stmt('DELETE FROM ingredient_parts WHERE parent_id = ?', id), D.stmt('DELETE FROM ingredients WHERE id = ?', id)]);
   await refreshComposite(env);
   await audit(env, me.id, 'ingredient.delete', 'ingredient', id, { name: ing.name, archived: !!moves.n });
+  await notify(env, `🗑 Удалён ингредиент «${ingName(ing.name)}» (${me.name})`);
   return { ok: true, archived: !!moves.n };
 });
 on('POST', '/api/ingredients', 'menu.edit', async ({ env, me, body }) => {
@@ -2028,6 +2030,7 @@ on('POST', '/api/ingredients', 'menu.edit', async ({ env, me, body }) => {
 on('POST', '/api/products/:id/delete', 'menu.edit', async ({ env, me, params }) => {
   const D = db(env); const id = String(params.id);
   const p = await D.one('SELECT * FROM products WHERE id = ?', id); if (!p) fail(404, 'not_found', 'Нет такого товара');
+  await notify(env, `🗑 Удалён из меню: «${p.name_ru}» (${me.name})`);
   const [sold, rec] = await Promise.all([D.one('SELECT COUNT(*) AS n FROM order_items WHERE product_id = ?', id), D.all('SELECT ingredient_id FROM recipes WHERE product_id = ?', id)]);
   if (sold.n) await D.batch([D.stmt('UPDATE products SET active = 0, archived = 1 WHERE id = ?', id), D.stmt('DELETE FROM recipes WHERE product_id = ?', id)]);
   else await D.batch([D.stmt('DELETE FROM recipes WHERE product_id = ?', id), D.stmt('DELETE FROM prices WHERE product_id = ?', id), D.stmt('DELETE FROM products WHERE id = ?', id)]);
@@ -2069,6 +2072,15 @@ on('POST', '/api/products', 'menu.edit', async ({ env, me, body }) => {
     if (pi && !(await D.one('SELECT id FROM ingredients WHERE id = ?', pi))) fail(400, 'bad_ingredient', 'Нет такой упаковки на складе');
     stmts.push(D.stmt('UPDATE products SET pack_ing = ?, pack_qty = ?, pack_mode = ? WHERE id = ?', pi, Math.max(1, Math.min(20, Number(body.pack_qty) || 1)), body.pack_mode === 'always' ? 'always' : 'away', id));
   }
+  let recDiff = '';
+  if (Array.isArray(body.recipe) && old) { // что поменялось в техкарте — владельцу в Telegram
+    const was = await D.all('SELECT r.ingredient_id AS i, r.qty AS q, g.name FROM recipes r LEFT JOIN ingredients g ON g.id = r.ingredient_id WHERE r.product_id = ?', id);
+    const W = Object.fromEntries(was.map((x) => [x.i, x])); const N = Object.fromEntries(body.recipe.map((x) => [x.ingredient_id, Number(x.qty)])); const ch = [];
+    const nm = async (i) => ingName(((W[i] || (await D.one('SELECT name FROM ingredients WHERE id = ?', i)) || {}).name) || i);
+    for (const i of Object.keys(N)) { if (!W[i]) ch.push('+ ' + (await nm(i)) + ' ' + N[i]); else if (W[i].q !== N[i]) ch.push((await nm(i)) + ' ' + W[i].q + ' → ' + N[i]); }
+    for (const i of Object.keys(W)) if (!(i in N)) ch.push('− ' + (await nm(i)));
+    recDiff = ch.join('; ');
+  }
   if (Array.isArray(body.recipe)) {
     stmts.push(D.stmt('DELETE FROM recipes WHERE product_id = ?', id));
     const seen = new Set();
@@ -2081,6 +2093,7 @@ on('POST', '/api/products', 'menu.edit', async ({ env, me, body }) => {
   }
   await D.batch(stmts);
   await audit(env, me.id, old ? 'product.edit' : 'product.create', 'product', id, { name_ru, category_id: body.category_id, prices: priceChanges, recipe: body.recipe ?? null });
+  if (recDiff) await notify(env, `🧾 Техкарта «${name_ru}» изменена (${me.name}): ${recDiff}`);
   if (priceChanges.length && old) await notify(env, `Цены «${name_ru}» изменены (${me.name}): ` + priceChanges.map((c) => `${c.list} ${c.old == null ? '—' : (c.old / 100).toFixed(2)} → ${(c.new / 100).toFixed(2)} ₾`).join(', '));
   return { id };
 });
