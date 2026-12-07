@@ -1136,12 +1136,24 @@ on('GET', '/api/holidays', 'settings.edit', async ({ env }) => {
   return upcomingHolidays(400).map((h) => Object.assign(h, { promo: promos.find((p) => p.holiday === h.id || (p.date_from <= h.date && p.date_to >= h.date && p.active)) || null, days_left: Math.round((Date.parse(h.date) - Date.parse(tbDate())) / 864e5) }));
 });
 // Ежедневно утром: напоминание о праздниках без акции + отчёт за вчера (в Telegram владельцу)
+// 10-го и 14-го числа: напоминание владельцу, сколько налогов заплатить до 15-го
+async function taxReminder(env) {
+  const td = tbDate(); const day = +td.slice(8); if (day !== 10 && day !== 14) return;
+  const k = 'taxrem_' + td; if (await db(env).one('SELECT value FROM settings WHERE key = ?', k)) return;
+  const [y, mo] = td.slice(0, 7).split('-').map(Number); const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+  const t = await taxMonth(env, prev); const m = (v) => (v / 100).toFixed(2) + ' ₾';
+  let x = `🏛 Налоги за ${prev.slice(5)}.${prev.slice(0, 4)} — оплатить до ${t.due_date.slice(8)}.${t.due_date.slice(5, 7)}\nВсего: ${m(t.total_tetri)}`;
+  if (t.vat_payer) x += `\n• НДС: ${m(Math.max(0, t.vat_due_tetri))} (18% с выручки ${m(t.vat_out_tetri)} − зачёт закупок ${m(t.vat_in_tetri)}${t.vat_in_power_tetri ? ' − свет ' + m(t.vat_in_power_tetri) : ''})` + (t.vat_due_tetri < 0 ? `\n  переплата ${m(-t.vat_due_tetri)} переходит на следующий месяц` : '');
+  x += `\n• Подоходный 20%: ${m(t.income_tax_tetri)}\n• Пенсия: ${m(t.pension_tetri)}\nПодробно: админка → Финансы → Налоги. Сверьте с бухгалтером перед подачей.`;
+  await notify(env, x); await db(env).run(`INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING`, k);
+}
 async function dailyJob(env, quiet) {
   await ensureSchema(env);
   // уборка: старые попытки входа и закончившиеся сессии (база не растёт зря)
   await db(env).run(`DELETE FROM login_attempts WHERE created_at < datetime('now', '-30 days')`).catch(() => {});
   await db(env).run(`DELETE FROM sessions WHERE expires_at < datetime('now', '-7 days')`).catch(() => {});
   await paySweep(env).catch(() => {});
+  if (!quiet) await taxReminder(env).catch((e) => console.error('taxrem', e && e.message));
   const promos = await db(env).all('SELECT holiday, date_from, date_to, active FROM promos');
   const soon = upcomingHolidays(10).filter((h) => !promos.some((p) => p.holiday === h.id || (p.active && p.date_from <= h.date && p.date_to >= h.date)));
   // отчёт уходит в 23:30 после закрытия — за сегодня; если запущен утром/вручную до 20:00 — за вчера
@@ -1157,7 +1169,7 @@ async function dailyJob(env, quiet) {
     for (const ch of ['wolt', 'glovo']) { const x = bc.find((z) => z.channel === ch); if (x) text += `\n${ch === 'wolt' ? 'Wolt' : 'Glovo'}: ${x.n} зак. · ${m(x.s)}`; } }
   try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
     text += `\n\nРасходы за день:\n• продукты в проданном (себестоимость с НДС): ${m((P.cogs_gross_tetri || P.cogs_tetri) + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '')
-      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex + (P.vat_in_exp_tetri || 0))}` + (P.vat_tetri ? `\n• НДС к уплате: ${m(P.vat_payable_tetri)} (с продаж 18% ${m(P.vat_tetri)} − зачёт НДС в проданных продуктах ${m(P.vat_in_cogs_tetri || 0)})` : '')
+      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex + (P.vat_in_exp_tetri || 0))}` + (P.vat_tetri ? `\n• НДС к уплате: ${m(P.vat_payable_tetri)} (с продаж 18% ${m(P.vat_tetri)} − зачёт в проданных продуктах ${m(P.vat_in_cogs_tetri || 0)}${P.vat_in_exp_tetri ? ' − зачёт за свет ' + m(P.vat_in_exp_tetri) : ''})` : '')
       + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
   } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
   if (top.length) text += '\nТоп: ' + top.map((t) => `${t.name_ru} ×${t.q}`).join(', ');
@@ -2482,7 +2494,7 @@ async function pnlRange(env, from, to, opts = {}) {
     for (const key of ['gross', 'net', 'income_tax', 'pension_emp', 'pension_er', 'employer_cost', 'to_pay', 'advances']) prT[key] += Math.round(pr.totals[key] * k);
     prT.pool += Math.round(pr.pool.pool_tetri * k);
   }
-  const expenses = ex.map((e) => { const vatIn = 0; /* зачёт НДС — только по продуктам; прочие расходы считаем полной суммой */ return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
+  const expenses = ex.map((e) => { const vatIn = T.vatPayer && e.category === 'utilities' ? Math.round(e.with_vat * T.vat / (100 + T.vat)) : 0; /* зачёт НДС — по продуктам и за свет; прочие расходы полной суммой */ return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
   const expNet = expenses.reduce((a, e) => a + e.net_tetri, 0);
   const rev = sum('revenue_tetri'), netRev = sum('net_revenue_tetri'), cogs = sum('cogs_tetri'), fees = sum('platform_fees_tetri');
   const labor = prT.employer_cost;
@@ -2507,7 +2519,7 @@ async function pnlRange(env, from, to, opts = {}) {
   return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
       purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes',
       cogs_gross_tetri: Math.max(cogs, cogsGross), vat_in_cogs_tetri: Math.max(0, cogsGross - cogs), vat_in_exp_tetri: expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
-      vat_payable_tetri: sum('vat_tetri') - Math.max(0, cogsGross - cogs), vat_budget_tetri: sum('vat_tetri') - (buy && T.vatPayer ? Math.round(buy * vatK) : 0),
+      vat_payable_tetri: sum('vat_tetri') - Math.max(0, cogsGross - cogs) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0), vat_budget_tetri: sum('vat_tetri') - (buy && T.vatPayer ? Math.round(buy * vatK) : 0) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
       platform_fees_tetri: fees, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
       profit_per_pizza_tetri: pizzas ? Math.round(ebit / pizzas) : 0, breakeven_net_tetri: breakevenNet, breakeven_per_day_tetri: breakevenNet ? Math.round(breakevenNet / (1 - vatK) / fullDays) : null,
       revenue_per_day_tetri: Math.round(rev / days),
@@ -2515,6 +2527,27 @@ async function pnlRange(env, from, to, opts = {}) {
 }
 async function pnl(env, month) { const md = String(monthDays(month)).padStart(2, '0'); const r = await pnlRange(env, `${month}-01`, `${month}-${md}`); r.month = month; return r; }
 const dateArg = (v, k) => { const s = String(v || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) fail(400, 'bad_date', 'Дата ' + k); return s; };
+/* Налоги к уплате до 15-го числа следующего месяца: НДС (18% с продаж − НДС в закупках по накладным), подоходный 20% и пенсия с зарплат */
+function taxDue(month) { const [y, m] = month.split('-').map(Number); const d = new Date(Date.UTC(m === 12 ? y + 1 : y, m === 12 ? 0 : m, 15)); const wd = d.getUTCDay(); if (wd === 6) d.setUTCDate(17); else if (wd === 0) d.setUTCDate(16); return d.toISOString().slice(0, 10); }
+async function taxMonth(env, month) {
+  const S = await getSettings(env); const T = S.tax; const vatK = T.vatPayer ? T.vat / (100 + T.vat) : 0;
+  const md = String(monthDays(month)).padStart(2, '0'); const today = tbDate();
+  const P = await pnlRange(env, `${month}-01`, `${month}-${md}`); const t = P.totals, pr = P.payroll || {};
+  const vatOut = t.vat_tetri || 0, buy = t.purchases_tetri || 0, vatIn = T.vatPayer ? Math.round(buy * vatK) : 0, vatPow = t.vat_in_exp_tetri || 0;
+  const vatDue = vatOut - vatIn - vatPow;
+  const income = Math.round(pr.income_tax || 0), pension = Math.round((pr.pension_emp || 0) + (pr.pension_er || 0));
+  const due = taxDue(month); const total = Math.max(0, vatDue) + income + pension;
+  return { month, due_date: due, days_left: dayDiff(today, due) - 1, closed: `${month}-${md}` < today, vat_payer: !!T.vatPayer, vat_rate: T.vat,
+    revenue_tetri: t.revenue_tetri || 0, vat_out_tetri: vatOut, purchases_tetri: buy, vat_in_tetri: vatIn, vat_in_power_tetri: vatPow, vat_due_tetri: vatDue, vat_by_sold_tetri: t.vat_payable_tetri,
+    salary_gross_tetri: Math.round(pr.gross || 0), income_tax_tetri: income, pension_emp_tetri: Math.round(pr.pension_emp || 0), pension_er_tetri: Math.round(pr.pension_er || 0), pension_tetri: pension,
+    total_tetri: total, profit_tax_note: true };
+}
+on('GET', '/api/taxes', 'payroll.manage', async ({ env, url }) => {
+  const today = tbDate(); const cur = today.slice(0, 7); const [cy, cm] = cur.split('-').map(Number); const prev = cm === 1 ? `${cy - 1}-12` : `${cy}-${String(cm - 1).padStart(2, '0')}`;
+  const m = url.searchParams.get('month'); const month = m && /^\d{4}-\d{2}$/.test(m) ? m : prev;
+  const [a, b] = await Promise.all([taxMonth(env, month), month === cur ? null : taxMonth(env, cur)]);
+  return { file: a, current: b };
+});
 on('GET', '/api/pnl', 'reports.view', async ({ env, url }) => {
   const q = url.searchParams;
   if (q.get('from')) { const f = dateArg(q.get('from'), 'с'), t = dateArg(q.get('to'), 'по'); if (t < f) fail(400, 'bad_date', 'Конец раньше начала'); if (dayDiff(f, t) > 800) fail(400, 'bad_date', 'Слишком длинный период'); return pnlRange(env, f, t); }
