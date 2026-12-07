@@ -526,6 +526,11 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const tb = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data; await api('POST', `/api/orders/${tb.id}/meal`, { kind: 'test' }, cash2);
   const bx = (id) => DB.db.prepare("SELECT COALESCE(-SUM(delta),0) n FROM stock_moves WHERE order_id = ? AND ingredient_id = 'box_t'").get(id).n;
   ok(bx(hb.id) === 2 && bx(tb.id) === 0, 'коробки: в зале списались (2 шт), у тестовой пиццы — нет', [bx(hb.id), bx(tb.id)]);
+  { DB.db.prepare("INSERT OR IGNORE INTO ingredients (id, name, unit, cost_per_1000_tetri) VALUES ('box', 'Коробка', 'pcs', 500000)").run(); DB.db.prepare("UPDATE products SET pack_ing = NULL WHERE id = 'marg'").run();
+    const nb = (await api('POST', '/api/orders', { channel: 'takeaway', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data; await api('POST', `/api/orders/${nb.id}/pay`, { method: 'cash' }, cash2);
+    const sb = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data; await api('POST', `/api/orders/${sb.id}/meal`, { kind: 'staff' }, cash2);
+    const bb = (id) => DB.db.prepare("SELECT COALESCE(-SUM(delta),0) n FROM stock_moves WHERE order_id = ? AND ingredient_id = 'box'").get(id).n;
+    ok(bb(nb.id) === 1 && bb(sb.id) === 0, 'пицца без указанной коробки: на вынос — коробка списана; пицца сотруднику — нет', [bb(nb.id), bb(sb.id)]); }
   DB.db.prepare("UPDATE products SET pack_ing = ?, pack_mode = ? WHERE id = 'marg'").run(oldPack.pack_ing, oldPack.pack_mode);
   const ctl = (await api('GET', `/api/reports/control?from=2026-01-01&to=2026-12-31`, null, manager)).data;
   ok(ctl.plan && Array.isArray(ctl.heat) && Array.isArray(ctl.items) && (await api('PUT', '/api/plan', { month: '2026-12', goal_tetri: 5000000 }, manager)).data.months['2026-12'] === 5000000, 'контроль и план: отчёт и цель месяца работают');

@@ -330,7 +330,9 @@ async function recipeMoves(env, items, kind, orderId, staffId, approvedBy, reaso
 async function packMoves(env, o, staffId) {
   const D = db(env); const st = []; const extra = {};
   const ids = [...new Set(o.items.filter((i) => i.qty > 0).map((i) => i.product_id))]; if (!ids.length) return { st, extra };
-  const rows = await D.all(`SELECT p.id, p.pack_qty, p.pack_mode, i.id AS ing, i.cost_per_1000_tetri FROM products p JOIN ingredients i ON i.id = p.pack_ing
+  // у любой пиццы коробка списывается всегда — даже если в карточке новой пиццы её забыли указать
+  const rows = await D.all(`SELECT p.id, p.pack_qty, CASE WHEN p.category_id = 'pizza' THEN 'always' ELSE p.pack_mode END AS pack_mode, i.id AS ing, i.cost_per_1000_tetri FROM products p
+    JOIN ingredients i ON i.id = COALESCE(p.pack_ing, CASE WHEN p.category_id = 'pizza' THEN 'box' END)
     WHERE p.id IN (${ids.map(() => '?').join(',')})`, ...ids);
   const by = Object.fromEntries(rows.map((r) => [r.id, r]));
   for (const it of o.items) {
@@ -3273,7 +3275,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm93';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm94';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4117,6 +4119,11 @@ async function migrate(env) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'sushi_last'`).catch(() => null);
     if (!f) await D.batch([D.stmt(`UPDATE categories SET sort = (SELECT COALESCE(MAX(sort), 0) + 10 FROM categories) WHERE id = 'sushi'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('sushi_last', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
+  }
+  { // все пиццы (и новые, например «с тунцом») — с коробкой, списание всегда
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'box_all2'`).catch(() => null);
+    if (!f) await D.batch([D.stmt(`UPDATE products SET pack_ing = 'box', pack_mode = 'always' WHERE category_id = 'pizza' AND (pack_ing IS NULL OR pack_ing = '') AND EXISTS (SELECT 1 FROM ingredients WHERE id = 'box')`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('box_all2', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
