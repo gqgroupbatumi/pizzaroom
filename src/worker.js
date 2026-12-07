@@ -2202,7 +2202,7 @@ on('POST', '/api/products', 'menu.edit', async ({ env, me, body }) => {
 
 // ───────── Финансы: зарплаты с налогами, расходы, P&L, что заполнить ─────────
 // Налоги Грузии по умолчанию: подоходный 20%, пенсия 2% работник + 2% работодатель; пенсия работника вычитается из базы подоходного.
-const EXP_CATS = ['rent', 'utilities', 'marketing', 'repairs', 'packaging', 'cleaning', 'bank', 'accounting', 'software', 'transport', 'taxes', 'other'];
+const EXP_CATS = ['rent', 'utilities', 'marketing', 'repairs', 'packaging', 'cleaning', 'bank', 'accounting', 'software', 'transport', 'taxes', 'phone', 'windows', 'other'];
 const monthOf = (s) => { const m = String(s || '').slice(0, 7); if (!/^\d{4}-\d{2}$/.test(m)) fail(400, 'bad_month', 'Месяц в формате ГГГГ-ММ'); return m; };
 const monthDays = (m) => new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
 function payCalc(T, gross, pension) {
@@ -2471,7 +2471,7 @@ async function pnlRange(env, from, to, opts = {}) {
   });
   const sum = (k) => channels.reduce((a, c) => a + c[k], 0);
   const meals = noVat((await mealsP).c); const inv = noVat((await invP).c); const waste = Math.max(0, noVat(wasteRow.c) - meals); const buy = (await buyP).c; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
-  const buyVat = buy && T.vatPayer ? Math.round(buy * vatK) : 0; const prodNet = buy ? buy - buyVat : null;
+  const buyVat = buy && T.vatPayer ? Math.round(buy * vatK) : 0; const prodNet = null; // прибыль считаем по проданному: себестоимость проданных пицц и напитков по рецептам (+ списания), а не по закупкам — закупка идёт на склад
   // зарплаты: месячные начисления пропорционально дням периода в каждом месяце
   const prT = { gross: 0, net: 0, income_tax: 0, pension_emp: 0, pension_er: 0, employer_cost: 0, to_pay: 0, advances: 0, pool: 0 };
   for (const [i, mo] of months.entries()) {
@@ -2505,7 +2505,7 @@ async function pnlRange(env, from, to, opts = {}) {
   if (ebit < 0) { const be = breakevenNet ? (breakevenNet / (1 - vatK) / 100 / fullDays).toFixed(0) : '—'; F.push(['bad', `Период в минусе на ${(ebit / -100).toFixed(2)} ₾. Для безубыточности нужно ≈${be} ₾ продаж в день.`, `პერიოდი მინუსშია ${(ebit / -100).toFixed(2)} ₾-ით. უზარალობისთვის საჭიროა ≈${be} ₾ გაყიდვა დღეში.`, 'loss']); }
   const partial = to > today && from <= today;
   return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
-      purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: buy ? 'purchases' : 'recipes',
+      purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes',
       platform_fees_tetri: fees, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
       profit_per_pizza_tetri: pizzas ? Math.round(ebit / pizzas) : 0, breakeven_net_tetri: breakevenNet, breakeven_per_day_tetri: breakevenNet ? Math.round(breakevenNet / (1 - vatK) / fullDays) : null,
       revenue_per_day_tetri: Math.round(rev / days),
