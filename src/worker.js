@@ -1020,7 +1020,7 @@ const DEFAULT_SETTINGS = {
   delivery: { zones: [{ id: 'city', fee: 7, ru: 'Батуми', en: 'Batumi', ka: 'ბათუმი' }, { id: 'airport', fee: 10, ru: 'Район аэропорта', en: 'Airport area', ka: 'აეროპორტის რაიონი' }], tmin: 35, tmax: 40, aggDisc: 20 },
   combo: { minMargin: 50, on: true },
   pay: { poolPct: 1 },
-  tax: { income: 20, pensionEmp: 2, pensionEr: 2, pensionDeductible: true, vatPayer: true, vat: 18, profitTax: 15 },
+  tax: { income: 20, pensionEmp: 2, pensionEr: 0, pensionDeductible: true, vatPayer: true, vat: 18, profitTax: 15 },
   info: { phone: '+995514888800', wa: '995514888800', open: '11:00', close: '23:00', lat: 41.64318, lng: 41.61974 },
   promo: { on: false, pct: 10, title_ru: '', title_en: '', title_ka: '', from: '', to: '' },
   company: { name_ka: 'შპს პიცარუმი', name_ru: 'ООО «Пиццарум»', name_en: 'LTD Pizzaroom', tin: '445521016', addr_ka: 'ქ. ბათუმი, ზურაბ გორგილაძის ქ. 88', addr_ru: 'г. Батуми, ул. Зураба Горгиладзе, 88', addr_en: '88 Zurab Gorgiladze St, Batumi', phone: '', email: '', updated: '' }
@@ -3300,7 +3300,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm100';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm101';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4184,6 +4184,11 @@ async function migrate(env) {
     const done = await D.one(`SELECT value FROM settings WHERE key = 'people_owners_rm1'`);
     if (!done) await D.batch([D.stmt(`UPDATE people SET deleted = 1, active = 0 WHERE name LIKE '%Селиванова%' OR name LIKE '%Гиорги Катамадзе%' OR name LIKE '%Giorgi Katamadze%' OR name LIKE '%გიორგი ქათამაძე%'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('people_owners_rm1', '1') ON CONFLICT(key) DO NOTHING`)]);
+  }
+  { // 07.12.2026: компания сверху 2% не платит — пенсия только 2%, удерживается из зарплаты (по указанию владельца)
+    const done = await D.one(`SELECT value FROM settings WHERE key = 'pension_er0'`);
+    if (!done) { const t = await D.one(`SELECT value FROM settings WHERE key = 'tax'`); let v = {}; try { v = t ? JSON.parse(t.value) : {}; } catch (e) {} v.pensionEr = 0;
+      await D.batch([D.stmt(`INSERT INTO settings (key, value) VALUES ('tax', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(v)), D.stmt(`INSERT INTO settings (key, value) VALUES ('pension_er0', '1') ON CONFLICT(key) DO NOTHING`)]); }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
