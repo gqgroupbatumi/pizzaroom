@@ -1990,12 +1990,17 @@ on('POST', '/api/ingredients/:id/delete', 'menu.edit', async ({ env, me, params 
   if (par.length) where.push('в заготовках: ' + par.map((r) => r.name.split(' · ').pop()).join(', '));
   if (pack.length) where.push('как упаковка: ' + pack.map((r) => r.name_ru).join(', '));
   if (where.length) fail(409, 'in_use', 'Сначала уберите ингредиент ' + where.join('; '));
-  if (moves.n) await D.run('UPDATE ingredients SET archived = 1 WHERE id = ?', id);
-  else await D.batch([D.stmt('DELETE FROM ingredient_parts WHERE parent_id = ?', id), D.stmt('DELETE FROM ingredients WHERE id = ?', id)]);
+  await D.run('UPDATE addons SET ingredient_id = NULL WHERE ingredient_id = ?', id).catch(() => {}); // добавка больше не списывает удалённый продукт
+  let hide = !!moves.n;
+  if (!hide) { // остались ссылки (техкарты старых скрытых блюд и т.п.) — тогда просто скрываем, удаление не должно «молча» не срабатывать
+    try { await D.batch([D.stmt('DELETE FROM recipes WHERE ingredient_id = ? AND product_id IN (SELECT id FROM products WHERE archived = 1)', id), D.stmt('DELETE FROM ingredient_parts WHERE parent_id = ? OR child_id = ?', id, id), D.stmt('DELETE FROM ingredients WHERE id = ?', id)]); }
+    catch (e) { hide = true; } }
+  if (hide) await D.run('UPDATE ingredients SET archived = 1 WHERE id = ?', id);
+  const moves2 = { n: hide ? 1 : 0 };
   await refreshComposite(env);
-  await audit(env, me.id, 'ingredient.delete', 'ingredient', id, { name: ing.name, archived: !!moves.n });
+  await audit(env, me.id, 'ingredient.delete', 'ingredient', id, { name: ing.name, archived: !!moves2.n });
   await notify(env, `🗑 Удалён ингредиент «${ingName(ing.name)}» (${me.name})`);
-  return { ok: true, archived: !!moves.n };
+  return { ok: true, archived: !!moves2.n };
 });
 on('POST', '/api/ingredients', 'menu.edit', async ({ env, me, body }) => {
   const name = String(body.name || '').trim(); if (!name) fail(400, 'no_name', 'Введите название ингредиента');
