@@ -1476,7 +1476,9 @@ function deliveryLate(S) {
   let last = String((S.delivery && S.delivery.last) || ''); if (!last) { if (open0 === close0) return null; const [h, m] = close0.split(':').map(Number); const t = (h * 60 + m + 1440 - 30) % 1440; last = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); } // по умолчанию — за 30 минут до закрытия
   if (!/^\d{1,2}:\d{2}$/.test(last)) return null;
   const hm = new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16); const open = (S.info && S.info.open) || '11:00'; const pad = (x) => x.padStart(5, '0');
-  if (pad(hm) >= pad(last) || pad(hm) < pad(open)) return { reason: 'late', note: '', until: null, until_local: open, since: null, last };
+  const mm = (x) => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }; const n = mm(hm), a = mm(last), b = mm(open);
+  const shut = a < b ? (n >= a && n < b) : a > b ? (n >= a || n < b) : false; // окно «доставки нет» с last до открытия, и через полночь тоже
+  if (shut) return { reason: 'late', note: '', until: null, until_local: open, since: null, last };
   return null;
 }
 function dpauseNow(S) {

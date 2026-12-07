@@ -163,7 +163,8 @@ console.log('\n13. Заказ с сайта → касса → курьер');
   await api('PUT', '/api/settings', { info: { ...INFO, open: hh(h), close: hh(h + 1) } }, owner);
   ok((await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 56', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] })).data.error === 'closed', 'в нерабочее время сайт заказ не принимает (проверка на сервере)');
   { const st0 = (await api('GET', '/api/settings', null, manager)).data; const nowH = new Date(Date.now() + 4 * 3600e3); const pad = (x) => String(x).padStart(2, '0'); const before = pad((nowH.getUTCHours() + 23) % 24) + ':' + pad(nowH.getUTCMinutes());
-    await api('PUT', '/api/settings', { info: { ...INFO, open: '00:00', close: '00:00' }, delivery: Object.assign({}, st0.delivery, { last: before }) }, owner);
+    const after = pad((nowH.getUTCHours() + 1) % 24) + ':' + pad(nowH.getUTCMinutes()); // работаем круглосуточно (open = close), доставка: с «after» до «before» следующего дня
+    await api('PUT', '/api/settings', { info: { ...INFO, open: after, close: after }, delivery: Object.assign({}, st0.delivery, { last: before }) }, owner);
     const dl = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 99', mode: 'delivery', zone: 'city', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] });
     const pk = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 99', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
     const pub = (await api('GET', '/api/public/settings')).data;
