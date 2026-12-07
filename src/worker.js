@@ -3121,6 +3121,22 @@ on('GET', '/api/reports/daily', 'reports.view', async ({ env, url }) => {
       WHERE oi.qty > 0 AND o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY c.id ORDER BY rev DESC`, from, to)]);
   return { rows, cats };
 });
+// добавки: сколько продали, выручка, себестоимость, на какие пиццы; и что чаще убирают
+on('GET', '/api/reports/addons', 'reports.view', async ({ env, url }) => {
+  const from = url.searchParams.get('from') || '2000-01-01'; const to = url.searchParams.get('to') || '2100-01-01';
+  const rows = await db(env).all(`SELECT oi.qty, oi.mods, oi.product_id, pr.name_ru, pr.name_ka, o.channel, o.discount_bp FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id
+    WHERE oi.qty > 0 AND oi.mods IS NOT NULL AND oi.mods != '' AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ?`, from, to);
+  const addons = await db(env).all('SELECT a.id, a.name_ru, a.name_ka, a.grams, a.ingredient_id, i.cost_per_1000_tetri FROM addons a LEFT JOIN ingredients i ON i.id = a.ingredient_id').catch(() => []);
+  const AI = Object.fromEntries(addons.map((a) => [a.id, a])); const A = {}, R = {}; let pizzas = 0, withAdd = 0, addRev = 0, addCost = 0;
+  for (const r of rows) { const m = modsParse(r.mods); if (!m) continue; pizzas += r.qty; if (m.add.length) withAdd += r.qty;
+    for (const a of m.add) { const x = A[a.id] = A[a.id] || { id: a.id, name_ru: a.ru, name_ka: a.ka, qty: 0, revenue_tetri: 0, cost_tetri: 0, grams: 0, pizzas: {} };
+      const rev = Math.round(r.qty * a.p * (10000 - (r.discount_bp || 0)) / 10000); const cpk = (AI[a.id] && AI[a.id].cost_per_1000_tetri) || 0; const cost = Math.round(r.qty * a.g * cpk / 1000);
+      x.qty += r.qty; x.revenue_tetri += rev; x.cost_tetri += cost; x.grams += r.qty * a.g; x.pizzas[r.name_ru] = (x.pizzas[r.name_ru] || 0) + r.qty; addRev += rev; addCost += cost; }
+    for (const g of m.rm) { const k = g.ing; const x = R[k] = R[k] || { ing: k, name_ru: g.ru, name_ka: g.ka, qty: 0, pizzas: {} }; x.qty += r.qty; x.pizzas[r.name_ru] = (x.pizzas[r.name_ru] || 0) + r.qty; } }
+  const top = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([n, q]) => ({ n, q }));
+  return { from, to, revenue_tetri: addRev, cost_tetri: addCost, items: Object.values(A).map((x) => Object.assign(x, { pizzas: top(x.pizzas) })).sort((a, b) => b.qty - a.qty),
+    removed: Object.values(R).map((x) => Object.assign(x, { pizzas: top(x.pizzas) })).sort((a, b) => b.qty - a.qty), pizzas_with_add: withAdd };
+});
 on('GET', '/api/reports/products', 'reports.view', async ({ env, url }) => {
   const g = url.searchParams.get('group'); const per = g ? `strftime('${periodFmt(g)}', datetime(p.created_at, ${TZ}))` : `'all'`;
   const from = url.searchParams.get('from') || '2000-01-01'; const to = url.searchParams.get('to') || '2100-01-01';
@@ -3257,7 +3273,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm90';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm91';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4074,6 +4090,22 @@ async function migrate(env) {
         AND NOT EXISTS (SELECT 1 FROM recipes r WHERE r.ingredient_id = i.id) AND NOT EXISTS (SELECT 1 FROM products p WHERE p.pack_ing = i.id) AND NOT EXISTS (SELECT 1 FROM ingredient_parts x WHERE x.child_id = i.id)`).catch(() => []);
       await D.batch([...dups.map((d) => D.stmt('UPDATE ingredients SET archived = 1 WHERE id = ?', d.id)), ...dups.map((d) => D.stmt('UPDATE addons SET ingredient_id = NULL WHERE ingredient_id = ?', d.id)),
         D.stmt(`INSERT INTO settings (key, value) VALUES ('dup_wipes1', ?) ON CONFLICT(key) DO NOTHING`, JSON.stringify(dups.map((d) => d.id)))]).catch(() => {}); }
+  }
+  { // ветчина-добавка 4 ₾ / 40 г; оливки зелёные и маслины — свои позиции склада (ka · ru), лишние дубли оливок убираем из списков
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'olives_v1'`).catch(() => null);
+    if (!f) { const ING = await D.all('SELECT i.id, i.name, i.unit, i.archived, (SELECT COUNT(*) FROM recipes r WHERE r.ingredient_id = i.id) AS used FROM ingredients i').catch(() => []);
+      const oliv = ING.filter((i) => i.id !== 'olive_oil' && i.unit !== 'ml' && /ზეთისხილ|олив|маслин|olive/i.test(i.name));
+      const isGreen = (i) => /მწვანე|зел[её]н|green/i.test(i.name);
+      const pick = (L) => L.sort((a, b) => (b.used - a.used) || (a.archived - b.archived))[0];
+      const green = pick(oliv.filter(isGreen)); const black = pick(oliv.filter((i) => !isGreen(i)));
+      const st = [D.stmt(`UPDATE addons SET price_tetri = 400, grams = 40 WHERE id = 'ham'`)];
+      const gid = green ? green.id : 'olive_green', bid = black ? black.id : 'olive_black';
+      st.push(D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES (?, 'მწვანე ზეთისხილი · Оливки зелёные', 'g')`, gid), D.stmt(`UPDATE ingredients SET name = 'მწვანე ზეთისხილი · Оливки зелёные', archived = 0 WHERE id = ?`, gid));
+      st.push(D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES (?, 'შავი ზეთისხილი · Маслины', 'g')`, bid), D.stmt(`UPDATE ingredients SET name = 'შავი ზეთისხილი · Маслины', archived = 0 WHERE id = ?`, bid));
+      st.push(D.stmt(`UPDATE addons SET ingredient_id = ? WHERE id = 'olives'`, gid), D.stmt(`UPDATE addons SET ingredient_id = ? WHERE id = 'olives_black'`, bid));
+      for (const i of oliv) if (i.id !== gid && i.id !== bid && !i.used) st.push(D.stmt('UPDATE ingredients SET archived = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM products p WHERE p.pack_ing = ingredients.id)', i.id));
+      st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('olives_v1', '1') ON CONFLICT(key) DO NOTHING`));
+      await D.batch(st).catch((e) => console.error('olives_v1', e && e.message)); }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
