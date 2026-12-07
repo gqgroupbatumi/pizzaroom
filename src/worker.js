@@ -2532,7 +2532,7 @@ function taxDue(month) { const [y, m] = month.split('-').map(Number); const d = 
 async function taxMonth(env, month) {
   const S = await getSettings(env); const T = S.tax; const vatK = T.vatPayer ? T.vat / (100 + T.vat) : 0;
   const md = String(monthDays(month)).padStart(2, '0'); const today = tbDate();
-  const P = await pnlRange(env, `${month}-01`, `${month}-${md}`); const t = P.totals, pr = P.payroll || {};
+  const [P, PR] = await Promise.all([pnlRange(env, `${month}-01`, `${month}-${md}`), payroll(env, month).catch(() => null)]); const t = P.totals, pr = PR ? PR.totals : (P.payroll || {});
   const vatOut = t.vat_tetri || 0, buy = t.purchases_tetri || 0, vatIn = T.vatPayer ? Math.round(buy * vatK) : 0, vatPow = t.vat_in_exp_tetri || 0;
   const vatDue = vatOut - vatIn - vatPow;
   const income = Math.round(pr.income_tax || 0), pension = Math.round((pr.pension_emp || 0) + (pr.pension_er || 0));
@@ -2540,6 +2540,8 @@ async function taxMonth(env, month) {
   return { month, due_date: due, days_left: dayDiff(today, due) - 1, closed: `${month}-${md}` < today, vat_payer: !!T.vatPayer, vat_rate: T.vat,
     revenue_tetri: t.revenue_tetri || 0, vat_out_tetri: vatOut, purchases_tetri: buy, vat_in_tetri: vatIn, vat_in_power_tetri: vatPow, vat_due_tetri: vatDue, vat_by_sold_tetri: t.vat_payable_tetri,
     salary_gross_tetri: Math.round(pr.gross || 0), income_tax_tetri: income, pension_emp_tetri: Math.round(pr.pension_emp || 0), pension_er_tetri: Math.round(pr.pension_er || 0), pension_tetri: pension,
+    pension_deductible: T.pensionDeductible !== false, income_rate: T.income, pension_rate: T.pensionEmp, net_tetri: Math.round(pr.net || 0),
+    people: PR ? PR.people.filter((x) => x.gross > 0).map((x) => ({ name: x.name, position: x.position, gross: x.gross, pension: x.pension_emp + (x.pension_er || 0), income_tax: x.income_tax, net: x.net })) : [],
     total_tetri: total, profit_tax_note: true };
 }
 on('GET', '/api/taxes', 'payroll.manage', async ({ env, url }) => {
