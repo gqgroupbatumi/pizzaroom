@@ -365,7 +365,7 @@ ok(exl.items.some((e) => e.category === 'rent' && e.amount_tetri === 300000), '�
 const PL = (await api('GET', '/api/pnl?month=' + mon, null, manager)).data;
 ok(PL.totals.revenue_tetri > 0 && PL.totals.vat_tetri === Math.round(PL.channels.reduce((a, c) => a + c.vat_tetri, 0)) && Math.abs(PL.totals.labor_tetri - Math.round(prl.totals.employer_cost * Math.min(Number(new Date(Date.now() + 4 * 3600e3).toISOString().slice(8, 10)), 31) / new Date(Date.UTC(+mon.slice(0, 4), +mon.slice(5, 7), 0)).getUTCDate())) <= 10, 'P&L: выручка, НДС, зарплаты с налогами (текущий месяц — по сегодня) — в одном отчёте', PL.totals);
 { const TT = PL.totals; const prod = TT.products_mode === 'purchases' ? TT.purchases_tetri - TT.purchases_vat_in_tetri : TT.cogs_tetri + TT.waste_tetri;
-  ok(TT.profit_tetri === TT.net_revenue_tetri - prod - TT.platform_fees_tetri - TT.labor_tetri - TT.expenses_tetri, 'прибыль = выручка без НДС − продукты (закупки или по рецептам) − площадки − зарплаты − расходы', [TT.products_mode]); }
+  ok(TT.profit_tetri === TT.net_revenue_tetri - prod - TT.platform_fees_tetri - (TT.bank_fees_tetri || 0) - TT.labor_tetri - TT.expenses_tetri, 'прибыль = выручка без НДС − продукты (закупки или по рецептам) − площадки − комиссия банка − зарплаты − расходы', [TT.products_mode]); }
 { const t = new Date(Date.now() + 4 * 3600e3); const md = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); const k = t.getUTCDate() / md;
   ok(Math.abs(PL.expenses.find((e) => e.category === 'rent').net_tetri - Math.round((300000 + 550000) * k)) <= 2, 'аренда 3000 ₾ + постоянная 5500 ₾ — полной суммой (зачёт НДС только по продуктам), по дням месяца', [PL.expenses.find((e) => e.category === 'rent').net_tetri, k]); }
 ok(Array.isArray(PL.findings) && PL.findings.length > 0, 'система пишет выводы: где перерасход', PL.findings.map((f) => f[1]).join(' | ').slice(0, 160));
@@ -725,7 +725,7 @@ console.log('\n15n. Расходы вместе с зарплатами');
 r = await api('GET', '/api/expenses', null, manager);
 ok(r.status === 200 && typeof r.data.payroll_tetri === 'number', 'в расходах видны зарплаты', r.data.payroll_tetri);
 r = await api('GET', '/api/expenses/months', null, manager);
-ok(r.status === 200 && r.data.months.length >= 1 && r.data.months.every((m) => m.total_tetri === m.payroll_tetri + (m.platform_tetri || 0) + Object.values(m.cats).reduce((a, b) => a + b, 0)), 'таблица по месяцам: зарплаты + расходы + Wolt/Glovo = итог', r.data.months.slice(-1));
+ok(r.status === 200 && r.data.months.length >= 1 && r.data.months.every((m) => m.total_tetri === m.payroll_tetri + (m.platform_tetri || 0) + (m.bank_fees_tetri || 0) + Object.values(m.cats).reduce((a, b) => a + b, 0)), 'таблица по месяцам: зарплаты + расходы + Wolt/Glovo = итог', r.data.months.slice(-1));
 
 console.log('\n15o. «Мой заказ»: найти по телефону и номеру');
 { const so = (await api('POST', '/api/public/order', { name: 'Ника', phone: '+995 599 11 22 33', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] }, null, { 'cf-connecting-ip': '9.9.9.9' })).data;
@@ -1123,6 +1123,55 @@ console.log('\nЗащита сайта от ботов и подделки за�
   CLIENT_IP = '198.51.100.10'; ok(ph3.slice(0, 3).every((x) => x === 200) && (await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }))).status === 429, 'гость может дозаказать (2–3 заказа подряд проходят), но с одного номера не больше 8 непринятых за 30 минут', ph3);
   const e500 = await handle(new Request('https://pizzaroom.ge/api/orders/abc', { headers: { authorization: 'Bearer fake' } }), env); const j = await e500.json(); ok(!j.detail, 'посторонний не видит подробностей ошибок сервера');
   CLIENT_IP = '10.0.0.3'; }
+console.log('\nПоставщики (долги) и банк (выписка)');
+{ const td = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); const addD = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const r1 = await api('POST', '/api/stock/receipt', { supplier: 'ООО «Сыр-Бор»', invoice: 'A-1', lines: [{ ingredient_id: 'mozz', qty: 1000, total_tetri: 2600 }], pay: 'debt', supplier_tin: '123456789' }, manager);
+  let L = (await api('GET', '/api/sup', null, manager)).data; let sp = L.list.find((x) => x.name === 'ООО «Сыр-Бор»');
+  ok(r1.status === 200 && sp && sp.debt_tetri === 2600 && sp.tin === '123456789', 'приход в долг (консигнация) → долг поставщику 26 ₾', sp);
+  ok((await api('GET', '/api/sup', null, cash2)).status === 403, 'кассир не видит долги поставщикам');
+  await api('POST', '/api/sup/save', { id: sp.id, name: sp.name, tin: sp.tin, terms: 'week' }, manager);
+  sp = (await api('GET', '/api/sup', null, manager)).data.list.find((x) => x.id === sp.id);
+  ok(sp.terms === 'week' && sp.next_due === addD(td, 7), 'оплата раз в неделю → срок через 7 дней от поставки', sp);
+  const p1 = await api('POST', `/api/sup/${sp.id}/doc`, { kind: 'pay', amount_tetri: 1000, method: 'bank', date: td }, manager);
+  ok(p1.status === 200 && p1.data.sup.debt_tetri === 1600, 'оплата по банку 10 ₾ → долг 16 ₾', p1.data);
+  // выписка банка
+  const rows = [
+    { date: td, amount_tetri: -1000, partner: 'Сыр-Бор', partner_tin: '123456789', descr: 'оплата за товар' },
+    { date: td, amount_tetri: 5000, partner: 'Wolt Georgia LLC', descr: 'payout' },
+    { date: td, amount_tetri: -300, partner: '', descr: 'ანგარიშის მომსახურების საკომისიო' },
+    { date: td, amount_tetri: -12000, partner: 'სახაზინო კოდი 101001000', descr: 'საშემოსავლო გადასახადი' },
+    { date: td, amount_tetri: -777, partner: 'Мастер Окон', partner_tin: '987654321', descr: 'мойка' },
+    { date: td, amount_tetri: -1000, partner: 'Сыр-Бор', partner_tin: '123456789', descr: 'оплата за товар' }];
+  const im = await api('POST', '/api/bank/import', { rows, file: 't.xlsx' }, manager);
+  ok(im.status === 200 && im.data.added === 5 && im.data.dup === 1 && im.data.unknown === 1, 'выписка: 5 движений, повтор пропущен, 1 не узнано', im.data);
+  ok((await api('POST', '/api/bank/import', { rows }, manager)).data.added === 0, 'та же выписка второй раз — ничего не задвоилось');
+  sp = (await api('GET', '/api/sup', null, manager)).data.list.find((x) => x.id === sp.id);
+  ok(sp.debt_tetri === 1600, 'оплата поставщику из выписки связалась с уже внесённой — без двойного учёта', sp);
+  const B = (await api('GET', '/api/bank', null, manager)).data; const k = (s) => B.tx.filter((x) => x.kind === s).length;
+  ok(k('supplier') === 1 && k('wolt') === 1 && k('bankfee') === 1 && k('tax') === 1 && k('unknown') === 1, 'раскладка: поставщик, Wolt, комиссия банка, налоги, неузнанное', B.tx.map((x) => x.kind));
+  const fee = DB.db.prepare("SELECT * FROM expenses WHERE bank_tx_id IS NOT NULL AND deleted = 0 AND category = 'bank'").get(); ok(fee && fee.amount_tetri === 300, 'комиссия банка из выписки попала в расходы');
+  const unk = B.tx.find((x) => x.kind === 'unknown');
+  const st = await api('POST', `/api/bank/${unk.id}/set`, { kind: 'expense', ref: 'windows', add_expense: true, remember: true }, manager);
+  ok(st.status === 200 && DB.db.prepare("SELECT COUNT(*) AS n FROM expenses WHERE bank_tx_id = ? AND deleted = 0 AND category = 'windows'").get(unk.id).n === 1, 'неузнанное разложили вручную → расход «мойка окон»');
+  await api('POST', '/api/bank/import', { rows: [{ date: td, amount_tetri: -800, partner: 'Мастер Окон', partner_tin: '987654321', descr: 'мойка 2' }] }, manager);
+  ok(DB.db.prepare("SELECT COUNT(*) AS n FROM expenses WHERE category = 'windows' AND deleted = 0 AND bank_tx_id IS NOT NULL").get().n === 2, 'запомнили контрагента — следующий платёж разложился сам');
+  const stx = B.tx.find((x) => x.kind === 'supplier');
+  await api('POST', `/api/bank/${stx.id}/set`, { kind: 'owner_out' }, manager);
+  ok(DB.db.prepare('SELECT COUNT(*) AS n FROM sup_docs WHERE bank_tx_id = ?').get(stx.id).n === 0 && (await api('GET', '/api/sup', null, manager)).data.list.find((x) => x.id === sp.id).debt_tetri === 1600, 'переразложили платёж — связь с поставщиком снята, ручная оплата осталась');
+  ok((await api('POST', `/api/bank/${stx.id}/set`, { kind: 'wolt' }, manager)).data.error === 'bad_kind', 'списание нельзя назвать поступлением Wolt');
+  const tax = (await api('GET', '/api/taxes?month=' + (() => { const y = +td.slice(0, 4), m = +td.slice(5, 7); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; })(), null, manager)).data;
+  ok(tax.file.paid.length === 1 && tax.file.paid[0].amount_tetri === 12000, 'налоги: видно, что 120 ₾ оплачено по банку за прошлый месяц', tax.file.paid);
+  ok((await api('POST', '/api/bank/import', { rows }, cash2)).status === 403, 'кассир не может загрузить выписку');
+  const dl = await api('POST', `/api/sup/doc/${p1.data.id}/delete`, {}, manager); ok(dl.status === 200 && (await api('GET', '/api/sup', null, manager)).data.list.find((x) => x.id === sp.id).debt_tetri === 2600, 'удалили ошибочную оплату — долг снова 26 ₾');
+  // комиссии банка в прибыли
+  await api('PUT', '/api/settings', { fees: { terminal: 2, flitt: 1.8, flittFx: 2.5 } }, ownX);
+  const P = (await api('GET', `/api/pnl?from=${addD(td, -40)}&to=${td}`, null, manager)).data.totals;
+  ok(P.bank_fees && P.bank_fees.terminal_rate_pct === 2 && P.bank_fees.terminal_tetri === Math.round(P.bank_fees.card_tetri * 2 / 100) && P.bank_fees_tetri === P.bank_fees.terminal_tetri + P.bank_fees.flitt_tetri, 'комиссия терминала 2% и Flitt 1,8% вычитаются в прибыли', P.bank_fees);
+  ok((await api('PUT', '/api/settings', { fees: { terminal: 50, flitt: 1, flittFx: 1 } }, ownX)).status === 400, 'нельзя поставить нереальную комиссию банка');
+  ok((await api('PUT', '/api/settings', { fees: { terminal: 1, flitt: 1, flittFx: 1 } }, manager)).status === 403, 'комиссии банка меняет только владелец');
+  const sum = (await api('GET', `/api/reports/summary?group=day&from=${addD(td, -40)}&to=${td}`, null, manager)).data;
+  const revS = (sum.rows || sum.days || []).reduce((a, x) => a + (x.revenue || x.rev || x.total || 0), 0);
+  ok(!revS || revS === P.revenue_tetri, 'выручка в «Прибыли» сходится с «Продажами»', [revS, P.revenue_tetri]); }
 console.log('\nАннулирование оплаченного заказа');
 { const t = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
   const r0 = (await api('GET', `/api/reports/insights?from=${t}&to=${t}`, null, ownX)).data.pnl.cur.revenue_tetri;

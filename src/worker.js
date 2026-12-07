@@ -952,8 +952,14 @@ on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
     const items = [...new Set([...out.map((x) => x.ingredient_id), ...(old ? JSON.parse(old.items || '[]') : [])])].slice(0, 30);
     stmts.push(old ? db(env).stmt(`UPDATE suppliers SET phone = COALESCE(?, phone), items = ?, last_at = datetime('now'), n = n + 1 WHERE id = ?`, supPhone, JSON.stringify(items), old.id)
       : db(env).stmt(`INSERT INTO suppliers (name, phone, items, last_at, n) VALUES (?,?,?,datetime('now'),1)`, supplier, supPhone, JSON.stringify(items))); }
+  const payHow = ['debt', 'cash', 'bank', 'none'].includes(body.pay) ? body.pay : 'debt'; // приход в долг (консигнация) / оплачено сразу из кассы / по банку / не учитывать
+  if (supplier && payHow === 'cash') { const now = await cashNow(env); if (total > now.tetri + 100) fail(400, 'too_much', `В кассе по программе только ${(now.tetri / 100).toFixed(2)} ₾ — оплатите по банку или в долг`); }
   await db(env).batch(stmts); await refreshComposite(env);
-  await audit(env, me.id, 'stock.receipt', 'stock', invoice, { supplier, invoice, total_tetri: total, lines: out });
+  await audit(env, me.id, 'stock.receipt', 'stock', invoice, { supplier, invoice, total_tetri: total, lines: out, pay: payHow });
+  if (supplier && total > 0 && payHow !== 'none') { // долг поставщику: поставка + (если оплатили сразу) оплата
+    const sid = await supId(env, supplier, { tin: String(body.supplier_tin || '').replace(/\D/g, '').slice(0, 11) || null, phone: supPhone });
+    if (sid) { await db(env).run('INSERT INTO sup_docs (supplier_id, date, kind, amount_tetri, invoice, note, source, staff_id) VALUES (?,?,?,?,?,?,?,?)', sid, tbDate(), 'bill', total, invoice, out.length + ' поз.', 'receipt', me.id);
+      if (payHow === 'cash' || payHow === 'bank') await supPay(env, me, sid, total, tbDate(), payHow, invoice ? 'накладная ' + invoice : 'при приходе', { invoice, source: 'receipt' }); } }
   // поставка пришла — блюда, остановленные из-за этого ингредиента, сами возвращаются в продажу
   let resumed = [];
   for (const l of lines) { const g = await db(env).one('SELECT out_of_stock FROM ingredients WHERE id = ?', l.ingredient_id); if (g && g.out_of_stock) resumed = resumed.concat((await setIngOut(env, me, l.ingredient_id, false)).resumed); }
@@ -1021,6 +1027,7 @@ const DEFAULT_SETTINGS = {
   delivery: { zones: [{ id: 'city', fee: 7, ru: 'Батуми', en: 'Batumi', ka: 'ბათუმი' }, { id: 'airport', fee: 10, ru: 'Район аэропорта', en: 'Airport area', ka: 'აეროპორტის რაიონი' }], tmin: 35, tmax: 40, aggDisc: 20 },
   combo: { minMargin: 50, on: true },
   pay: { poolPct: 1 },
+  fees: { flitt: 1.8, flittFx: 2.5, terminal: 1.5 }, // комиссии банка: Flitt (грузинские / иностранные карты), терминал TBC; по выписке банка считаем точный %
   tax: { income: 20, pensionEmp: 2, pensionEr: 0, pensionDeductible: true, vatPayer: true, vat: 18, profitTax: 15 },
   info: { phone: '+995514888800', wa: '995514888800', open: '11:00', close: '23:00', lat: 41.64318, lng: 41.61974 },
   promo: { on: false, pct: 10, title_ru: '', title_en: '', title_ka: '', from: '', to: '' },
@@ -1038,7 +1045,7 @@ on('GET', '/api/settings', 'menu.read', async ({ env }) => {
   return S;
 });
 on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
-  const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company', 'site'];
+  const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company', 'site', 'fees'];
   // раздел «Настройки» (доставка, часы, реквизиты, комиссии, способы оплаты) — только владелец; администратору — налоги в «Прибыли», фонд бонусов в «Зарплатах», акции и комбо
   if (me.role !== 'owner') { const own = Object.keys(body).filter((k) => !['tax', 'promo', 'combo', 'pay'].includes(k) || (k === 'pay' && Object.keys(body.pay || {}).some((x) => x !== 'poolPct')));
     if (own.length) fail(403, 'owner_only', 'Настройки меняет только владелец'); }
@@ -1053,6 +1060,7 @@ on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
     }
     if (!allowed.includes(k)) continue;
     if (k === 'site') body.site = { ny: body.site && body.site.ny !== false };
+    if (k === 'fees') { const f0 = body.fees || {}; const f = {}; for (const x of ['flitt', 'flittFx', 'terminal']) { const v = Number(f0[x]); if (!(v >= 0 && v <= 10)) fail(400, 'bad_fee', 'Комиссия банка от 0 до 10%'); f[x] = Math.round(v * 100) / 100; } body.fees = f; }
     if (k === 'company') { // реквизиты компании — для страниц условий и для банка
       const c0 = body.company || {}; const c = {};
       for (const f of ['name_ka', 'name_ru', 'name_en', 'addr_ka', 'addr_ru', 'addr_en', 'phone', 'email']) c[f] = String(c0[f] || '').trim().slice(0, 160);
@@ -1155,22 +1163,23 @@ async function dailyJob(env, quiet) {
   await db(env).run(`DELETE FROM sessions WHERE expires_at < datetime('now', '-7 days')`).catch(() => {});
   await paySweep(env).catch(() => {});
   if (!quiet) await taxReminder(env).catch((e) => console.error('taxrem', e && e.message));
+  if (!quiet) await supReminder(env).catch((e) => console.error('suprem', e && e.message));
   const promos = await db(env).all('SELECT holiday, date_from, date_to, active FROM promos');
   const soon = upcomingHolidays(10).filter((h) => !promos.some((p) => p.holiday === h.id || (p.active && p.date_from <= h.date && p.date_to >= h.date)));
   // отчёт уходит в 23:30 после закрытия — за сегодня; если запущен утром/вручную до 20:00 — за вчера
   const hTb = new Date(Date.now() + 4 * 3600e3).getUTCHours(); const y = hTb >= 20 ? tbDate() : tbDate(new Date(Date.now() - 864e5));
-  const r = await db(env).one(`SELECT COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS gross, COALESCE(SUM(p.commission_tetri),0) AS com FROM sales p WHERE date(datetime(p.created_at, '+4 hours')) = ?`, y);
-  const c = await db(env).one(`SELECT COALESCE(SUM(oi.qty * oi.unit_cost_tetri),0) AS cost FROM order_items oi JOIN sales p ON p.order_id = oi.order_id WHERE date(datetime(p.created_at, '+4 hours')) = ?`, y);
-  const top = await db(env).all(`SELECT pr.name_ru, SUM(oi.qty) AS q FROM order_items oi JOIN sales p ON p.order_id = oi.order_id JOIN products pr ON pr.id = oi.product_id WHERE oi.qty > 0 AND date(datetime(p.created_at, '+4 hours')) = ? GROUP BY oi.product_id ORDER BY q DESC LIMIT 3`, y);
+  const r = await db(env).one(`SELECT COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS gross, COALESCE(SUM(p.commission_tetri),0) AS com FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, '+4 hours')) = ?`, y);
+  const c = await db(env).one(`SELECT COALESCE(SUM(oi.qty * oi.unit_cost_tetri),0) AS cost FROM order_items oi JOIN sales p ON p.order_id = oi.order_id JOIN orders o ON o.id = oi.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, '+4 hours')) = ?`, y);
+  const top = await db(env).all(`SELECT pr.name_ru, SUM(oi.qty) AS q FROM order_items oi JOIN sales p ON p.order_id = oi.order_id JOIN products pr ON pr.id = oi.product_id JOIN orders o ON o.id = oi.order_id WHERE COALESCE(o.is_test, 0) = 0 AND oi.qty > 0 AND date(datetime(p.created_at, '+4 hours')) = ? GROUP BY oi.product_id ORDER BY q DESC LIMIT 3`, y);
   const diff = await db(env).one(`SELECT COALESCE(SUM(diff_tetri),0) AS d FROM shifts WHERE date(datetime(closed_at, '+4 hours')) = ?`, y);
   const low = await db(env).all('SELECT i.name FROM ingredients i JOIN stock_levels s ON s.id = i.id WHERE s.qty < i.min_stock AND i.id NOT IN (SELECT parent_id FROM ingredient_parts)');
   const m = (t) => (t / 100).toFixed(2) + ' ₾';
   let text = `📊 Итог дня ${y.slice(8, 10)}.${y.slice(5, 7)}\nЗаказов: ${r.n} · выручка ${m(r.gross)}`;
-  { const bc = await db(env).all(`SELECT o.channel, COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE date(datetime(p.created_at, '+4 hours')) = ? AND o.channel IN ('wolt','glovo') GROUP BY o.channel`, y).catch(() => []);
+  { const bc = await db(env).all(`SELECT o.channel, COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, '+4 hours')) = ? AND o.channel IN ('wolt','glovo') GROUP BY o.channel`, y).catch(() => []);
     for (const ch of ['wolt', 'glovo']) { const x = bc.find((z) => z.channel === ch); if (x) text += `\n${ch === 'wolt' ? 'Wolt' : 'Glovo'}: ${x.n} зак. · ${m(x.s)}`; } }
   try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
-    text += `\n\nРасходы за день:\n• продукты в проданном (себестоимость с НДС): ${m((P.cogs_gross_tetri || P.cogs_tetri) + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '')
-      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex + (P.vat_in_exp_tetri || 0))}` + (P.vat_tetri ? `\n• НДС к уплате: ${m(P.vat_payable_tetri)} (с продаж 18% ${m(P.vat_tetri)} − зачёт в проданных продуктах ${m(P.vat_in_cogs_tetri || 0)}${P.vat_in_exp_tetri ? ' − зачёт за свет ' + m(P.vat_in_exp_tetri) : ''})` : '')
+    text += `\n\nРасходы за день:\n• продукты в проданном (себестоимость с НДС): ${m((P.cogs_gross_tetri || P.cogs_tetri) + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '') + (P.bank_fees_tetri ? `\n• комиссия банка (терминал ${P.bank_fees.terminal_rate_pct}%, Flitt ${P.bank_fees.flitt_rate_pct}%): ${m(P.bank_fees_tetri)}` : '')
+      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex + (P.vat_in_exp_tetri || 0))}` + (P.vat_tetri ? `\n• НДС к уплате: ${m(P.vat_payable_tetri)} (НДС в продажах 18/118: ${m(P.vat_tetri)} − зачёт в проданных продуктах ${m(P.vat_in_cogs_tetri || 0)}${P.vat_in_exp_tetri ? ' − зачёт за свет ' + m(P.vat_in_exp_tetri) : ''})` : '')
       + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
   } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
   if (top.length) text += '\nТоп: ' + top.map((t) => `${t.name_ru} ×${t.q}`).join(', ');
@@ -1405,7 +1414,7 @@ on('POST', '/api/advice/mark', 'reports.view', async ({ env, me, body }) => {
 
 
 // ───────── Наличные в кассе: сколько лежит, кто забрал, напоминание ─────────
-const CASH_KINDS = { owner: 'Забрал владелец', bank: 'Сдано в банк', expense: 'Оплачено наличными (расход)', courier: 'Выдано курьеру на сдачу', in: 'Внесено в кассу (размен)', refund: 'Возврат клиенту (аннулирован заказ)' };
+const CASH_KINDS = { owner: 'Забрал владелец', bank: 'Сдано в банк', expense: 'Оплачено наличными (расход)', courier: 'Выдано курьеру на сдачу', in: 'Внесено в кассу (размен)', supplier: 'Оплачено поставщику', refund: 'Возврат клиенту (аннулирован заказ)' };
 async function cashNow(env) {
   const D = db(env);
   const open = await D.one('SELECT * FROM shifts WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1');
@@ -1442,7 +1451,7 @@ on('POST', '/api/cash/spend', 'payroll.manage', async ({ env, me, body }) => {
   return { ok: true, now: after, expense_id: ex.last_row_id };
 });
 on('POST', '/api/cash/move', 'payroll.manage', async ({ env, me, body }) => {
-  const kind = String(body.kind || ''); if (!CASH_KINDS[kind]) fail(400, 'bad_kind', 'Выберите, что сделали с деньгами');
+  const kind = String(body.kind || ''); if (!CASH_KINDS[kind] || kind === 'supplier') fail(400, 'bad_kind', 'Выберите, что сделали с деньгами');
   let amt = int(body.amount_tetri, 'amount_tetri'); if (amt <= 0) fail(400, 'bad_amount', 'Сумма должна быть больше нуля');
   if (kind === 'in') amt = -amt;
   const now = await cashNow(env); if (amt > 0 && amt > now.tetri + 100) fail(400, 'too_much', `В кассе по программе только ${(now.tetri / 100).toFixed(2)} ₾`);
@@ -2265,11 +2274,11 @@ async function payroll(env, month) {
   const [people, revRow, tsAll, shAll, salesAll, adjAll, schAll] = await Promise.all([
     D.all(`SELECT * FROM people WHERE COALESCE(deleted, 0) = 0 AND ((active = 1 AND ? = 0 AND substr(COALESCE(start_date, datetime(created_at,'+4 hours')),1,7) <= ?) OR id IN (SELECT person_id FROM payroll_adj WHERE month = ?)) ORDER BY ${PRANK}, name`, early ? 1 : 0, month, month),
     // общий бонус: % от выручки месяца делится поровну между участниками (повара и кассиры)
-    D.one(`SELECT COALESCE(SUM(total_tetri),0) AS s FROM sales WHERE strftime('%Y-%m', datetime(created_at,'+4 hours')) = ?`, month),
+    D.one(`SELECT COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND strftime('%Y-%m', datetime(p.created_at,'+4 hours')) = ?`, month),
     D.all('SELECT * FROM timesheet WHERE month = ?', month),
     D.all(`SELECT staff_id, COUNT(DISTINCT date(datetime(opened_at,'+4 hours'))) AS d, COALESCE(SUM((julianday(COALESCE(closed_at, opened_at)) - julianday(opened_at)) * 24), 0) AS h
-      FROM shifts WHERE strftime('%Y-%m', datetime(opened_at,'+4 hours')) = ? GROUP BY staff_id`, month),
-    D.all(`SELECT staff_id, COALESCE(SUM(total_tetri),0) AS s FROM sales WHERE strftime('%Y-%m', datetime(created_at,'+4 hours')) = ? GROUP BY staff_id`, month),
+      FROM shifts WHERE COALESCE(is_test, 0) = 0 AND strftime('%Y-%m', datetime(opened_at,'+4 hours')) = ? GROUP BY staff_id`, month),
+    D.all(`SELECT p.staff_id, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND strftime('%Y-%m', datetime(p.created_at,'+4 hours')) = ? GROUP BY p.staff_id`, month),
     D.all('SELECT * FROM payroll_adj WHERE month = ? ORDER BY id', month),
     D.all(`SELECT person_id, COUNT(*) AS n FROM schedule WHERE code = 'W' AND substr(date,1,7) = ? GROUP BY person_id`, month)]);
   const revMonth = revRow.s;
@@ -2411,7 +2420,11 @@ on('GET', '/api/payroll/range', 'payroll.manage', async ({ env, url }) => {
   }
   return { from: f, to: t, months: perMonth, people: Object.values(by) };
 });
-on('GET', '/api/payroll', 'payroll.manage', async ({ env, url }) => payroll(env, monthOf(url.searchParams.get('month') || tbDate())));
+on('GET', '/api/payroll', 'payroll.manage', async ({ env, url }) => { const mo = monthOf(url.searchParams.get('month') || tbDate()); const r = await payroll(env, mo);
+  // выплачено по выписке банка (переводы сотрудникам за этот месяц)
+  const bp = await db(env).all(`SELECT ref, SUM(-amount_tetri) AS s, MAX(date) AS last FROM bank_tx WHERE kind = 'salary' AND month = ? GROUP BY ref`, mo).catch(() => []);
+  for (const p of r.people) { const x = bp.find((b) => String(b.ref) === String(p.id)); p.bank_paid_tetri = x ? x.s : 0; p.bank_paid_last = x ? x.last : null; }
+  r.bank_paid_tetri = bp.reduce((a, b) => a + b.s, 0); return r; });
 on('GET', '/api/expenses', 'reports.view', async ({ env, url }) => {
   const q = url.searchParams; let from, to, month = null;
   if (q.get('from')) { from = dateArg(q.get('from'), 'с'); to = dateArg(q.get('to'), 'по'); }
@@ -2423,7 +2436,8 @@ on('GET', '/api/expenses', 'reports.view', async ({ env, url }) => {
   const pays = await Promise.all(monthsBetween(from, to).slice(0, 36).map((mo) => payMonth(env, mo)));
   const payroll_tetri = pays.reduce((a, b) => a + b.full, 0), payroll_sofar_tetri = pays.reduce((a, b) => a + b.sofar, 0);
   const pf = await platFeesByMonth(env, from, to); const platform_tetri = Object.values(pf).reduce((a, b) => a + b, 0); const pby = (ch) => Object.values(pf.by || {}).reduce((x, b) => x + (b[ch] || 0), 0);
-  return { month, from, to, categories: EXP_CATS, items, by_category: byCat, payroll_tetri, payroll_sofar_tetri, platform_tetri, platform_wolt_tetri: pby('wolt'), platform_glovo_tetri: pby('glovo'),
+  const bf = await bankFeesRange(env, from, to);
+  return { month, from, to, categories: EXP_CATS, items, by_category: byCat, payroll_tetri, payroll_sofar_tetri, platform_tetri, bank_fees_tetri: bf.total_tetri, bank_fees: bf, platform_wolt_tetri: pby('wolt'), platform_glovo_tetri: pby('glovo'),
     recurring: await db(env).all('SELECT * FROM recurring_expenses ORDER BY active DESC, category, name') };
 });
 on('POST', '/api/expenses', 'settings.edit', async ({ env, me, body }) => {
@@ -2454,11 +2468,239 @@ on('POST', '/api/recurring', 'settings.edit', async ({ env, me, body }) => {
   await audit(env, me.id, 'recurring.save', 'recurring', id, { name, amt });
   return { id };
 });
+// ───────── Поставщики: кому мы должны (консигнация), оплаты, график ─────────
+// Приход товара → долг поставщику. Оплата (банк / касса) → долг уменьшается. График: раз в неделю / 2 недели / месяц / по договорённости.
+const SUP_TERMS = { week: 7, '2weeks': 14, month: 30, flex: null };
+const ORG_STOP = new Set(['შპს', 'ი/მ', 'იმ', 'სს', 'ооо', 'ип', 'llc', 'ltd', 'jsc', 'ooo', 'მეწარმე', 'ინდმეწარმე']);
+const normName = (x) => String(x || '').toLowerCase().replace(/["'«»„“”.,()]/g, ' ').split(/\s+/).filter((t) => t && !ORG_STOP.has(t)).join(' ');
+async function supId(env, name, extra = {}) { // найти поставщика по названию (или ИНН), иначе создать
+  const D = db(env); const n = normName(name); if (!n && !extra.tin) return null;
+  const all = await D.all('SELECT * FROM suppliers');
+  let s = (extra.tin && all.find((x) => x.tin && x.tin === extra.tin)) || all.find((x) => normName(x.name) === n);
+  if (!s) { const r = await D.run('INSERT INTO suppliers (name, phone, tin, items, n, last_at, terms) VALUES (?,?,?,?,0,datetime(\'now\'),?)', String(name).trim().slice(0, 120), extra.phone || null, extra.tin || null, '[]', 'flex'); return r.last_row_id; }
+  if (extra.tin && !s.tin) await D.run('UPDATE suppliers SET tin = ? WHERE id = ?', extra.tin, s.id);
+  return s.id;
+}
+async function supSummary(env) {
+  const D = db(env); const today = tbDate();
+  const [sups, docs] = await Promise.all([D.all('SELECT * FROM suppliers ORDER BY name'), D.all(`SELECT id, supplier_id, kind, date, amount_tetri FROM sup_docs WHERE deleted = 0 ORDER BY date, id`)]);
+  const list = sups.map((x) => {
+    const my = docs.filter((d) => d.supplier_id === x.id); const bills = my.filter((d) => d.kind === 'bill'), pays = my.filter((d) => d.kind === 'pay');
+    const billed = bills.reduce((a, d) => a + d.amount_tetri, 0), paid = pays.reduce((a, d) => a + d.amount_tetri, 0), debt = billed - paid;
+    let rest = paid, oldest = null; for (const b of bills) { if (rest >= b.amount_tetri) { rest -= b.amount_tetri; continue; } oldest = b.date; break; } // FIFO: самая старая неоплаченная поставка
+    const lastPay = pays.length ? pays[pays.length - 1].date : null, lastBill = bills.length ? bills[bills.length - 1].date : null;
+    const per = SUP_TERMS[x.terms || 'flex'] ?? null; let next = null;
+    if (debt > 0 && per && oldest) { const base = lastPay && lastPay > oldest ? lastPay : oldest; next = addDays(base, per); }
+    return { id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
+      last_bill: lastBill, last_pay: lastPay, oldest_unpaid: debt > 0 ? oldest : null, next_due: next, overdue: !!(next && next < today), days_left: next ? dayDiff(today, next) - 1 : null, docs: my.length };
+  }).sort((a, b) => b.debt_tetri - a.debt_tetri || (b.last_bill || '').localeCompare(a.last_bill || ''));
+  const debt = list.reduce((a, x) => a + Math.max(0, x.debt_tetri), 0);
+  return { list, total_debt_tetri: debt, overdue_tetri: list.filter((x) => x.overdue).reduce((a, x) => a + x.debt_tetri, 0), week_tetri: list.filter((x) => x.next_due && x.days_left != null && x.days_left <= 7).reduce((a, x) => a + x.debt_tetri, 0) };
+}
+on('GET', '/api/sup', 'payroll.manage', async ({ env }) => supSummary(env));
+on('GET', '/api/sup/:id', 'payroll.manage', async ({ env, params }) => {
+  const id = int(params.id, 'id'); const s = (await supSummary(env)).list.find((x) => x.id === id); if (!s) fail(404, 'not_found', 'Поставщик не найден');
+  const docs = await db(env).all(`SELECT d.*, st.name AS staff_name FROM sup_docs d LEFT JOIN staff st ON st.id = d.staff_id WHERE d.supplier_id = ? AND d.deleted = 0 ORDER BY d.date DESC, d.id DESC LIMIT 300`, id);
+  return { sup: s, docs };
+});
+on('POST', '/api/sup/save', 'payroll.manage', async ({ env, me, body }) => {
+  const name = String(body.name || '').trim().slice(0, 120); if (!name) fail(400, 'no_name', 'Название поставщика');
+  const terms = Object.prototype.hasOwnProperty.call(SUP_TERMS, body.terms) ? body.terms : 'flex';
+  const tin = String(body.tin || '').replace(/\D/g, '').slice(0, 11) || null; const iban = String(body.iban || '').replace(/\s/g, '').toUpperCase().slice(0, 34) || null;
+  const phone = String(body.phone || '').replace(/[^\d+ ]/g, '').trim().slice(0, 30) || null; const note = String(body.note || '').slice(0, 200) || null;
+  let id = body.id ? int(body.id, 'id') : null; const D = db(env);
+  const dup = (await D.all('SELECT id, name FROM suppliers')).find((x) => x.id !== id && normName(x.name) === normName(name)); if (dup) fail(400, 'dup', 'Такой поставщик уже есть: ' + dup.name);
+  if (id) await D.run('UPDATE suppliers SET name = ?, phone = ?, tin = ?, iban = ?, terms = ?, note = ?, active = ? WHERE id = ?', name, phone, tin, iban, terms, note, body.active === false ? 0 : 1, id);
+  else id = (await D.run('INSERT INTO suppliers (name, phone, tin, iban, terms, note, items, n) VALUES (?,?,?,?,?,?,?,0)', name, phone, tin, iban, terms, note, '[]')).last_row_id;
+  await audit(env, me.id, 'supplier.save', 'supplier', id, { name, terms, tin }); return { id };
+});
+async function supPay(env, me, sid, amt, date, method, note, extra = {}) { // оплата поставщику; наличными — сразу из кассы
+  const D = db(env); let mv = null;
+  if (method === 'cash') { const now = await cashNow(env); if (amt > now.tetri + 100) fail(400, 'too_much', `В кассе по программе только ${(now.tetri / 100).toFixed(2)} ₾`);
+    const s = await D.one('SELECT name FROM suppliers WHERE id = ?', sid);
+    mv = (await D.run('INSERT INTO cash_moves (kind, amount_tetri, staff_id, shift_id, note) VALUES (?,?,?,?,?)', 'supplier', amt, me ? me.id : null, now.basis === 'open_shift' ? now.shift_id : null, ('Поставщику: ' + (s ? s.name : '') + (note ? ' · ' + note : '')).slice(0, 200))).last_row_id; }
+  const r = await D.run('INSERT INTO sup_docs (supplier_id, date, kind, amount_tetri, method, invoice, note, source, bank_tx_id, cash_move_id, staff_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    sid, date, 'pay', amt, method, extra.invoice || null, note || null, extra.source || 'manual', extra.bank_tx_id || null, mv, me ? me.id : null);
+  return r.last_row_id;
+}
+on('POST', '/api/sup/:id/doc', 'payroll.manage', async ({ env, me, params, body }) => {
+  const sid = int(params.id, 'id'); const s = await db(env).one('SELECT * FROM suppliers WHERE id = ?', sid); if (!s) fail(404, 'not_found', 'Поставщик не найден');
+  const kind = body.kind === 'pay' ? 'pay' : body.kind === 'bill' ? 'bill' : fail(400, 'bad_kind', 'Поставка или оплата?');
+  const amt = int(body.amount_tetri, 'amount_tetri'); if (amt <= 0) fail(400, 'bad_amount', 'Сумма больше нуля');
+  const date = String(body.date || tbDate()); if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > addDays(tbDate(), 1)) fail(400, 'bad_date', 'Проверьте дату');
+  const note = String(body.note || '').slice(0, 200), invoice = String(body.invoice || '').slice(0, 60);
+  let id;
+  if (kind === 'pay') { const method = ['bank', 'cash', 'other'].includes(body.method) ? body.method : 'bank'; id = await supPay(env, me, sid, amt, date, method, note, { invoice });
+    if (method === 'cash') { const after = await cashNow(env); await notify(env, `💵 Оплачено поставщику «${s.name}» наличными из кассы: ${(amt / 100).toFixed(2)} ₾ (${me.name}). В кассе теперь ${(after.tetri / 100).toFixed(2)} ₾.`); } }
+  else id = (await db(env).run('INSERT INTO sup_docs (supplier_id, date, kind, amount_tetri, invoice, note, source, staff_id) VALUES (?,?,?,?,?,?,?,?)', sid, date, 'bill', amt, invoice || null, note || null, body.opening ? 'opening' : 'manual', me.id)).last_row_id;
+  await audit(env, me.id, 'supplier.' + kind, 'supplier', sid, { amount_tetri: amt, date, method: body.method, doc: id });
+  return { id, sup: (await supSummary(env)).list.find((x) => x.id === sid) };
+});
+on('POST', '/api/sup/doc/:id/delete', 'payroll.manage', async ({ env, me, params }) => {
+  const id = int(params.id, 'id'); const D = db(env); const d = await D.one('SELECT * FROM sup_docs WHERE id = ? AND deleted = 0', id); if (!d) fail(404, 'not_found', 'Запись не найдена');
+  if (d.bank_tx_id) fail(400, 'from_bank', 'Эта оплата из выписки банка — измените её во вкладке «Банк»');
+  await D.run('UPDATE sup_docs SET deleted = 1 WHERE id = ?', id);
+  if (d.cash_move_id) { const now = await cashNow(env); await D.run('INSERT INTO cash_moves (kind, amount_tetri, staff_id, shift_id, note) VALUES (?,?,?,?,?)', 'in', -d.amount_tetri, me.id, now.basis === 'open_shift' ? now.shift_id : null, 'Отмена оплаты поставщику №' + id); }
+  await audit(env, me.id, 'supplier.doc_delete', 'supplier', d.supplier_id, { doc: id, kind: d.kind, amount_tetri: d.amount_tetri }); return { ok: true };
+});
+async function supReminder(env) { // утром: у кого завтра/сегодня срок оплаты и кто просрочен — владельцу в Telegram (раз в день)
+  const td = tbDate(); const k = 'suprem_' + td; if (await db(env).one('SELECT value FROM settings WHERE key = ?', k)) return;
+  const S = await supSummary(env); const due = S.list.filter((x) => x.debt_tetri > 0 && x.next_due && x.days_left != null && x.days_left <= 1);
+  await db(env).run(`INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING`, k); if (!due.length) return;
+  const m = (v) => (v / 100).toFixed(2) + ' ₾';
+  await notify(env, '🚚 Оплаты поставщикам:\n' + due.map((x) => `• ${x.name}: ${m(x.debt_tetri)} — ${x.overdue ? 'просрочено с ' + x.next_due.slice(8) + '.' + x.next_due.slice(5, 7) : x.days_left <= 0 ? 'сегодня' : 'завтра'}`).join('\n') + `\nВсего должны поставщикам: ${m(S.total_debt_tetri)}. Подробно: Финансы → Поставщики.`);
+}
+
+// ───────── Банк: выписка TBC → движения, раскладка, сверка ─────────
+// Выписку (Excel/CSV из интернет-банка TBC) разбирает касса в браузере и присылает строки; сервер не трогает деньги — только читает.
+const BANK_IN = ['terminal', 'flitt', 'wolt', 'glovo', 'cash_dep', 'owner_in', 'other_in'];
+const BANK_OUT = ['supplier', 'salary', 'tax', 'rent', 'utilities', 'expense', 'bankfee', 'owner_out', 'transfer', 'other_out'];
+const bankKeyOf = (t) => [t.partner_tin ? 'tin:' + t.partner_tin : null, t.partner_iban ? 'iban:' + t.partner_iban : null, t.partner ? 'name:' + normName(t.partner) : null].filter(Boolean);
+const prevMonthOf = (d) => { const [y, m] = d.slice(0, 7).split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`; };
+async function bankCtx(env) { const D = db(env);
+  const [rules, sups, people, co] = await Promise.all([D.all('SELECT * FROM bank_rules'), D.all('SELECT id, name, tin, iban FROM suppliers'), D.all('SELECT id, name FROM people WHERE COALESCE(deleted, 0) = 0'), getSettings(env).then((S) => S.company || {})]);
+  return { rules: Object.fromEntries(rules.map((r) => [r.key, r])), sups, people, ownTin: co.tin || '' }; }
+function bankGuess(t, C) {
+  const inc = t.amount_tetri > 0; const ok = (k) => (inc ? BANK_IN : BANK_OUT).includes(k);
+  for (const key of bankKeyOf(t)) { const r = C.rules[key]; if (r && ok(r.kind)) return { kind: r.kind, ref: r.ref, add_exp: !!r.add_exp, how: 'rule' }; }
+  const txt = ((t.partner || '') + ' ' + (t.descr || '')).toLowerCase(); const pn = normName(t.partner);
+  if (C.ownTin && t.partner_tin === C.ownTin) return { kind: inc ? 'other_in' : 'transfer', how: 'own' }; // между своими счетами
+  if (inc) {
+    if (/wolt/.test(txt)) return { kind: 'wolt', how: 'text' };
+    if (/glovo|foodfast|delivery hero/.test(txt)) return { kind: 'glovo', how: 'text' };
+    if (/flitt|fondy/.test(txt)) return { kind: 'flitt', how: 'text' };
+    if (/pos\b|pos[- ]|ტერმინ|terminal|მერჩანტ|merchant|acquir|ეკვაირ|ბარათებით ანგარიშსწორ|ბარათით გადახდ/.test(txt)) return { kind: 'terminal', how: 'text' };
+    if (/ნაღდი ფულის შეტან|cash deposit|თანხის შეტან|შეტანა/.test(txt)) return { kind: 'cash_dep', how: 'text' };
+    return { kind: 'unknown' };
+  }
+  if (/სახაზინო|treasury|ხაზინ|შემოსავლების სამსახურ|ბიუჯეტ/.test(txt) || /^GE\d\dNB/.test(t.partner_iban || '')) return { kind: 'tax', how: 'text' };
+  if (/საკომისიო|commission|მომსახურების საფასური|service fee|ანგარიშის მომსახურ/.test(txt) && (!t.partner || /tbc|თიბისი/.test(txt))) return { kind: 'bankfee', how: 'text' };
+  const s = C.sups.find((x) => (t.partner_tin && x.tin && x.tin === t.partner_tin) || (t.partner_iban && x.iban && x.iban === t.partner_iban) || (pn && pn.length > 3 && normName(x.name) === pn));
+  if (s) return { kind: 'supplier', ref: String(s.id), how: 'supplier' };
+  const p = C.people.find((x) => { const a = normName(x.name).split(' ').filter((w) => w.length > 2); return a.length && a.every((w) => pn.includes(w)); });
+  if (p) return { kind: 'salary', ref: String(p.id), how: 'person' };
+  if (/ენერგო|energo|ელექტრო|დენის/.test(txt)) return { kind: 'utilities', how: 'text' };
+  if (/იჯარ|rent\b|аренд/.test(txt)) return { kind: 'rent', how: 'text' };
+  return { kind: 'unknown' };
+}
+// что делает раскладка: оплата поставщику → долг меньше; Wolt/Glovo → инвойс оплачен; комиссия банка → в расходы
+async function bankApply(env, me, t) {
+  const D = db(env);
+  if (t.kind === 'supplier' && t.ref) { const sid = Number(t.ref); const amt = -t.amount_tetri;
+    const man = await D.one(`SELECT id FROM sup_docs WHERE supplier_id = ? AND kind = 'pay' AND method = 'bank' AND bank_tx_id IS NULL AND deleted = 0 AND amount_tetri = ? AND date BETWEEN ? AND ? ORDER BY ABS(julianday(date) - julianday(?)) LIMIT 1`, sid, amt, addDays(t.date, -10), addDays(t.date, 10), t.date);
+    if (man) await D.run('UPDATE sup_docs SET bank_tx_id = ? WHERE id = ?', t.id, man.id); // уже внесли вручную «оплачено по банку» — просто связываем, без двойного учёта
+    else await supPay(env, me, sid, amt, t.date, 'bank', (t.partner || '') + (t.descr ? ' · ' + t.descr : ''), { source: 'bank', bank_tx_id: t.id }); }
+  if ((t.kind === 'wolt' || t.kind === 'glovo') && t.amount_tetri > 0) {
+    const inv = await D.one(`SELECT id, payout_tetri FROM platform_invoices WHERE platform = ? AND paid_at IS NULL AND ABS(payout_tetri - ?) <= 100 ORDER BY period_to LIMIT 1`, t.kind, t.amount_tetri).catch(() => null);
+    if (inv) { await D.run('UPDATE platform_invoices SET paid_tetri = ?, paid_at = ?, paid_tx = ? WHERE id = ?', t.amount_tetri, t.date, t.id, inv.id); await D.run('UPDATE bank_tx SET ref = ? WHERE id = ?', String(inv.id), t.id); } }
+  if (t.kind === 'expense' && t.add_exp && t.amount_tetri < 0 && EXP_CATS.includes(t.ref)) await D.run('INSERT INTO expenses (date, category, amount_tetri, vat_included, supplier, note, created_by, bank_tx_id) VALUES (?,?,?,?,?,?,?,?)', t.date, t.ref, -t.amount_tetri, t.vat ? 1 : 0, (t.partner || '').slice(0, 80) || null, 'из выписки банка', me ? me.id : null, t.id);
+  if (t.kind === 'bankfee' && t.amount_tetri < 0) await D.run('INSERT INTO expenses (date, category, amount_tetri, vat_included, supplier, note, created_by, bank_tx_id) VALUES (?,?,?,?,?,?,?,?)', t.date, 'bank', -t.amount_tetri, 0, 'TBC', ('из выписки: ' + (t.descr || '')).slice(0, 200), me ? me.id : null, t.id);
+}
+async function bankUnapply(env, t) {
+  const D = db(env);
+  await D.run(`UPDATE sup_docs SET deleted = 1 WHERE bank_tx_id = ? AND source = 'bank'`, t.id); await D.run(`UPDATE sup_docs SET bank_tx_id = NULL WHERE bank_tx_id = ? AND source != 'bank'`, t.id);
+  await D.run('UPDATE platform_invoices SET paid_tetri = NULL, paid_at = NULL, paid_tx = NULL WHERE paid_tx = ?', t.id).catch(() => {});
+  await D.run('UPDATE expenses SET deleted = 1 WHERE bank_tx_id = ?', t.id);
+}
+on('POST', '/api/bank/import', 'payroll.manage', async ({ env, me, body }) => {
+  const rows = Array.isArray(body.rows) ? body.rows.slice(0, 5000) : fail(400, 'no_rows', 'В файле нет строк');
+  const D = db(env); const C = await bankCtx(env); let added = 0, dup = 0, bad = 0; const dates = [];
+  const imp = (await D.run('INSERT INTO bank_imports (staff_id, file, rows, account) VALUES (?,?,?,?)', me.id, String(body.file || '').slice(0, 120), rows.length, String(body.account || '').slice(0, 40) || null)).last_row_id;
+  for (const r0 of rows) {
+    const date = String(r0.date || ''); const amt = Math.round(Number(r0.amount_tetri));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(amt) || !amt) { bad++; continue; }
+    const t = { date, amount_tetri: amt, currency: String(r0.currency || 'GEL').toUpperCase().slice(0, 3), partner: String(r0.partner || '').trim().slice(0, 160) || null, partner_iban: String(r0.partner_iban || '').replace(/\s/g, '').toUpperCase().slice(0, 34) || null,
+      partner_tin: String(r0.partner_tin || '').replace(/\D/g, '').slice(0, 11) || null, descr: String(r0.descr || '').trim().slice(0, 300) || null, doc_no: String(r0.doc_no || '').trim().slice(0, 60) || null, txid: String(r0.txid || '').trim().slice(0, 80) };
+    const ukey = t.txid ? 'id:' + t.txid : await sha256([t.date, t.amount_tetri, t.currency, t.partner_iban || '', t.partner || '', t.descr || '', t.doc_no || '', r0.balance ?? ''].join('|'));
+    const g = t.currency === 'GEL' ? bankGuess(t, C) : { kind: 'unknown' };
+    const month = ['salary', 'tax'].includes(g.kind) ? prevMonthOf(t.date) : null;
+    const res = await D.run('INSERT OR IGNORE INTO bank_tx (ukey, date, amount_tetri, currency, partner, partner_iban, partner_tin, descr, doc_no, kind, ref, month, import_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      ukey, t.date, t.amount_tetri, t.currency, t.partner, t.partner_iban, t.partner_tin, t.descr, t.doc_no, g.kind, g.ref || null, month, imp);
+    if (!res.changes) { dup++; continue; } added++; dates.push(t.date);
+    if (g.kind !== 'unknown') await bankApply(env, me, Object.assign(t, { id: res.last_row_id, kind: g.kind, ref: g.ref || null, add_exp: g.add_exp }));
+  }
+  dates.sort(); await D.run('UPDATE bank_imports SET added = ?, period_from = ?, period_to = ? WHERE id = ?', added, dates[0] || null, dates[dates.length - 1] || null, imp);
+  await audit(env, me.id, 'bank.import', 'bank', imp, { rows: rows.length, added, dup, bad });
+  const unk = (await D.one(`SELECT COUNT(*) AS n FROM bank_tx WHERE kind = 'unknown'`)).n;
+  return { added, dup, bad, unknown: unk };
+});
+on('GET', '/api/bank', 'payroll.manage', async ({ env, url }) => {
+  const D = db(env); const q = url.searchParams; const f = q.get('from') || addDays(tbDate(), -45), t = q.get('to') || tbDate(); const k = q.get('kind');
+  const [tx, unk, imps, sups, people] = await Promise.all([
+    D.all(`SELECT * FROM bank_tx WHERE date BETWEEN ? AND ? ${k ? 'AND kind = ?' : ''} ORDER BY date DESC, id DESC LIMIT 1500`, ...(k ? [f, t, k] : [f, t])),
+    D.one(`SELECT COUNT(*) AS n FROM bank_tx WHERE kind = 'unknown'`), D.all('SELECT * FROM bank_imports ORDER BY id DESC LIMIT 10'),
+    D.all('SELECT id, name FROM suppliers ORDER BY name'), D.all('SELECT id, name FROM people WHERE COALESCE(deleted, 0) = 0 ORDER BY name')]);
+  const last = await D.one('SELECT MIN(date) AS a, MAX(date) AS b FROM bank_tx');
+  return { from: f, to: t, tx, unknown: unk.n, imports: imps, sups, people, covered: last, recon: await bankRecon(env), rates: await bankRates(env) };
+});
+on('POST', '/api/bank/:id/set', 'payroll.manage', async ({ env, me, params, body }) => {
+  const id = int(params.id, 'id'); const D = db(env); const t = await D.one('SELECT * FROM bank_tx WHERE id = ?', id); if (!t) fail(404, 'not_found', 'Движение не найдено');
+  const kind = String(body.kind || ''); const inc = t.amount_tetri > 0;
+  if (kind !== 'unknown' && !(inc ? BANK_IN : BANK_OUT).includes(kind)) fail(400, 'bad_kind', 'Этот вид не подходит для ' + (inc ? 'поступления' : 'списания'));
+  let ref = body.ref != null && body.ref !== '' ? String(body.ref).slice(0, 40) : null;
+  if (kind === 'supplier') { if (!ref && body.new_supplier) ref = String(await supId(env, body.new_supplier, { tin: t.partner_tin })); if (!ref) fail(400, 'no_supplier', 'Выберите поставщика'); if (t.partner_iban) await D.run('UPDATE suppliers SET iban = COALESCE(iban, ?) WHERE id = ?', t.partner_iban, Number(ref)); }
+  if (kind === 'salary' && !ref) fail(400, 'no_person', 'Выберите сотрудника');
+  if (kind === 'expense' && !EXP_CATS.includes(ref)) fail(400, 'bad_category', 'Выберите категорию расхода');
+  await bankUnapply(env, t);
+  const month = ['salary', 'tax'].includes(kind) ? (/^\d{4}-\d{2}$/.test(body.month || '') ? body.month : prevMonthOf(t.date)) : null;
+  await D.run('UPDATE bank_tx SET kind = ?, ref = ?, month = ?, auto = 0, note = ? WHERE id = ?', kind, ref, month, String(body.note || '').slice(0, 200) || null, id);
+  const addExp = kind === 'expense' && !!body.add_expense; const t2 = Object.assign({}, t, { kind, ref, month, add_exp: addExp, vat: !!body.vat });
+  if (kind !== 'unknown') await bankApply(env, me, t2);
+  let same = 0;
+  if (body.remember && kind !== 'unknown') { const key = bankKeyOf(t)[0]; if (key) { await D.run('INSERT INTO bank_rules (key, kind, ref, add_exp) VALUES (?,?,?,?) ON CONFLICT(key) DO UPDATE SET kind = excluded.kind, ref = excluded.ref, add_exp = excluded.add_exp', key, kind, ref, addExp ? 1 : 0);
+    // такие же неузнанные движения от этого контрагента — сразу раскладываем
+    const others = await D.all(`SELECT * FROM bank_tx WHERE kind = 'unknown' AND id != ?`, id);
+    for (const o of others) if (bankKeyOf(o)[0] === key && (o.amount_tetri > 0) === inc) { const mo = ['salary', 'tax'].includes(kind) ? prevMonthOf(o.date) : null;
+      await D.run('UPDATE bank_tx SET kind = ?, ref = ?, month = ? WHERE id = ?', kind, ref, mo, o.id); await bankApply(env, me, Object.assign({}, o, { kind, ref, month: mo, add_exp: addExp })); same++; } } }
+  await audit(env, me.id, 'bank.set', 'bank', id, { kind, ref, remember: !!body.remember, same });
+  return { ok: true, same };
+});
+// Реальная комиссия банка: сколько продали картой / онлайн и сколько банк зачислил (за дни, полностью покрытые выпиской)
+async function bankRates(env) {
+  const D = db(env); const cov = await D.one(`SELECT MIN(date) AS a, MAX(date) AS b FROM bank_tx`).catch(() => null); if (!cov || !cov.a) return {};
+  const a = cov.a, b = addDays(cov.b, -3); if (b < a) return {}; // последние дни — деньги ещё в пути
+  const sales = await D.one(`SELECT COALESCE(SUM(CASE WHEN p.method = 'card' THEN p.total_tetri ELSE COALESCE(p.card_tetri, 0) END),0) AS card, COALESCE(SUM(CASE WHEN p.method = 'online' THEN p.total_tetri END),0) AS online
+    FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at,'+4 hours')) BETWEEN ? AND ?`, addDays(a, -1), addDays(b, -1));
+  const cr = await D.all(`SELECT kind, COALESCE(SUM(amount_tetri),0) AS s FROM bank_tx WHERE kind IN ('terminal','flitt') AND date BETWEEN ? AND ? GROUP BY kind`, a, b);
+  const got = (k) => (cr.find((x) => x.kind === k) || {}).s || 0; const out = {};
+  const rate = (sold, rec) => { if (sold < 20000 || !rec) return null; const p = Math.round((1 - rec / sold) * 10000) / 100; return p >= 0 && p <= 6 ? p : null; }; // только правдоподобные 0–6% и от 200 ₾ оборота
+  const tr = rate(sales.card, got('terminal')), fr = rate(sales.online, got('flitt')); if (tr != null) out.terminal = tr; if (fr != null) out.flitt = fr; out.period = [a, b];
+  return out;
+}
+// «Нам должны»: продали, а денег на счёте ещё нет — терминал, Flitt (по выписке), Wolt и Glovo (по их инвойсам)
+async function bankRecon(env) {
+  const D = db(env); const cov = await D.one(`SELECT MIN(date) AS a, MAX(date) AS b FROM bank_tx`); const S = await getSettings(env); const F = Object.assign({ flitt: 1.8, terminal: 1.5 }, S.fees || {});
+  const out = { covered_to: cov && cov.b, items: [] }; if (!cov || !cov.a) return out;
+  const R = await bankRates(env); const tR = R.terminal ?? F.terminal, fR = R.flitt ?? F.flitt;
+  const sales = await D.one(`SELECT COALESCE(SUM(CASE WHEN p.method = 'card' THEN p.total_tetri ELSE COALESCE(p.card_tetri, 0) END),0) AS card, COALESCE(SUM(CASE WHEN p.method = 'online' THEN p.total_tetri END),0) AS online
+    FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at,'+4 hours')) BETWEEN ? AND ?`, addDays(cov.a, -1), tbDate());
+  const cr = await D.all(`SELECT kind, COALESCE(SUM(amount_tetri),0) AS s, MAX(date) AS last FROM bank_tx WHERE kind IN ('terminal','flitt') AND date >= ? GROUP BY kind`, cov.a);
+  for (const [k, sold, r] of [['terminal', sales.card, tR], ['flitt', sales.online, fR]]) { const c = cr.find((x) => x.kind === k) || {}; const exp = Math.round(sold * (1 - r / 100));
+    out.items.push({ kind: k, sold_tetri: sold, rate_pct: r, expected_tetri: exp, received_tetri: c.s || 0, last: c.last || null, pending_tetri: exp - (c.s || 0) }); }
+  const sett = await settlementsSummary(env).catch(() => null);
+  if (sett) for (const p of sett.platforms || []) { const ni = (p.not_invoiced || {}); // выплаты площадки в выписке, ещё не привязанные к инвойсу, — это деньги за период без инвойса
+    const un = await D.one(`SELECT COALESCE(SUM(amount_tetri),0) AS s FROM bank_tx WHERE kind = ? AND amount_tetri > 0 AND ref IS NULL AND date >= ?`, p.platform, ni.since || cov.a).catch(() => ({ s: 0 }));
+    const rest = Math.max(0, (ni.expected_payout_tetri || 0) - un.s);
+    out.items.push({ kind: p.platform, pending_tetri: (p.invoiced_owed_tetri || 0) + rest, invoiced_owed_tetri: p.invoiced_owed_tetri || 0, not_invoiced_tetri: rest, received_unlinked_tetri: un.s }); }
+  out.total_pending_tetri = out.items.reduce((a, x) => a + Math.max(0, x.pending_tetri || 0), 0);
+  return out;
+}
 // P&L за любой период: продажи → без НДС → минус продукты, списания, площадки, зарплаты (пропорционально дням), расходы → прибыль
 const DT = (col) => `date(datetime(${col},'+4 hours'))`;
 function monthsBetween(from, to) { const out = []; let y = +from.slice(0, 4), m = +from.slice(5, 7); const ey = +to.slice(0, 4), em = +to.slice(5, 7);
   while (y < ey || (y === ey && m <= em)) { out.push(`${y}-${String(m).padStart(2, '0')}`); m++; if (m > 12) { m = 1; y++; } } return out; }
 const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1;
+/* Комиссии банка: терминал (оплата картой на кассе / курьеру) и Flitt (онлайн на сайте). Ставка — из настроек,
+   а когда загружена выписка банка — реальная, по тому, сколько банк фактически зачислил (bankRates). */
+async function bankFeesRange(env, from, to, S) {
+  S = S || await getSettings(env); const F = Object.assign({ flitt: 1.8, flittFx: 2.5, terminal: 1.5 }, S.fees || {});
+  const r = await db(env).one(`SELECT COALESCE(SUM(CASE WHEN p.method = 'card' THEN p.total_tetri ELSE COALESCE(p.card_tetri, 0) END),0) AS card, COALESCE(SUM(CASE WHEN p.method = 'online' THEN p.total_tetri END),0) AS online FROM sales p JOIN orders o ON o.id = p.order_id
+    WHERE COALESCE(o.is_test, 0) = 0 AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to).catch(() => ({ card: 0, online: 0 }));
+  const real = await bankRates(env).catch(() => ({}));
+  const tR = real.terminal != null ? real.terminal : F.terminal, fR = real.flitt != null ? real.flitt : F.flitt;
+  const terminal = Math.round(r.card * tR / 100), flitt = Math.round(r.online * fR / 100);
+  return { card_tetri: r.card, online_tetri: r.online, terminal_tetri: terminal, flitt_tetri: flitt, total_tetri: terminal + flitt, terminal_rate_pct: tR, flitt_rate_pct: fR, terminal_real: real.terminal != null, flitt_real: real.flitt != null };
+}
 async function pnlRange(env, from, to, opts = {}) {
   const D = db(env); const S = await getSettings(env); const T = S.tax; const today = tbDate();
   // запуск программы (26.11.2026): до этого дня зарплаты и расходы в прибыль не идут — учёт начат с нуля на следующий день после обнуления
@@ -2471,18 +2713,19 @@ async function pnlRange(env, from, to, opts = {}) {
   // пиццы сотрудникам и тестовые — это не «порча», считаем отдельной строкой (продукты всё равно ушли)
   // инвентаризация: недостача (минус излишки) — продукты, которые ушли «мимо рецептов» (перерасход, порча, кражи)
   const invP = D.one(`SELECT COALESCE(-SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'inventory' AND ${DT('created_at')} BETWEEN ? AND ?`, from, to);
-  const mealsP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'writeoff' AND o.meal IS NOT NULL AND ${DT('sm.created_at')} BETWEEN ? AND ?`, from, to);
+  const mealsP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'writeoff' AND o.meal IS NOT NULL AND COALESCE(o.is_test, 0) = 0 AND ${DT('sm.created_at')} BETWEEN ? AND ?`, from, to);
   const buyP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'receipt' AND delta > 0 AND ${DT('created_at')} BETWEEN ? AND ?`, from, to); // закупки продуктов (приход на склад)
   const exP = D.all(`SELECT category, SUM(amount_tetri) AS gross, SUM(CASE WHEN vat_included = 1 THEN amount_tetri ELSE 0 END) AS with_vat FROM expenses WHERE deleted = 0 AND recurring_id IS NULL AND date BETWEEN ? AND ? AND date >= ? GROUP BY category`, from, to, startDay);
   // ежемесячные (аренда и т.п.) делим по дням месяца — иначе 1-го числа вся аренда падает на один день
   const recP = D.all(`SELECT category, amount_tetri, vat_included, substr(date,1,7) AS mo FROM expenses WHERE deleted = 0 AND recurring_id IS NOT NULL AND substr(date,1,7) BETWEEN substr(?,1,7) AND substr(?,1,7)`, from, to);
   const settP = opts.sett ? Promise.resolve(opts.sett) : settlementsSummary(env);
+  const bfP = bankFeesRange(env, from, to, S);
   const chansP = D.all('SELECT id, commission_bp FROM channels');
-  const [ch, cogsRows, pizRow] = await Promise.all([D.all(`SELECT o.channel, COUNT(*) AS orders, SUM(p.total_tetri) AS total_tetri FROM sales p JOIN orders o ON o.id = p.order_id WHERE ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY o.channel`, from, to),
+  const [ch, cogsRows, pizRow] = await Promise.all([D.all(`SELECT o.channel, COUNT(*) AS orders, SUM(p.total_tetri) AS total_tetri FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY o.channel`, from, to),
     D.all(`SELECT o.channel, SUM(oi.qty * oi.unit_cost_tetri) AS c FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id
-    WHERE ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY o.channel`, from, to),
-    D.one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN products pr ON pr.id = oi.product_id JOIN sales p ON p.order_id = oi.order_id
-    WHERE pr.category_id = 'pizza' AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to)]);
+    WHERE COALESCE(o.is_test, 0) = 0 AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY o.channel`, from, to),
+    D.one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN products pr ON pr.id = oi.product_id JOIN sales p ON p.order_id = oi.order_id JOIN orders o ON o.id = oi.order_id
+    WHERE COALESCE(o.is_test, 0) = 0 AND pr.category_id = 'pizza' AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to)]);
   // продукты по рецептам считаем без НДС (как закупки): цены поставщиков внесены с НДС, а НДС плательщик возвращает
   const noVat = (v) => (T.vatPayer && T.costsInclVat !== false ? Math.round(v * (1 - vatK)) : v);
   const cogsBy = Object.fromEntries(cogsRows.map((r) => [r.channel, noVat(r.c || 0)])); const pizzas = pizRow.n; const cogsGross = cogsRows.reduce((a, r) => a + Math.round(r.c || 0), 0);
@@ -2516,11 +2759,11 @@ async function pnlRange(env, from, to, opts = {}) {
   const expenses = ex.map((e) => { const vatIn = T.vatPayer && e.category === 'utilities' ? Math.round(e.with_vat * T.vat / (100 + T.vat)) : 0; /* зачёт НДС — по продуктам и за свет; прочие расходы полной суммой */ return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
   const expNet = expenses.reduce((a, e) => a + e.net_tetri, 0);
   const rev = sum('revenue_tetri'), netRev = sum('net_revenue_tetri'), cogs = sum('cogs_tetri'), fees = sum('platform_fees_tetri');
-  const labor = prT.employer_cost;
-  const gross = netRev - (prodNet != null ? prodNet : cogs + waste + meals + inv) - fees;
+  const labor = prT.employer_cost; const BF = await bfP; const bankFees = BF.total_tetri;
+  const gross = netRev - (prodNet != null ? prodNet : cogs + waste + meals + inv) - fees - bankFees;
   const ebit = gross - labor - expNet;
   const lastDay = to > today ? today : to; const days = Math.max(1, dayDiff(from, lastDay < from ? from : lastDay)); const fullDays = dayDiff(from, to);
-  const fixed = labor + expNet, varRate = netRev ? (cogs + waste + meals + Math.max(0, inv) + fees) / netRev : 0.35;
+  const fixed = labor + expNet, varRate = netRev ? (cogs + waste + meals + Math.max(0, inv) + fees + bankFees) / netRev : 0.35;
   const breakevenNet = varRate < 1 ? Math.round(fixed / (1 - varRate)) : null;
   const pct = (a) => (netRev ? Math.round(a * 1000 / netRev) / 10 : 0);
   const k = { food_cost_pct: pct(cogs), waste_pct: pct(waste), labor_pct: pct(labor), platform_pct: pct(fees), rent_pct: pct((expenses.find((e) => e.category === 'rent') || {}).net_tetri || 0), profit_pct: pct(ebit) };
@@ -2539,7 +2782,7 @@ async function pnlRange(env, from, to, opts = {}) {
       purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes',
       cogs_gross_tetri: Math.max(cogs, cogsGross), vat_in_cogs_tetri: Math.max(0, cogsGross - cogs), vat_in_exp_tetri: expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
       vat_payable_tetri: sum('vat_tetri') - Math.max(0, cogsGross - cogs) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0), vat_budget_tetri: sum('vat_tetri') - (buy && T.vatPayer ? Math.round(buy * vatK) : 0) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
-      platform_fees_tetri: fees, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
+      platform_fees_tetri: fees, bank_fees_tetri: bankFees, bank_fees: BF, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
       profit_per_pizza_tetri: pizzas ? Math.round(ebit / pizzas) : 0, breakeven_net_tetri: breakevenNet, breakeven_per_day_tetri: breakevenNet ? Math.round(breakevenNet / (1 - vatK) / fullDays) : null,
       revenue_per_day_tetri: Math.round(rev / days),
       forecast_profit_tetri: partial ? Math.round(gross * fullDays / days - labor - expNet) : ebit, partial }, payroll: prT, expenses, kpi: k, findings: F };
@@ -2561,7 +2804,7 @@ async function taxMonth(env, month) {
     salary_gross_tetri: Math.round(pr.gross || 0), income_tax_tetri: income, pension_emp_tetri: Math.round(pr.pension_emp || 0), pension_er_tetri: Math.round(pr.pension_er || 0), pension_tetri: pension,
     pension_deductible: T.pensionDeductible !== false, income_rate: T.income, pension_rate: T.pensionEmp, net_tetri: Math.round(pr.net || 0),
     people: PR ? PR.people.filter((x) => x.gross > 0).map((x) => ({ name: x.name, position: x.position, gross: x.gross, pension: x.pension_emp + (x.pension_er || 0), income_tax: x.income_tax, net: x.net })) : [],
-    total_tetri: total, profit_tax_note: true };
+    total_tetri: total, profit_tax_note: true, paid: await db(env).all(`SELECT date, -amount_tetri AS amount_tetri, partner, descr FROM bank_tx WHERE kind = 'tax' AND month = ? ORDER BY date`, month).catch(() => []) };
 }
 on('GET', '/api/taxes', 'payroll.manage', async ({ env, url }) => {
   const today = tbDate(); const cur = today.slice(0, 7); const [cy, cm] = cur.split('-').map(Number); const prev = cm === 1 ? `${cy - 1}-12` : `${cy}-${String(cm - 1).padStart(2, '0')}`;
@@ -2583,7 +2826,7 @@ async function payMonth(env, mo) { const t = tbDate(); if (`${mo}-01` > t) retur
 /* сколько забрали Wolt / Glovo по месяцам (по реальной комиссии из их инвойсов, иначе — из настроек) */
 async function platFeesByMonth(env, from, to) {
   const [sett, rows, chs] = await Promise.all([settlementsSummary(env), db(env).all(`SELECT substr(${DT('p.created_at')},1,7) AS mo, o.channel, SUM(p.total_tetri) AS s FROM sales p JOIN orders o ON o.id = p.order_id
-    WHERE o.channel IN ('wolt','glovo','bolt') AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY mo, o.channel`, from, to), db(env).all('SELECT id, commission_bp FROM channels')]);
+    WHERE o.channel IN ('wolt','glovo','bolt') AND COALESCE(o.is_test, 0) = 0 AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY mo, o.channel`, from, to), db(env).all('SELECT id, commission_bp FROM channels')]);
   const real = Object.fromEntries(sett.platforms.map((x) => [x.platform, x.real_rate_pct])); const cfg = Object.fromEntries(chs.map((c) => [c.id, c.commission_bp / 100]));
   const out = {}; out.by = {}; for (const r of rows) { const rate = real[r.channel] ?? cfg[r.channel] ?? 0; const v = Math.round((r.s * rate) / 100); out[r.mo] = (out[r.mo] || 0) + v; const b = out.by[r.mo] || (out.by[r.mo] = {}); b[r.channel] = (b[r.channel] || 0) + v; }
   Object.defineProperty(out, 'by', { enumerable: false }); return out;
@@ -2593,9 +2836,9 @@ on('GET', '/api/expenses/months', 'reports.view', async ({ env, url }) => {
   const mos = []; for (let m = 1; m <= 12; m++) { const mo = `${y}-${String(m).padStart(2, '0')}`; if (mo > cur) break; mos.push(mo); }
   await Promise.all(mos.map((mo) => materializeRecurring(env, mo)));
   const ex = await db(env).all(`SELECT substr(date,1,7) AS mo, category, SUM(amount_tetri) AS s FROM expenses WHERE deleted = 0 AND substr(date,1,4) = ? GROUP BY mo, category`, String(y));
-  const [pays, pf] = await Promise.all([Promise.all(mos.map((mo) => payMonth(env, mo).then((x) => x.full))), platFeesByMonth(env, `${y}-01-01`, `${y}-12-31`)]);
+  const [pays, pf, bfs] = await Promise.all([Promise.all(mos.map((mo) => payMonth(env, mo).then((x) => x.full))), platFeesByMonth(env, `${y}-01-01`, `${y}-12-31`), Promise.all(mos.map((mo) => bankFeesRange(env, `${mo}-01`, `${mo}-${String(monthDays(mo)).padStart(2, '0')}`).then((x) => x.total_tetri).catch(() => 0)))]);
   const months = mos.map((mo, i) => { const cats = {}; ex.filter((r) => r.mo === mo).forEach((r) => { cats[r.category] = r.s; });
-    const other = Object.values(cats).reduce((a, b) => a + b, 0); const plat = pf[mo] || 0; const by = (pf.by || {})[mo] || {}; return { month: mo, cats, payroll_tetri: pays[i], platform_tetri: plat, platform_wolt_tetri: by.wolt || 0, platform_glovo_tetri: by.glovo || 0, total_tetri: other + pays[i] + plat }; });
+    const other = Object.values(cats).reduce((a, b) => a + b, 0); const plat = pf[mo] || 0; const by = (pf.by || {})[mo] || {}; return { month: mo, cats, payroll_tetri: pays[i], platform_tetri: plat, platform_wolt_tetri: by.wolt || 0, platform_glovo_tetri: by.glovo || 0, bank_fees_tetri: bfs[i], total_tetri: other + pays[i] + plat + bfs[i] }; });
   return { year: y, months };
 });
 on('GET', '/api/pnl/months', 'reports.view', async ({ env, url }) => {
@@ -2605,7 +2848,7 @@ on('GET', '/api/pnl/months', 'reports.view', async ({ env, url }) => {
   const res = await Promise.all(mos.map((mo) => pnlRange(env, `${mo}-01`, `${mo}-${String(monthDays(mo)).padStart(2, '0')}`, { sett })));
   mos.forEach((mo, i) => rows.push({ month: mo, ...res[i].totals, kpi: res[i].kpi }));
   const tot = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
-  return { year: y, months: rows, totals: { revenue_tetri: tot('revenue_tetri'), net_revenue_tetri: tot('net_revenue_tetri'), cogs_tetri: tot('cogs_tetri'), waste_tetri: tot('waste_tetri'), meals_tetri: tot('meals_tetri'), inventory_tetri: tot('inventory_tetri'), platform_fees_tetri: tot('platform_fees_tetri'), fees_wolt_tetri: tot('fees_wolt_tetri'), fees_glovo_tetri: tot('fees_glovo_tetri'), labor_tetri: tot('labor_tetri'), expenses_tetri: tot('expenses_tetri'), profit_tetri: tot('profit_tetri'), orders: tot('orders') } };
+  return { year: y, months: rows, totals: { revenue_tetri: tot('revenue_tetri'), net_revenue_tetri: tot('net_revenue_tetri'), cogs_tetri: tot('cogs_tetri'), waste_tetri: tot('waste_tetri'), meals_tetri: tot('meals_tetri'), inventory_tetri: tot('inventory_tetri'), platform_fees_tetri: tot('platform_fees_tetri'), fees_wolt_tetri: tot('fees_wolt_tetri'), fees_glovo_tetri: tot('fees_glovo_tetri'), bank_fees_tetri: tot('bank_fees_tetri'), labor_tetri: tot('labor_tetri'), expenses_tetri: tot('expenses_tetri'), profit_tetri: tot('profit_tetri'), orders: tot('orders') } };
 });
 // Что ещё не заполнено, чтобы цифры были точными
 on('GET', '/api/setup-check', 'reports.view', async ({ env }) => {
@@ -3356,7 +3599,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm103';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm104';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4254,6 +4497,18 @@ async function migrate(env) {
       if (c && !c.active) st.unshift(D.stmt(`UPDATE products SET category_id = 'extras', archived = 1, active = 0 WHERE category_id = 'cat-fbc2'`), D.stmt(`DELETE FROM categories WHERE id = 'cat-fbc2'`));
       await D.batch(st);
       if (c && !c.active) await audit(env, null, 'category.purge', 'category', 'cat-fbc2', { name: c.name_ru }).catch(() => {}); }
+  }
+  { // 08.12.2026: поставщики (долги/оплаты) и банк (выписка TBC)
+    await D.run(`CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE, phone TEXT, items TEXT, n INTEGER NOT NULL DEFAULT 0, last_at TEXT)`);
+    for (const c of ['tin TEXT', 'iban TEXT', 'terms TEXT', 'note TEXT', 'active INTEGER NOT NULL DEFAULT 1']) await D.run('ALTER TABLE suppliers ADD COLUMN ' + c).catch(() => {});
+    await D.run(`CREATE TABLE IF NOT EXISTS sup_docs (id INTEGER PRIMARY KEY AUTOINCREMENT, supplier_id INTEGER NOT NULL, date TEXT NOT NULL, kind TEXT NOT NULL, amount_tetri INTEGER NOT NULL, method TEXT, invoice TEXT, note TEXT, source TEXT,
+      bank_tx_id INTEGER, cash_move_id INTEGER, staff_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')), deleted INTEGER NOT NULL DEFAULT 0)`);
+    await D.run(`CREATE TABLE IF NOT EXISTS bank_tx (id INTEGER PRIMARY KEY AUTOINCREMENT, ukey TEXT NOT NULL UNIQUE, date TEXT NOT NULL, amount_tetri INTEGER NOT NULL, currency TEXT NOT NULL DEFAULT 'GEL', partner TEXT, partner_iban TEXT, partner_tin TEXT,
+      descr TEXT, doc_no TEXT, kind TEXT NOT NULL DEFAULT 'unknown', ref TEXT, month TEXT, auto INTEGER NOT NULL DEFAULT 1, note TEXT, import_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+    await D.run(`CREATE TABLE IF NOT EXISTS bank_rules (key TEXT PRIMARY KEY, kind TEXT NOT NULL, ref TEXT, add_exp INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
+    await D.run(`CREATE TABLE IF NOT EXISTS bank_imports (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT (datetime('now')), staff_id INTEGER, file TEXT, rows INTEGER, added INTEGER, period_from TEXT, period_to TEXT, account TEXT)`);
+    await D.run('ALTER TABLE expenses ADD COLUMN bank_tx_id INTEGER').catch(() => {});
+    await D.run('ALTER TABLE platform_invoices ADD COLUMN paid_tx INTEGER').catch(() => {});
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
