@@ -3288,7 +3288,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm96';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm97';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4143,6 +4143,11 @@ async function migrate(env) {
     const done = await D.one(`SELECT value FROM settings WHERE key = 'chorizo_name1'`);
     if (!done) await D.batch([D.stmt(`UPDATE products SET name_ru = 'Чоризо', name_ka = 'ჩორიზო', name_en = 'Chorizo' WHERE id = 'chorizo'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_name1', '1') ON CONFLICT(key) DO NOTHING`)]);
+  }
+  { // и ингредиент на складе: «Пепперони чоризо» → «Чоризо»
+    const done = await D.one(`SELECT value FROM settings WHERE key = 'chorizo_ing1'`);
+    if (!done) await D.batch([D.stmt(`UPDATE ingredients SET name = replace(replace(replace(name, 'პეპერონი ჩორიზო', 'ჩორიზო'), 'Пепперони чоризо', 'Чоризо'), 'Pepperoni chorizo', 'Chorizo') WHERE name LIKE '%ჩორიზო%' OR name LIKE '%оризо%' OR name LIKE '%horizo%'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_ing1', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
