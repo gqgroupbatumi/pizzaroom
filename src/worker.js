@@ -1977,7 +1977,7 @@ on('POST', '/api/categories/:id/delete', 'menu.edit', async ({ env, me, params }
   return { ok: true, removed: prods.length };
 });
 // Удаление ингредиента: если он нигде не используется. С историей движений — скрывается (отчёты не ломаются), без истории — удаляется совсем.
-on('POST', '/api/ingredients/:id/delete', 'menu.edit', async ({ env, me, params }) => {
+on('POST', '/api/ingredients/:id/delete', 'menu.edit', async ({ env, me, params, body }) => {
   const D = db(env); const id = String(params.id);
   const ing = await D.one('SELECT * FROM ingredients WHERE id = ?', id); if (!ing) fail(404, 'not_found', 'Нет такого ингредиента');
   const [rec, par, pack, moves] = await Promise.all([
@@ -1989,7 +1989,10 @@ on('POST', '/api/ingredients/:id/delete', 'menu.edit', async ({ env, me, params 
   if (rec.length) where.push('в рецептах: ' + rec.map((r) => r.name_ru).join(', '));
   if (par.length) where.push('в заготовках: ' + par.map((r) => r.name.split(' · ').pop()).join(', '));
   if (pack.length) where.push('как упаковка: ' + pack.map((r) => r.name_ru).join(', '));
-  if (where.length) fail(409, 'in_use', 'Сначала уберите ингредиент ' + where.join('; '));
+  if (where.length && !(body && body.force)) fail(409, 'in_use', 'Сначала уберите ингредиент ' + where.join('; '));
+  if (where.length) { // человек подтвердил: «убрать отовсюду и удалить»
+    await D.batch([D.stmt('UPDATE products SET pack_ing = NULL WHERE pack_ing = ?', id), D.stmt('DELETE FROM recipes WHERE ingredient_id = ?', id), D.stmt('DELETE FROM ingredient_parts WHERE child_id = ?', id)]);
+    await notify(env, `🧾 Ингредиент «${ingName(ing.name)}» убран отовсюду перед удалением (${me.name}): ${where.join('; ')}`); }
   await D.run('UPDATE addons SET ingredient_id = NULL WHERE ingredient_id = ?', id).catch(() => {}); // добавка больше не списывает удалённый продукт
   let hide = !!moves.n;
   if (!hide) { // остались ссылки (техкарты старых скрытых блюд и т.п.) — тогда просто скрываем, удаление не должно «молча» не срабатывать

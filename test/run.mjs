@@ -440,6 +440,9 @@ const st9 = JSON.stringify((await api('GET', '/api/settings', null, manager)).da
 ok(!st9.includes('secret-token') && (await api('POST', '/api/tg/hook/zzz', { message: { chat: { id: 1 }, text: '/pin' } })).status === 403 && (await api('GET', '/api/owner/security', null, manager)).status === 403, 'токен бота не виден в настройках; чужой вызов бота отклонён; менеджер не видит безопасность владельца');
 DB.db.prepare("DELETE FROM secrets WHERE key='tg'").run();
 
+{ const cup = (await api('POST', '/api/ingredients', { name: 'Стакан тест', unit: 'pcs' }, manager)).data.id; DB.db.prepare("UPDATE products SET pack_ing = ? WHERE id = 'marg'").run(cup);
+  const d1 = await api('POST', `/api/ingredients/${cup}/delete`, {}, manager); const d2 = await api('POST', `/api/ingredients/${cup}/delete`, { force: true }, manager);
+  ok(d1.status === 409 && d2.status === 200 && !DB.db.prepare("SELECT pack_ing FROM products WHERE id = 'marg'").get().pack_ing, 'ингредиент-упаковку можно удалить: «убрать отовсюду и удалить»', [d1.data, d2.data]); }
 console.log('\n15g. Временно нет (нет у поставщика)');
 { const r0 = await api('POST', '/api/ingredients/mozz/out', { out: true }, manager); const pc0 = (await api('GET', '/api/public/catalog')).data;
   ok(r0.status === 200 && r0.data.stopped.length === 0 && pc0.products.find((p) => p.id === 'marg').in_stock === 1, 'отметка «нет у поставщика» без выбора — блюда продолжают продаваться');

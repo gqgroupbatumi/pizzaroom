@@ -2692,7 +2692,10 @@ document.addEventListener('click', (e) => {
         toast(r.archived ? L('Убрано из меню, история продаж сохранена', 'ამოღებულია მენიუდან, გაყიდვების ისტორია შენახულია') : L('Товар удалён', 'პროდუქტი წაიშალა')); }); }
     case 'iqClr': S.A.iq = ''; render(); { const e = document.getElementById('iq'); if (e) e.focus(); } return;
     case 'ingDel': { const i = m.data; if (!armed(b)) return; if (!confirm(L('Удалить ингредиент «' + i.name + '»?', 'წავშალოთ ინგრედიენტი „' + i.name + '“?'))) return;
-      return run(async () => { const r = await api('POST', `/api/ingredients/${encodeURIComponent(d.id)}/delete`); S.A.cat = await api('GET', '/api/catalog'); S.modal = null;
+      return run(async () => { let r; try { r = await api('POST', `/api/ingredients/${encodeURIComponent(d.id)}/delete`); }
+        catch (e) { if (!e || e.code !== 'in_use') throw e; // где-то ещё используется — показываем где и предлагаем убрать оттуда и удалить
+          if (!confirm(L('Этот ингредиент ещё указан:\n' + String(e.message || '').replace('Сначала уберите ингредиент ', '') + '\n\nОК — убрать его оттуда и удалить\nОтмена — ничего не менять', 'ინგრედიენტი ჯერ კიდევ მითითებულია:\n' + String(e.message || '') + '\n\nOK — ამოვიღოთ და წავშალოთ'))) return;
+          r = await api('POST', `/api/ingredients/${encodeURIComponent(d.id)}/delete`, { force: true }); } S.A.cat = await api('GET', '/api/catalog'); S.modal = null;
         toast(r.archived ? L('Ингредиент убран из списков, история сохранена', 'ინგრედიენტი ამოღებულია სიიდან, ისტორია შენახულია') : L('Ингредиент удалён', 'ინგრედიენტი წაიშალა')); }); }
     case 'ipAdd': m.data._pn = Math.max((m.data._parts || []).length, m.data._pn || 0) + 1; return render();
     case 'rcpNew': return receiptForm();
