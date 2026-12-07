@@ -746,7 +746,7 @@ function viewPos() {
   const has = lines.length > 0;
   const open = S.orders.filter((x) => x.status === 'open' || x.status === 'sent' || (x.channel === 'site' && !x.delivered_at) || inKitchen(x));
   return `${topBar()}<div class="pos ${S.stopMode ? 'stopmode' : ''}">
-  <section class="col left"><button class="b by" data-a="newOrder" style="height:50px">+ ახალი შეკვეთა</button><button class="b bw" data-a="today" style="height:42px">📋 დღის ისტორია</button><button class="b bw" data-a="cashSpend" style="height:42px">💸 ხარჯი სალაროდან</button>
+  <section class="col left"><button class="b by" data-a="newOrder" style="height:50px">+ ახალი შეკვეთა</button><button class="b bw" data-a="today" style="height:42px">📋 დღის ისტორია</button>${isBoss() ? '<button class="b bw" data-a="cashSpend" style="height:42px">💸 ხარჯი სალაროდან</button>' : ''}
     <h2>ღია შეკვეთები · ${open.length}</h2>${open.map(orderCard).join('') || '<span class="mut">ღია შეკვეთა არ არის</span>'}</section>
   <section class="col">
     <div class="chans">${['hall', 'delivery', 'wolt', 'glovo'].concat(o && o.channel === 'takeaway' ? ['takeaway'] : []).map((c) => `<button class="${(o ? o.channel : S.channel) === c ? 'on' : ''}" data-a="chan" data-c="${c}" ${o ? 'disabled' : ''}>${CH[c]}</button>`).join('')}</div>
