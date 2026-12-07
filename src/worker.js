@@ -2230,7 +2230,7 @@ async function payroll(env, month) {
     UNION ALL SELECT MIN(substr(datetime(opened_at,'+4 hours'),1,10)) FROM shifts WHERE COALESCE(is_test,0) = 0)`);
   const bizStart = (st && st.d) || tbDate(); const early = month < bizStart.slice(0, 7);
   const [people, revRow, tsAll, shAll, salesAll, adjAll, schAll] = await Promise.all([
-    D.all(`SELECT * FROM people WHERE (active = 1 AND ? = 0 AND substr(COALESCE(start_date, datetime(created_at,'+4 hours')),1,7) <= ?) OR id IN (SELECT person_id FROM payroll_adj WHERE month = ?) ORDER BY ${PRANK}, name`, early ? 1 : 0, month, month),
+    D.all(`SELECT * FROM people WHERE COALESCE(deleted, 0) = 0 AND ((active = 1 AND ? = 0 AND substr(COALESCE(start_date, datetime(created_at,'+4 hours')),1,7) <= ?) OR id IN (SELECT person_id FROM payroll_adj WHERE month = ?)) ORDER BY ${PRANK}, name`, early ? 1 : 0, month, month),
     // общий бонус: % от выручки месяца делится поровну между участниками (повара и кассиры)
     D.one(`SELECT COALESCE(SUM(total_tetri),0) AS s FROM sales WHERE strftime('%Y-%m', datetime(created_at,'+4 hours')) = ?`, month),
     D.all('SELECT * FROM timesheet WHERE month = ?', month),
@@ -2325,7 +2325,15 @@ on('POST', '/api/schedule/fill', 'payroll.manage', async ({ env, me, body }) => 
   await audit(env, me.id, 'schedule.fill', 'person', String(pid), { month, pattern: pat, from, to });
   return { ok: true };
 });
-on('GET', '/api/people', 'payroll.manage', async ({ env }) => db(env).all(`SELECT * FROM people ORDER BY active DESC, ${PRANK}, name`));
+on('GET', '/api/people', 'payroll.manage', async ({ env }) => db(env).all(`SELECT * FROM people WHERE COALESCE(deleted, 0) = 0 ORDER BY active DESC, ${PRANK}, name`));
+// удалить сотрудника из списка и зарплат. История (выплаты, премии, авансы прошлых месяцев) остаётся в отчётах
+on('POST', '/api/people/:id/delete', 'payroll.manage', async ({ env, me, params }) => {
+  const id = int(params.id, 'id'); const p = await db(env).one('SELECT id, name FROM people WHERE id = ?', id); if (!p) fail(404, 'not_found', 'Сотрудник не найден');
+  await db(env).run('UPDATE people SET deleted = 1, active = 0 WHERE id = ?', id);
+  await audit(env, me.id, 'people.delete', 'people', id, { name: p.name });
+  await notify(env, `🗑 Сотрудник удалён из списка: ${p.name} (${me.name})`);
+  return { ok: true };
+});
 on('POST', '/api/people', 'payroll.manage', async ({ env, me, body }) => {
   const name = String(body.name || '').trim().slice(0, 80); if (!name) fail(400, 'no_name', 'Введите имя');
   const type = ['month', 'day', 'hour'].includes(body.pay_type) ? body.pay_type : 'month';
@@ -3288,7 +3296,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm99';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm100';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4166,6 +4174,12 @@ async function migrate(env) {
         D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_rec1', '1') ON CONFLICT(key) DO NOTHING`));
       await D.batch(st);
     }
+  }
+  await D.run('ALTER TABLE people ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0').catch(() => {}); // удалённые сотрудники
+  { // 07.12.2026: владельцы (Анна Селиванова, Гиорги Катамадзе) — не сотрудники на зарплате, убираем из списка
+    const done = await D.one(`SELECT value FROM settings WHERE key = 'people_owners_rm1'`);
+    if (!done) await D.batch([D.stmt(`UPDATE people SET deleted = 1, active = 0 WHERE name LIKE '%Селиванова%' OR name LIKE '%Гиорги Катамадзе%' OR name LIKE '%Giorgi Katamadze%' OR name LIKE '%გიორგი ქათამაძე%'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('people_owners_rm1', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);

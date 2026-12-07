@@ -334,6 +334,10 @@ console.log('\n20. Зарплаты с налогами, расходы и пр�
 const mon = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7);
 let pid1 = (await api('POST', '/api/people', { name: 'Повар Леван', position: 'Повар', pay_type: 'month', pay_amount_tetri: 500000, pay_is_net: false }, owner)).data.id;
 let pid2 = (await api('POST', '/api/people', { name: 'Кассир Нино', position: 'Кассир', pay_type: 'day', pay_amount_tetri: 6000, pay_is_net: true }, owner)).data.id;
+{ const tmp = (await api('POST', '/api/people', { name: 'Временный Тест', pay_type: 'month', pay_amount_tetri: 100000 }, owner)).data.id;
+  ok((await api('POST', '/api/people/' + tmp + '/delete', {}, owner)).status === 200, 'сотрудника можно удалить');
+  ok(!(await api('GET', '/api/people', null, owner)).data.some((x) => x.id === tmp), 'удалённый сотрудник пропал из списка');
+  ok(!(await api('GET', '/api/payroll', null, owner)).data.people.some((x) => x.id === tmp), 'и из зарплат'); }
 await api('POST', '/api/timesheet', { person_id: pid2, month: mon, days: 25 }, owner);
 await api('POST', '/api/payroll/adj', { person_id: pid1, month: mon, kind: 'advance', amount_tetri: 100000 }, owner);
 let prl = (await api('GET', '/api/payroll?month=' + mon, null, owner)).data;
@@ -343,7 +347,7 @@ ok(lev.to_pay_tetri === 292000, 'с учётом аванса 1000 ₾ к вып
 ok(nin.net === 150000 && nin.days === 25, 'дневная ставка «на руки» 60 ₾ × 25 дней = ровно 1500 ₾ на руки, налоги досчитаны сверху', nin);
 ok((await api('GET', '/api/payroll?month=' + mon, null, cashier2)).status === 403, 'кассир не видит зарплаты');
 ok(prl.people.filter((x) => x.share_pool).length === 7 && prl.pool.share_tetri === Math.floor(Math.round(prl.pool.revenue_tetri / 100) / 7) && (() => { const ia = prl.people.find((x) => x.name === 'Ия'); const a = 140000 + prl.pool.share_tetri; const g0 = Math.round(a / 0.8); return Math.abs(ia.net - (a - Math.round(a * 0.02))) <= 1 && ia.gross === g0 && ia.pension_er === Math.round(g0 * 0.02) && ia.pension_emp === Math.round(g0 * 0.02); })(), 'персонал внесён: 7 человек делят 1% выручки; повар: (1400 + доля) − 2% на руки; пенсия 2%+2% от начисленного (по закону)', prl.pool);
-ok(prl.people.find((x) => x.name === 'Нани').net === 88200 && (() => { const n = prl.people.find((x) => x.name === 'Нани'); return n.gross === 112500 && n.pension_emp === 2250 && n.pension_er === 2250 && n.income_tax === 22050 && n.employer_cost === 114750; })() && prl.people.find((x) => x.name === 'Гиорги Катамадзе').owner, 'уборщица 900 чистыми: начислено 1125, на руки 882, пенсия 22,50+22,50 (2% от начисленного), подоходный 220,50, обходится 1147,50; владельцы отмечены');
+ok(prl.people.find((x) => x.name === 'Нани').net === 88200 && (() => { const n = prl.people.find((x) => x.name === 'Нани'); return n.gross === 112500 && n.pension_emp === 2250 && n.pension_er === 2250 && n.income_tax === 22050 && n.employer_cost === 114750; })() && !prl.people.some((x) => x.name === 'Гиорги Катамадзе' || x.name === 'Анна Селиванова'), 'уборщица 900 чистыми: начислено 1125, на руки 882, пенсия 22,50+22,50 (2% от начисленного), подоходный 220,50, обходится 1147,50; владельцев в зарплатах нет');
 await api('POST', '/api/recurring', { name: 'Аренда Batumi Mall', category: 'rent', amount_tetri: 300000, vat_included: true, day: 1 }, manager);
 await api('POST', '/api/expenses', { date: mon + '-01', category: 'utilities', amount_tetri: 47200, supplier: 'Энерго-Про' }, manager);
 const exl = (await api('GET', '/api/expenses?month=' + mon, null, manager)).data;
