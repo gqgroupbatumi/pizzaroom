@@ -276,7 +276,8 @@ const RM_ONLY_CHANNELS = ['wolt', 'glovo', 'bolt']; // платформы: то�
 const NO_REMOVE = /тест|dough|ცომ|коробк|box|ყუთ|пакет|bag|салфет/i;
 const ingNm = (n) => { const p = String(n || '').split(' · ').map((x) => x.trim()); const ka = p.find((x) => /[\u10A0-\u10FF]/.test(x)); const ru = p.find((x) => !/[\u10A0-\u10FF]/.test(x)); const cl = (x) => String(x || '').replace(/\s*\(.*?\)\s*/g, ' ').trim(); return { ru: cl(ru || ka), ka: cl(ka || ru) }; };
 async function removables(env, productId) {
-  return (await db(env).all('SELECT r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id WHERE r.product_id = ? ORDER BY r.qty DESC', productId))
+  // убрать можно только то, что владелец отметил «можно убрать» (лук, грибы, халапеньо, маслины…): сыр, соус, тесто, пепперони — нельзя
+  return (await db(env).all('SELECT r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id WHERE r.product_id = ? AND COALESCE(i.removable, 0) = 1 ORDER BY r.qty DESC', productId))
     .filter((r) => !NO_REMOVE.test(r.name) && r.unit !== 'pcs').map((r) => Object.assign({ ing: r.ing, g: r.g }, ingNm(r.name)));
 }
 // проверяем и «замораживаем» выбор: граммы и цены сохраняются в заказе, чтобы история не менялась при правке добавок
@@ -1922,7 +1923,7 @@ async function unitCosts(env, ids) {
 async function addonsInfo(env, all) {
   const addons = await db(env).all(`SELECT a.*, i.name AS ing_name, i.cost_per_1000_tetri FROM addons a LEFT JOIN ingredients i ON i.id = a.ingredient_id ${all ? '' : 'WHERE a.active = 1'} ORDER BY a.sort, a.name_ru`);
   for (const a of addons) a.cost_tetri = Math.round(a.grams * (a.cost_per_1000_tetri || 0) / 1000);
-  const rows = await db(env).all(`SELECT r.product_id, r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id JOIN products p ON p.id = r.product_id WHERE p.category_id = 'pizza' AND p.archived = 0 ORDER BY r.qty DESC`);
+  const rows = await db(env).all(`SELECT r.product_id, r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id JOIN products p ON p.id = r.product_id WHERE p.category_id = 'pizza' AND COALESCE(i.removable, 0) = 1 AND p.archived = 0 ORDER BY r.qty DESC`);
   const rm = {}; for (const r of rows) if (!NO_REMOVE.test(r.name) && r.unit !== 'pcs') (rm[r.product_id] = rm[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name)));
   return { addons: all ? addons : addons.map((a) => ({ id: a.id, name_ru: a.name_ru, name_ka: a.name_ka, name_en: a.name_en, price_tetri: a.price_tetri })), rm, channels: MOD_CHANNELS };
 }
@@ -2021,10 +2022,12 @@ on('POST', '/api/ingredients', 'menu.edit', async ({ env, me, body }) => {
     for (const x of L) if (!(x.q > 0 && x.q <= 1e7)) fail(400, 'bad_unit', 'Укажите, сколько г / мл / шт в единице «' + x.n + '»');
     bu = JSON.stringify(L);
   }
+  const remv = body.removable != null ? (body.removable ? 1 : 0) : (old ? old.removable || 0 : 0);
   const shelf = body.shelf_days != null && body.shelf_days !== '' ? Math.max(0, Math.min(3650, Math.round(Number(body.shelf_days) || 0))) : (old ? old.shelf_days || 0 : 0);
   await D.run(`INSERT INTO ingredients (id, name, unit, cost_per_1000_tetri, min_stock, buy_units, shelf_days) VALUES (?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET name = excluded.name, unit = excluded.unit, cost_per_1000_tetri = excluded.cost_per_1000_tetri, min_stock = excluded.min_stock, buy_units = excluded.buy_units, shelf_days = excluded.shelf_days`,
     id, name, unit, cost, int(body.min_stock ?? 0, 'min_stock'), bu, shelf);
+  if (!old || remv !== (old.removable || 0)) await D.run('UPDATE ingredients SET removable = ? WHERE id = ?', remv, id);
   if (Array.isArray(body.parts)) {
     const all = new Set((await D.all('SELECT id FROM ingredients')).map((r) => r.id)); const seen = new Set();
     const P = body.parts.map((x) => ({ c: String(x && x.child_id || ''), q: Math.round(Number(x && x.qty_per_1000) * 100) / 100 })).filter((x) => x.c && x.q > 0 && !seen.has(x.c) && seen.add(x.c));
@@ -3175,7 +3178,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm87';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm88';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -3928,6 +3931,15 @@ async function migrate(env) {
         subs: (t.subs || []).map((x) => Object.assign({}, x, { role: x.role || (/линд|linda|ლინდ/i.test(x.name || '') ? 'watch' : 'confirm') })) }));
       if (t.subcode === 'afb89a31816d') { const t2 = (await secretGet(env, 'tg')) || {}; await secretSet(env, 'tg', Object.assign({}, t2, { subcodes: [...(t2.subcodes || []), { code: 'afb89a31816d', at: t.subcode_at, role: 'watch' }] })); } }
       await D.run(`INSERT INTO settings (key, value) VALUES ('tg_roles_v', '1') ON CONFLICT(key) DO NOTHING`); } }
+  { // «без …»: только отмеченные ингредиенты (лук, грибы, халапеньо, маслины); платные добавки без пепперони и ветчины
+    await D.run('ALTER TABLE ingredients ADD COLUMN removable INTEGER NOT NULL DEFAULT 0').catch(() => {});
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'rm_v1'`).catch(() => null);
+    if (!f) { const ing = await D.all(`SELECT id, name, unit FROM ingredients`).catch(() => []);
+      const ok = ing.filter((i) => i.unit !== 'ml' && i.id !== 'olive_oil' && /ხახვ|лук|onion|შამპინიონ|шампиньон|гриб|mushroom|სოკო|ჯალაპენო|ხალაპენიო|халапеньо|jalape|ზეთისხილ|маслин|оливки|olive/i.test(i.name));
+      await D.batch([...ok.map((i) => D.stmt('UPDATE ingredients SET removable = 1 WHERE id = ?', i.id)),
+        D.stmt(`UPDATE addons SET active = 0 WHERE id IN ('pepperoni', 'ham')`),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('rm_v1', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {}); }
+  }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
