@@ -746,7 +746,7 @@ function viewPos() {
   const has = lines.length > 0;
   const open = S.orders.filter((x) => x.status === 'open' || x.status === 'sent' || (x.channel === 'site' && !x.delivered_at) || inKitchen(x));
   return `${topBar()}<div class="pos ${S.stopMode ? 'stopmode' : ''}">
-  <section class="col left"><button class="b by" data-a="newOrder" style="height:50px">+ ახალი შეკვეთა</button><button class="b bw" data-a="today" style="height:42px">📋 დღის ისტორია</button>
+  <section class="col left"><button class="b by" data-a="newOrder" style="height:50px">+ ახალი შეკვეთა</button><button class="b bw" data-a="today" style="height:42px">📋 დღის ისტორია</button><button class="b bw" data-a="cashSpend" style="height:42px">💸 ხარჯი სალაროდან</button>
     <h2>ღია შეკვეთები · ${open.length}</h2>${open.map(orderCard).join('') || '<span class="mut">ღია შეკვეთა არ არის</span>'}</section>
   <section class="col">
     <div class="chans">${['hall', 'delivery', 'wolt', 'glovo'].concat(o && o.channel === 'takeaway' ? ['takeaway'] : []).map((c) => `<button class="${(o ? o.channel : S.channel) === c ? 'on' : ''}" data-a="chan" data-c="${c}" ${o ? 'disabled' : ''}>${CH[c]}</button>`).join('')}</div>
@@ -2340,6 +2340,14 @@ function viewTaxes() {
   <div class="note" style="background:#EFE6D2">${L('Налог на прибыль 15% платится только когда компания выплачивает дивиденды владельцам (эстонская модель). Если выплат дивидендов в месяце не было — его нет.', 'მოგების გადასახადი 15% — მხოლოდ დივიდენდის გაცემისას.')}</div>
   <span class="mut" style="font-size:12px">${L('Напоминание с суммами придёт в Telegram 10-го и 14-го числа.', 'შეხსენება Telegram-ში 10 და 14 რიცხვში.')}</span>`;
 }
+// 💸 расход наличными из кассы (такси, мелочь) — с кассы и из админки; сразу в «Расходы за месяц»
+const CXC = () => [['transport', L('Такси / транспорт', 'ტაქსი / ტრანსპორტი')], ['cleaning', L('Хозтовары', 'სამეურნეო')], ['packaging', L('Упаковка', 'შეფუთვა')], ['repairs', L('Ремонт', 'რემონტი')], ['phone', L('Телефон', 'ტელეფონი')], ['windows', L('Мойка окон', 'ფანჯრების წმენდა')], ['marketing', L('Реклама', 'რეკლამა')], ['other', L('Другое', 'სხვა')]];
+function cashSpendForm() { S.modal = { type: 'form', data: { cat: 'transport' }, html: () => `<h3>💸 ${L('Расход наличными из кассы', 'ხარჯი სალაროდან ნაღდით')}</h3>
+  <div class="row wrap" style="gap:6px">${CXC().map(([k, n]) => `<button class="b ${S.modal.data.cat === k ? 'bd' : 'bw'} sm" data-a="csCat" data-k="${k}">${n}</button>`).join('')}</div>
+  <label class="l">${L('Сумма, ₾', 'თანხა, ₾')}<input class="f" id="cs_amt" inputmode="decimal"></label>
+  <label class="l">${L('За что (обязательно)', 'რისთვის (სავალდებულო)')}<input class="f" id="cs_note" placeholder="${L('напр.: такси за продуктами', 'მაგ.: ტაქსი პროდუქტებისთვის')}"></label>
+  <div class="note">${L('Деньги спишутся из кассы и сразу попадут в «Расходы за месяц». Владельцу придёт сообщение.', 'თანხა ჩამოიჭრება სალაროდან და მოხვდება თვიურ ხარჯებში. მფლობელს მოუვა შეტყობინება.')}</div>
+  <div class="row"><button class="b bo" style="flex:1" data-a="mClose">${L('Отмена', 'გაუქმება')}</button><button class="b bd" style="flex:1" data-a="csGo">${L('Записать', 'ჩაწერა')}</button></div>` }; render(); }
 function viewPayroll() {
   if (S.A.payR) return viewPayrollRange();
   if (S.A.payTx == null) { try { S.A.payTx = localStorage.getItem('pr_payTx') === '1'; } catch (e) { S.A.payTx = false; } }
@@ -2757,6 +2765,11 @@ document.addEventListener('click', (e) => {
     case 'accept': return accept(S.orders.find((o) => o.id === Number(d.id)));
     case 'reject': S.modal = { type: 'reject', id: Number(d.id) }; return render();
     case 'rGo': { const reason = val('reason'); const id = m.id; if (reason.trim().length < 3) return toast(ERR_KA.no_reason); S.modal = null; return run(async () => { await api('POST', `/api/orders/${id}/cancel`, { reason }); if (S.orderId === id) newOrder(); await loadOrders(); }); }
+    case 'cashSpend': return cashSpendForm();
+    case 'csCat': { const n = val('cs_amt'), t = val('cs_note'); S.modal.data.cat = d.k; render(); const a1 = document.getElementById('cs_amt'), a2 = document.getElementById('cs_note'); if (a1) a1.value = n; if (a2) a2.value = t; return; }
+    case 'csGo': { const amt = Math.round(Number(String(val('cs_amt')).replace(',', '.')) * 100), note = val('cs_note').trim(), cat = S.modal.data.cat;
+      if (!(amt > 0)) return toast(L('Укажите сумму', 'მიუთითეთ თანხა')); if (!note) return toast(L('Напишите, за что заплатили', 'დაწერეთ რისთვის'));
+      return run(async () => { await api('POST', '/api/cash/spend', { amount_tetri: amt, note, category: cat }); S.modal = null; if (S.view === 'admin' && S.atab === 'cash') S.A.cash = await api('GET', '/api/cash'); toast(L('Записано: расход из кассы', 'ჩაიწერა: ხარჯი სალაროდან')); }); }
     case 'today': return run(async () => { S.modal = { type: 'today', d: await api('GET', '/api/pos/today') }; });
     case 'stage': return stage(S.orders.find((o) => o.id === Number(d.id)), d.st);
     case 'chan': return setChannel(d.c);
@@ -3073,7 +3086,7 @@ document.addEventListener('click', (e) => {
       const body = { on: true, reason: val('dp_r'), note: val('dp_n'), until };
       return run(async () => { const r = await api('POST', '/api/delivery/pause', body); S.A.dp = r.dpause; S.modal = null; toast(L('Доставка на паузе — на сайте объявление и только самовывоз', 'მიტანა შეჩერდა — საიტზე მხოლოდ გატანა')); }); }
     case 'dpOn': return run(async () => { await api('POST', '/api/delivery/pause', { on: false }); S.A.dp = null; toast(L('Доставка снова работает — на сайте уже видно', 'მიტანა ისევ მუშაობს')); });
-    case 'cashMove': { const k = d.k; const K = { owner: L('Забрал владелец', 'მფლობელმა აიღო'), bank: L('Сдано в банк', 'ჩაბარდა ბანკში'), expense: L('Оплачено наличными (расход)', 'გადახდილია ნაღდით'), courier: L('Выдано курьеру на сдачу', 'კურიერს მიეცა'), in: L('Внесено в кассу (размен)', 'შეტანილია სალაროში') };
+    case 'cashMove': { const k = d.k; if (k === 'expense') return cashSpendForm(); const K = { owner: L('Забрал владелец', 'მფლობელმა აიღო'), bank: L('Сдано в банк', 'ჩაბარდა ბანკში'), expense: L('Оплачено наличными (расход)', 'გადახდილია ნაღდით'), courier: L('Выдано курьеру на сдачу', 'კურიერს მიეცა'), in: L('Внесено в кассу (размен)', 'შეტანილია სალაროში') };
       S.modal = { type: 'form', data: { k }, html: () => `<h3>💵 ${K[k]}</h3><label class="l">${L('Сумма, ₾', 'თანხა, ₾')}<input class="f" id="cm_amt" inputmode="decimal" ${k === 'owner' || k === 'bank' ? `value="${(Math.max(0, S.A.cash.now.tetri) / 100).toFixed(2)}"` : ''}></label>
         <label class="l">${L('Комментарий', 'კომენტარი')}<input class="f" id="cm_note" placeholder="${k === 'bank' ? L('номер квитанции банка', 'ბანკის ქვითრის ნომერი') : k === 'expense' ? L('за что заплатили', 'რისთვის') : ''}"></label>
         <div class="note">${L('В кассе по программе', 'სალაროში პროგრამით')}: ${money(S.A.cash.now.tetri)}. ${L('Вам придёт сообщение в Telegram.', 'Telegram-ში მოგივათ შეტყობინება.')}</div>

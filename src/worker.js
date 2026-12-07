@@ -1425,6 +1425,23 @@ on('GET', '/api/cash', 'payroll.manage', async ({ env }) => {
   const lastOut = moves.find((m) => m.kind === 'owner' || m.kind === 'bank');
   return { now, conf, moves, last_out: lastOut || null, kinds: CASH_KINDS, alert: now.tetri >= conf.alert_tetri };
 });
+// Расход наличными из кассы (такси, мелкие покупки…): уменьшает кассу И сразу попадает в «Расходы за месяц» с категорией.
+// Кассир может с кассы (до 200 ₾, комментарий обязателен), владелец/менеджер — без лимита. Владельцу — Telegram.
+const CASH_EXP_CATS = ['transport', 'cleaning', 'packaging', 'repairs', 'marketing', 'phone', 'windows', 'other'];
+on('POST', '/api/cash/spend', 'order.create', async ({ env, me, body }) => {
+  const cat = CASH_EXP_CATS.includes(body.category) ? body.category : fail(400, 'bad_category', 'Выберите, на что потратили');
+  const amt = int(body.amount_tetri, 'amount_tetri'); if (amt <= 0) fail(400, 'bad_amount', 'Сумма должна быть больше нуля');
+  const note = String(body.note || '').trim().slice(0, 160); if (!note) fail(400, 'no_note', 'Напишите, за что заплатили');
+  const boss = ['owner', 'admin', 'manager'].includes(me.role); if (!boss && amt > 20000) fail(403, 'too_big', 'С кассы кассир может выдать до 200 ₾. Больше — через администратора');
+  const now = await cashNow(env); if (amt > now.tetri + 100) fail(400, 'too_much', `В кассе по программе только ${(now.tetri / 100).toFixed(2)} ₾`);
+  const D = db(env);
+  const ex = await D.run('INSERT INTO expenses (date, category, amount_tetri, vat_included, supplier, note, created_by) VALUES (?,?,?,?,?,?,?)', tbDate(), cat, amt, 0, note, 'наличными из кассы', me.id);
+  const r = await D.run('INSERT INTO cash_moves (kind, amount_tetri, staff_id, shift_id, note) VALUES (?,?,?,?,?)', 'expense', amt, me.id, now.basis === 'open_shift' ? now.shift_id : null, note + ' · расход №' + ex.last_row_id);
+  await audit(env, me.id, 'cash.spend', 'cash', r.last_row_id, { amount_tetri: amt, category: cat, note, expense_id: ex.last_row_id });
+  const after = await cashNow(env);
+  await notify(env, `💸 Расход из кассы: ${(amt / 100).toFixed(2)} ₾ — ${note} (${me.name}). В кассе теперь ${(after.tetri / 100).toFixed(2)} ₾.`);
+  return { ok: true, now: after, expense_id: ex.last_row_id };
+});
 on('POST', '/api/cash/move', 'payroll.manage', async ({ env, me, body }) => {
   const kind = String(body.kind || ''); if (!CASH_KINDS[kind]) fail(400, 'bad_kind', 'Выберите, что сделали с деньгами');
   let amt = int(body.amount_tetri, 'amount_tetri'); if (amt <= 0) fail(400, 'bad_amount', 'Сумма должна быть больше нуля');

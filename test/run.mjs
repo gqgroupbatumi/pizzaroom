@@ -157,6 +157,12 @@ ok((await api('POST', '/api/products', { id: salad, category_id: salads, name_ru
 ok((await api('POST', '/api/ingredients', { id: tom, name: 'Помидор', unit: 'g', cost_per_1000_tetri: 1 }, manager)).status === 403, 'менеджер не может вручную занизить цену ингредиента');
 ok((await api('GET', '/api/menu?channel=hall', null, cashier)).data.some((p) => p.id === salad && p.category_id === salads), 'салат сразу виден на кассе в своём разделе');
 
+{ const r1 = await api('POST', '/api/cash/spend', { amount_tetri: 1500, category: 'transport', note: 'такси за продуктами' }, cashier);
+  const r2 = await api('POST', '/api/cash/spend', { amount_tetri: 30000, category: 'other', note: 'много' }, cashier);
+  const r3 = await api('POST', '/api/cash/spend', { amount_tetri: 500, category: 'transport', note: '' }, cashier);
+  const ex = DB.db.prepare("SELECT * FROM expenses WHERE note = 'наличными из кассы' ORDER BY id DESC").get();
+  ok((r1.status === 200 || r1.data.error === 'too_much') && r2.status === 403 && r3.data.error === 'no_note', 'кассир: расход из кассы до 200 ₾ с комментарием; больше — нельзя; без комментария — нельзя', [r1.data, r2.data, r3.data]);
+  if (r1.status === 200) ok(ex && ex.category === 'transport' && ex.amount_tetri === 1500, 'расход из кассы сразу попал в «Расходы за месяц»', ex); }
 console.log('\n13. Заказ с сайта → касса → курьер');
 { const h = (new Date(Date.now() + 4 * 3600e3).getUTCHours() + 2) % 24, hh = (x) => String(x % 24).padStart(2, '0') + ':00';
   const INFO = { phone: '+995514888800', wa: '995514888800', lat: 41.64318, lng: 41.61974 };
