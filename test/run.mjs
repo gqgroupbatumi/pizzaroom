@@ -965,7 +965,7 @@ console.log('\n— Онлайн-оплата картой (банк — загл
     globalThis.fetch = async (u, opt = {}) => { u = String(u); if (!u.startsWith('https://pay.flitt.com/')) return prev(u, opt);
       const q = JSON.parse(opt.body).request; const J = (r) => new Response(JSON.stringify({ response: r }), { status: 200 });
       if (String(q.merchant_id) !== '1549901' || sig('test', q) !== q.signature) { badSig++; return J({ response_status: 'failure', error_code: 1014, error_message: 'Invalid signature' }); }
-      if (u.endsWith('/checkout/url')) { FL[q.order_id] = { st: 'created', amount: q.amount, q }; return J({ response_status: 'success', checkout_url: 'https://pay.flitt.com/merchants/x/default/index.html?token=' + q.order_id }); }
+      if (u.endsWith('/checkout/url')) { FL[q.order_id] = { st: 'created', amount: q.amount, q }; return J({ response_status: 'success', checkout_url: 'https://pay.flitt.com/merchants/x/default/index.html?token=' + (q.order_id.slice(2).toLowerCase() + 'f'.repeat(40)).slice(0, 40) }); }
       if (u.endsWith('/status/order_id')) { const o = FL[q.order_id]; return o ? J({ response_status: 'success', order_status: o.st, amount: String(o.amount), actual_amount: o.st === 'approved' ? String(o.amount) : '', reversal_amount: o.rev || '0' }) : J({ response_status: 'failure', error_code: 1002, error_message: 'Order not found' }); }
       if (u.endsWith('/reverse/order_id')) { FL[q.order_id].st = 'reversed'; FL[q.order_id].rev = String(q.amount); return J({ response_status: 'success', reverse_status: 'approved', reversal_amount: String(q.amount) }); }
       return J({ response_status: 'failure', error_message: 'unknown' }); };
@@ -988,6 +988,11 @@ console.log('\n— Онлайн-оплата картой (банк — загл
     ok((await api('PUT', '/api/paygw', { on: true }, owner)).data.on === true, 'Flitt включён');
     CLIENT_IP = '198.51.100.81'; const r = await api('POST', '/api/public/order', base);
     ok(r.status === 200 && r.data.pay_url.startsWith('https://pay.flitt.com/'), 'Flitt: клиента ведём на страницу Flitt', r.data);
+    ok(/^[a-f0-9]{40}$/.test(r.data.pay_token || ''), 'Flitt: есть токен для формы оплаты прямо на сайте', r.data);
+    ok((await api('GET', '/api/public/settings')).data.online.embed === false, 'форма на сайте по умолчанию выключена — клиент идёт на страницу банка');
+    ok((await api('PUT', '/api/paygw', { embed: true }, manager)).status === 403 && (await api('PUT', '/api/paygw', { embed: true }, owner)).status === 200 && (await api('GET', '/api/public/settings')).data.online.embed === true, 'форму на сайте включает только владелец');
+    ok((await api('GET', '/api/public/order/' + r.data.token)).data.pay_token === r.data.pay_token, 'в «Мои заказы» кнопка «Оплатить картой» открывает ту же форму');
+    await api('PUT', '/api/paygw', { embed: false }, owner);
     const ref = Object.keys(FL).pop(); ok(FL[ref].amount === r.data.total_tetri && FL[ref].q.currency === 'GEL' && FL[ref].q.lang === 'ru', 'Flitt: сумма в тетри, GEL, язык клиента');
     FL[ref].st = 'approved'; await api('POST', '/api/pay/cb?ref=' + ref, {});
     ok((await api('GET', '/api/public/order/' + r.data.token)).data.pay === 'paid', 'Flitt: оплата подтверждена');

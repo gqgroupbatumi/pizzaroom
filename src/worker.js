@@ -1068,7 +1068,7 @@ on('GET', '/api/public/settings', null, async ({ env }) => {
   const S = await getSettings(env); const p = await activePromo(env, 'site');
   const ap = await db(env).one(`SELECT value FROM settings WHERE key = 'site_apps'`);
   const gw = await payGw(env); const co = S.company || {};
-  return { season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
+  return { season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null, embed: !!(gw.on && gw.bank === 'flitt' && gw.embed) }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
 });
 
 // ссылки на приложение на сайте (приложение принимает только доставку — когда её нет, ссылки прячем)
@@ -2966,7 +2966,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   const o = await loadOrder(env, id);
   if (online) { // сначала оплата в банке; касса и Telegram узнают о заказе только после подтверждения оплаты
     try { const r = await payStart(env, request, { orderId: id, amount: o.total_tetri, lang: o.lang, desc: 'Pizza Room order ' + id, back: '/?paid=' + token.slice(0, 8) });
-      return { id, token, total_tetri: o.total_tetri, pay_url: r.url };
+      return { id, token, total_tetri: o.total_tetri, pay_url: r.url, ...(r.token ? { pay_token: r.token } : {}) };
     } catch (e) {
       await D.run(`UPDATE orders SET pay_state = 'failed', status = 'cancelled', cancelled_at = ?, cancel_reason = 'Онлайн-оплата: банк не открыл оплату' WHERE id = ?`, isoNow(), id);
       console.error('pay_start', e && e.message); fail(502, 'pay_failed', 'Не удалось открыть оплату картой. Попробуйте ещё раз или выберите оплату при получении');
@@ -3024,7 +3024,7 @@ on('GET', '/api/public/order/:token', null, async ({ env, params }) => {
   const items = await db(env).all('SELECT oi.qty, oi.product_id, oi.unit_price_tetri, p.name_ru, p.name_en, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? AND qty > 0', o.id);
   const full = withTotals(Object.assign({}, o, { items }));
   return { id: o.id, status: st, pay: o.pay_on === 'online' ? ({ created: 'pending', paid: 'paid', failed: 'failed', refunded: 'refunded' }[opay && opay.status] || o.pay_state || 'pending') : null, mode: o.mode, want_at: o.want_at, created_at: o.created_at, accepted_at: o.accepted_at || o.tg_ack_at || null, cooking_at: o.cooking_at, ready_at: o.ready_at, travel: Number(S.delivery.travel) || 20, out_at: o.out_at, delivered_at: o.delivered_at,
-    tmin: S.delivery.tmin, tmax: S.delivery.tmax, total_tetri: full.total_tetri, ...(opay && opay.status === 'created' && o.status === 'open' ? { pay_url: opay.pay_url || null, pay_until: new Date(Date.parse(opay.created_at.replace(' ', 'T') + 'Z') + PAY_TTL_MIN * 60e3).toISOString() } : {}), items, lat: o.lat, lng: o.lng, courier_lat: o.courier_lat, courier_lng: o.courier_lng };
+    tmin: S.delivery.tmin, tmax: S.delivery.tmax, total_tetri: full.total_tetri, ...(opay && opay.status === 'created' && o.status === 'open' ? { pay_url: opay.pay_url || null, pay_token: (/[?&]token=([a-f0-9]{40})(?:&|$)/i.exec(opay.pay_url || '') || [])[1] || null, pay_until: new Date(Date.parse(opay.created_at.replace(' ', 'T') + 'Z') + PAY_TTL_MIN * 60e3).toISOString() } : {}), items, lat: o.lat, lng: o.lng, courier_lat: o.courier_lat, courier_lng: o.courier_lng };
 });
 
 // Этапы заказа: у неоплаченных — в колонках заказа, у оплаченных (заказ «заморожен») — в order_stages. Собираем вместе.
@@ -4193,7 +4193,8 @@ const BANKS = {
       return 'ok'; },
     async create(g, tok, x) {
       const r = await BANKS.flitt.call(g, 'checkout/url', { order_id: x.ref, order_desc: String(x.desc || 'Pizza Room').slice(0, 1024), amount: x.amount, currency: 'GEL', response_url: x.returnUrl, server_callback_url: x.callbackUrl, lang: ['ka', 'ru', 'en'].includes(x.lang) ? x.lang : 'en', lifetime: PAY_TTL_MIN * 60 });
-      if (!r.checkout_url) throw new HttpError(502, 'bank_error', 'Flitt не вернул ссылку на оплату'); return { ext: x.ref, url: r.checkout_url };
+      if (!r.checkout_url) throw new HttpError(502, 'bank_error', 'Flitt не вернул ссылку на оплату');
+      const t = /[?&]token=([a-f0-9]{40})(?:&|$)/i.exec(r.checkout_url); return { ext: x.ref, url: r.checkout_url, token: t ? t[1] : null }; // токен — для формы оплаты прямо на нашем сайте
     },
     async status(g, tok, ext) {
       const r = await BANKS.flitt.call(g, 'status/order_id', { order_id: ext }); const s = String(r.order_status || '');
@@ -4232,7 +4233,7 @@ async function payStart(env, request, { orderId, amount, lang, desc, back }) {
     const x = await B.create(g, tok, { amount, ref, lang, desc, returnUrl: o + back, callbackUrl: o + '/api/pay/cb?ref=' + ref });
     if (!/^https:\/\//i.test(String(x.url || ''))) throw new Error('bank returned a non-https payment page');
     await db(env).run('UPDATE online_pays SET ext_id = ?, pay_url = ? WHERE id = ?', x.ext, x.url, pid);
-    return { pid, ref, url: x.url };
+    return { pid, ref, url: x.url, token: x.token || null };
   } catch (e) { await db(env).run(`UPDATE online_pays SET status = 'failed', note = ? WHERE id = ?`, String(e && e.message || e).slice(0, 200), pid); throw e; }
 }
 // спросить банк и записать итог. Возвращает актуальную строку платежа.
@@ -4295,7 +4296,7 @@ on('GET', '/api/paygw', 'settings.edit', async ({ env, me, request }) => {
   ownerOnly(me); const g = await payGw(env); const o = payOrigin(request);
   const list = await db(env).all(`SELECT p.*, o.customer_name, o.status AS order_status FROM online_pays p LEFT JOIN orders o ON o.id = p.order_id ORDER BY p.id DESC LIMIT 60`);
   const S = await getSettings(env); const c = S.company || {};
-  return { locked: gwLocked(g), bank: g.bank, client_id: g.client_id, has_secret: !!g.client_secret, has_apikey: !!g.apikey, on: !!g.on && gwReady(g), ready: gwReady(g), checked: g.checked || null,
+  return { locked: gwLocked(g), embed: !!g.embed, bank: g.bank, client_id: g.client_id, has_secret: !!g.client_secret, has_apikey: !!g.apikey, on: !!g.on && gwReady(g), ready: gwReady(g), checked: g.checked || null,
     callback: o + '/api/pay/cb', return_url: o + '/', legal: ['terms', 'refund', 'privacy'].map((k) => o + '/' + k), company_ok: !!(c.tin && c.addr_ka), list };
 });
 on('PUT', '/api/paygw', 'settings.edit', async ({ env, me, body }) => {
@@ -4323,6 +4324,7 @@ on('PUT', '/api/paygw', 'settings.edit', async ({ env, me, body }) => {
     const c = (await getSettings(env)).company || {}; if (!c.tin || !c.addr_ka) fail(400, 'no_company', 'Сначала заполните реквизиты компании (ID и юридический адрес)');
     g.on = true;
   } else if (body.on === false) g.on = false;
+  if (typeof body.embed === 'boolean') g.embed = body.embed; // форма оплаты Flitt прямо на сайте (иначе — переход на страницу банка)
   await secretSet(env, 'paygw', g);
   await audit(env, me.id, 'paygw.change', 'settings', 'paygw', { bank: g.bank, on: g.on, client_id_set: !!g.client_id, secret_changed: !!body.client_secret, apikey_changed: !!body.apikey });
   if (touches) await notify(env, `🔐 Ключи онлайн-оплаты изменены (${me.name}): банк ${BANKS[g.bank] ? BANKS[g.bank].name : g.bank}. Если это были не вы — срочно смените PIN.`);
@@ -4529,7 +4531,7 @@ async function seoHome(request, env, l) {
   rep(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, () => `<script type="application/ld+json">${ld}</script>`);
   rep(/<div id="seo"[^>]*>[\s\S]*?<\/div>/, () => seoBlock(l, cat));
   const out = { headers: res.headers };
-  const h = new Headers(out.headers); h.set('cache-control', 'public, max-age=0, must-revalidate'); h.set('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://mc.yandex.ru https://mc.yandex.com https://yastatic.net https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://unpkg.com https://mc.yandex.ru https://mc.yandex.com; connect-src 'self' https://router.project-osrm.org https://mc.yandex.ru https://mc.yandex.com https://cloudflareinsights.com; frame-src https://mc.yandex.ru https://mc.yandex.com; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'"); for (const [k, v] of Object.entries(SEC_HEADERS)) h.set(k, v); h.set('strict-transport-security', 'max-age=31536000'); h.delete('etag'); h.set('content-language', l);
+  const h = new Headers(out.headers); h.set('cache-control', 'public, max-age=0, must-revalidate'); h.set('content-security-policy', "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com https://mc.yandex.ru https://mc.yandex.com https://yastatic.net https://static.cloudflareinsights.com https://pay.flitt.com https://*.flitt.com https://pay.google.com https://applepay.cdn-apple.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://unpkg.com https://pay.flitt.com https://*.flitt.com; font-src 'self' data: https://fonts.gstatic.com https://pay.flitt.com https://*.flitt.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://tile.openstreetmap.org https://unpkg.com https://mc.yandex.ru https://mc.yandex.com https://pay.flitt.com https://*.flitt.com https://*.gstatic.com https://pay.google.com; connect-src 'self' https://router.project-osrm.org https://mc.yandex.ru https://mc.yandex.com https://cloudflareinsights.com https://pay.flitt.com https://*.flitt.com https://pay.google.com https://*.google.com https://*.apple.com; frame-src https://mc.yandex.ru https://mc.yandex.com https:; worker-src 'self'; manifest-src 'self'; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self' https:"); for (const [k, v] of Object.entries(SEC_HEADERS)) h.set(k, v); h.set('strict-transport-security', 'max-age=31536000'); h.delete('etag'); h.set('content-language', l);
   return new Response(html, { status: 200, headers: h });
 }
 function seoShell(l, { title, desc, path, body, ld }) {
