@@ -1506,19 +1506,19 @@ function viewAddons() { return `<h1>${L('Добавки к пицце', 'პი�
 function addonsCard(open) { const X = S.A.addons; if (!X || !S.A.cat) return '…'; const ings = S.A.cat.ingredients || [];
   return `<details class="card" ${open || S.A.adOpen ? 'open' : ''}><summary style="cursor:pointer;font-weight:800">🧀 ${L('Добавки к пицце', 'პიცის დანამატები')} · ${X.addons.filter((a) => a.active).length} <span class="mut" style="font-weight:400">— ${L('только зал, вынос, наша доставка и сайт. «Без лука» и т.п. берётся из рецепта пиццы само, бесплатно', 'მხოლოდ დარბაზი, გატანა, ჩვენი მიტანა და საიტი. „გარეშე“ — რეცეპტიდან, უფასოდ')}</span></summary>
     <div style="overflow:auto"><table><tr><th>${L('Добавка (рус / груз / англ)', 'დანამატი')}</th><th>${L('Продукт на складе', 'პროდუქტი საწყობში')}</th><th class="n">${L('Граммы', 'გრამი')}</th><th class="n">${L('Себест.', 'თვითღ.')}</th><th class="n">${L('Цена, ₾', 'ფასი, ₾')}</th><th>${L('Вкл.', 'ჩართ.')}</th><th></th></tr>
-    ${[...X.addons].sort((p, q) => (q.active || 0) - (p.active || 0)).map((a) => `<tr><td><input class="f" id="ad_ru_${a.id}" value="${esc(a.name_ru)}" style="min-width:140px"><input class="f" id="ad_ka_${a.id}" value="${esc(a.name_ka)}"><input class="f" id="ad_en_${a.id}" value="${esc(a.name_en)}"></td>
-      <td><select class="f" id="ad_ing_${a.id}"><option value="">—</option>${ings.map((i) => `<option value="${esc(i.id)}" ${i.id === a.ingredient_id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></td>
-      <td class="n"><input class="f" id="ad_g_${a.id}" type="number" value="${a.grams}" style="width:80px"></td><td class="n">${money(a.cost_tetri || 0)}</td>
-      <td class="n"><input class="f" id="ad_p_${a.id}" inputmode="decimal" value="${(a.price_tetri / 100).toFixed(2)}" style="width:80px">${a.cost_tetri && a.price_tetri ? `<div class="mut" style="font-size:11px">${L('маржа', 'მარჟა')} ${Math.round((1 - a.cost_tetri / (a.price_tetri / 1.18)) * 100)}%</div>` : ''}</td>
-      <td><input type="checkbox" id="ad_on_${a.id}" ${a.active ? 'checked' : ''}></td><td><button class="b bd sm" data-a="adSave" data-id="${esc(a.id)}">${L('Сохранить', 'შენახვა')}</button></td></tr>`).join('')}</table></div>
+    ${[...X.addons].sort((p, q) => (q.active || 0) - (p.active || 0)).map((a) => { const ed = S.A.adEdit === a.id; const dis = ed ? '' : 'disabled'; return `<tr style="${ed ? 'background:#FFF6DC' : ''}"><td><input class="f" ${dis} id="ad_ru_${a.id}" value="${esc(a.name_ru)}" style="min-width:140px"><input class="f" ${dis} id="ad_ka_${a.id}" value="${esc(a.name_ka)}"><input class="f" ${dis} id="ad_en_${a.id}" value="${esc(a.name_en)}"></td>
+      <td><select class="f" ${dis} id="ad_ing_${a.id}" data-adc="${esc(a.id)}"><option value="">—</option>${ings.map((i) => `<option value="${esc(i.id)}" ${i.id === a.ingredient_id ? 'selected' : ''}>${esc(i.name)}</option>`).join('')}</select></td>
+      <td class="n"><input class="f" ${dis} id="ad_g_${a.id}" data-adc="${esc(a.id)}" type="number" value="${a.grams}" style="width:80px"></td><td class="n" id="ad_c_${a.id}">${money(a.cost_tetri || 0)}</td>
+      <td class="n"><input class="f" ${dis} id="ad_p_${a.id}" inputmode="decimal" value="${(a.price_tetri / 100).toFixed(2)}" data-adc="${esc(a.id)}" style="width:80px"><div class="mut" style="font-size:11px" id="ad_m_${a.id}">${a.cost_tetri && a.price_tetri ? `${L('маржа', 'მარჟა')} ${Math.round((1 - a.cost_tetri / (a.price_tetri / 1.18)) * 100)}%` : ''}</div></td>
+      <td><input type="checkbox" ${dis} id="ad_on_${a.id}" ${a.active ? 'checked' : ''}></td><td>${ed ? `<button class="b bd sm" data-a="adSave" data-id="${esc(a.id)}">${L('Сохранить', 'შენახვა')}</button> <button class="b bo sm" data-a="adEditOff">✕</button>` : `<button class="b bw sm" data-a="adEdit" data-id="${esc(a.id)}">✎ ${L('Изменить', 'შეცვლა')}</button>`}</td></tr>`; }).join('')}</table></div>
     <button class="b bw sm" data-a="adNew">+ ${L('Новая добавка', 'ახალი დანამატი')}</button>
     <h3 style="margin-top:18px">${L('Для каждой пиццы: что можно добавить и что убрать', 'თითოეული პიცისთვის: რა დაემატოს და რა ამოიღონ')}</h3>
     <div class="mut" style="font-size:13px">${L('Отметьте и нажмите «Сохранить» в строке пиццы. Сыр, соус, тесто, пепперони не отмечайте в «убрать».', 'მონიშნეთ და დააჭირეთ „შენახვა“.')}</div>
     <div style="overflow:auto"><table><tr><th>${L('Пицца', 'პიცა')}</th><th style="color:#2F6B3A">＋ ${L('Можно добавить', 'დამატება')}</th><th style="color:#C0392B">✖ ${L('Можно убрать', 'ამოღება')}</th><th></th></tr>
     ${(S.A.cat.products || []).filter((p) => p.category_id === 'pizza' && !p.archived).map((p) => { const ad = (X.addFor || {})[p.id] || []; const rm = ((X.rm || {})[p.id] || []).map((r) => r.ing);
-      const ck = (k, v, on, t, c) => `<label style="display:inline-flex;gap:4px;align-items:center;border:1.5px solid ${c};border-radius:999px;padding:3px 9px;margin:2px;font-size:13px;font-weight:700;white-space:nowrap"><input type="checkbox" data-${k}="${esc(p.id)}" value="${esc(v)}" ${on ? 'checked' : ''}>${esc(t)}</label>`;
-      return `<tr><td><b>${esc(L(p.name_ru, p.name_ka))}</b></td><td>${X.addons.filter((a) => a.active).map((a) => ck('pma', a.id, ad.includes(a.id), L(a.name_ru, a.name_ka), '#2F6B3A')).join('')}</td>
-        <td>${((X.recipe || {})[p.id] || []).map((r) => ck('pmr', r.ing, rm.includes(r.ing), L(r.ru, r.ka), '#C0392B')).join('')}</td><td><button class="b bd sm" data-a="pmSave" data-id="${esc(p.id)}">${L('Сохранить', 'შენახვა')}</button></td></tr>`; }).join('')}</table></div></details>`; }
+      const ck = (k, v, on, t, c) => `<label style="display:inline-flex;gap:4px;align-items:center;border:1.5px solid ${c};border-radius:999px;padding:3px 9px;margin:2px;font-size:13px;font-weight:700;white-space:nowrap"><input type="checkbox" ${S.A.pmEdit === p.id ? '' : 'disabled'} data-${k}="${esc(p.id)}" value="${esc(v)}" ${on ? 'checked' : ''}>${esc(t)}</label>`;
+      const ped = S.A.pmEdit === p.id; return `<tr style="${ped ? 'background:#FFF6DC' : ''}"><td><b>${esc(L(p.name_ru, p.name_ka))}</b></td><td>${X.addons.filter((a) => a.active).map((a) => ck('pma', a.id, ad.includes(a.id), L(a.name_ru, a.name_ka), '#2F6B3A')).join('')}</td>
+        <td>${((X.recipe || {})[p.id] || []).map((r) => ck('pmr', r.ing, rm.includes(r.ing), L(r.ru, r.ka), '#C0392B')).join('')}</td><td>${ped ? `<button class="b bd sm" data-a="pmSave" data-id="${esc(p.id)}">${L('Сохранить', 'შენახვა')}</button> <button class="b bo sm" data-a="adEditOff">✕</button>` : `<button class="b bw sm" data-a="pmEdit" data-id="${esc(p.id)}">✎ ${L('Изменить', 'შეცვლა')}</button>`}</td></tr>`; }).join('')}</table></div></details>`; }
 function viewMenu() {
   const C = S.A.cat; if (!C) return `<h1>${L('Меню и рецепты', 'მენიუ და რეცეპტები')}</h1><span class="mut">…</span>`;
   const fc = S.A.fcat || 'all';
@@ -2433,6 +2433,10 @@ function fitGrid() {
 }
 window.addEventListener('resize', () => { if (S.view === 'pos') { clearTimeout(fitGrid._t); fitGrid._t = setTimeout(fitGrid, 80); } });
 const val = (id) => document.getElementById(id)?.value ?? '';
+// добавки: при вводе граммов / цены / продукта себестоимость и маржа пересчитываются сразу
+function adRecalc(id) { const g = (k) => (document.getElementById('ad_' + k + '_' + id) || {}).value || ''; const ing = (S.A.cat.ingredients || []).find((x) => x.id === g('ing'));
+  const cost = Math.round((Number(g('g')) || 0) * ((ing && ing.cost_per_1000_tetri) || 0) / 1000); const price = Math.round((parseFloat(String(g('p')).replace(',', '.')) || 0) * 100);
+  const c = document.getElementById('ad_c_' + id); if (c) c.textContent = money(cost); const m = document.getElementById('ad_m_' + id); if (m) m.textContent = cost && price ? L('маржа', 'მარჟა') + ' ' + Math.round((1 - cost / (price / 1.18)) * 100) + '%' : ''; }
 function quickFilter(t) { const q = t.value.trim().toLowerCase(); const tb = t.closest('.row').nextElementSibling; if (!tb) return; let n = 0, all = 0;
   tb.querySelectorAll('tr[data-s]').forEach((r) => { all++; const on = !q || r.dataset.s.includes(q); r.style.display = on ? '' : 'none'; if (on) n++; });
   const c = document.getElementById(t.id + '_n'); if (c) c.textContent = q ? n + ' / ' + all : ''; const x = t.parentElement.querySelector('button'); if (x) x.style.visibility = q ? '' : 'hidden'; }
@@ -2440,6 +2444,7 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'q') { S.q = t.value; render(); return; }
   if (t.id === 'cq') { S.A.cq = t.value; render(); return; }
+  if (t.dataset && t.dataset.adc) { adRecalc(t.dataset.adc); return; }
   if (t.id === 'iq' || t.id === 'sq') { S.A[t.id] = t.value; quickFilter(t); return; } // поиск: прячем строки без перерисовки страницы — набор без задержки
   if (t.id === 'ext') { S.ext = t.value; return; }
   if (t.id === 'fnum' && S.modal) { S.modal.num = t.value; return; }
@@ -2453,6 +2458,7 @@ document.addEventListener('input', (e) => {
   if (t.dataset.z != null) { const z = S.settings.delivery.zones[t.dataset.z]; z[t.dataset.f] = t.dataset.f === 'fee' ? Number(t.value) : t.value; }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.dataset && e.target.dataset.adc && e.target.tagName === 'SELECT') { adRecalc(e.target.dataset.adc); return; }
   const t = e.target; const a = t.dataset.a; const m = S.modal; if (t.id === 'i_unit') document.querySelectorAll('[id^=i_bu]').forEach((e) => { e.textContent = t.value === 'ml' ? L('мл', 'მლ') : t.value === 'pcs' ? L('шт', 'ც') : L('г', 'გ'); }); if (!a || !m) return;
   if (a === 'rIng') { readProdForm(); if (t.value === '__new') { const back = m; ingForm(null, (id) => { S.modal = back; back.data.lines[t.dataset.k].ing = id; const i = S.A.cat.ingredients.find((x) => x.id === id); back.data.lines[t.dataset.k].unit = i.unit === 'g' ? 'g' : i.unit; render(); }); return; }
     m.data.lines[t.dataset.k].ing = t.value; const i = S.A.cat.ingredients.find((x) => x.id === t.value); if (i && !ingUnits(i).some((u) => u[0] === m.data.lines[t.dataset.k].unit)) m.data.lines[t.dataset.k].unit = i.unit; render(); }
@@ -2590,12 +2596,16 @@ document.addEventListener('click', (e) => {
       S.modal = null; return doPay('cash', card ? { card_tetri: card } : {}); }
     case 'meal': return doMeal(d.k);
     case 'syncNow': return syncQueue();
+    case 'adEdit': S.A.adEdit = d.id; S.A.pmEdit = null; S.A.adOpen = true; return render(); // сначала «Изменить» — случайное нажатие ничего не поменяет
+    case 'pmEdit': S.A.pmEdit = d.id; S.A.adEdit = null; S.A.adOpen = true; return render();
+    case 'adEditOff': S.A.adEdit = null; S.A.pmEdit = null; return render();
     case 'pmSave': { const id = d.id; const sel = (k) => [...document.querySelectorAll(`[data-${k}="${CSS.escape(id)}"]`)].filter((x) => x.checked).map((x) => x.value);
-      return run(async () => { S.A.adOpen = true; await api('PUT', '/api/product-mods/' + encodeURIComponent(id), { add: sel('pma'), rm: sel('pmr') }); S.A.addons = await api('GET', '/api/addons'); S.addons = S.A.addons; toast(L('Сохранено', 'შენახულია')); }); }
+      const body = { add: sel('pma'), rm: sel('pmr') }; // читаем галочки до перерисовки
+      return run(async () => { S.A.adOpen = true; await api('PUT', '/api/product-mods/' + encodeURIComponent(id), body); S.A.addons = await api('GET', '/api/addons'); S.addons = S.A.addons; S.A.pmEdit = null; toast(L('Сохранено', 'შენახულია')); }); }
     case 'adSave': { const id = d.id; const g = (k) => (document.getElementById('ad_' + k + '_' + id) || {}).value || '';
       const body = { name_ru: g('ru'), name_ka: g('ka'), name_en: g('en'), ingredient_id: g('ing') || null, grams: Number(g('g')) || 0, price_tetri: Math.round((parseFloat(g('p').replace(',', '.')) || 0) * 100), active: !!document.getElementById('ad_on_' + id)?.checked,
         sort: (S.A.addons.addons.find((a) => a.id === id) || {}).sort || 50 };
-      return run(async () => { S.A.adOpen = true; S.A.addons = await api('PUT', '/api/addons/' + encodeURIComponent(id), body); toast(L('Сохранено', 'შენახულია')); }); }
+      return run(async () => { S.A.adOpen = true; S.A.addons = await api('PUT', '/api/addons/' + encodeURIComponent(id), body); S.A.adEdit = null; toast(L('Сохранено', 'შენახულია')); }); }
     case 'adNew': { const n = prompt(L('Название новой добавки (рус.)', 'ახალი დანამატის სახელი (რუს.)')); if (!n) return;
       return run(async () => { S.A.adOpen = true; S.A.addons = await api('PUT', '/api/addons/' + encodeURIComponent('a' + Date.now().toString(36)), { name_ru: n, name_ka: n, name_en: n, price_tetri: 200, grams: 30, active: false, sort: 90 }); }); }
     case 'modsOpen': { const l = curLines()[Number(d.i)]; if (!l) return; const cur = l.mods || { add: [], rm: [] };

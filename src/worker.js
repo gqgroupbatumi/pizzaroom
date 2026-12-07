@@ -3273,7 +3273,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm91';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm92';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4106,6 +4106,12 @@ async function migrate(env) {
       for (const i of oliv) if (i.id !== gid && i.id !== bid && !i.used) st.push(D.stmt('UPDATE ingredients SET archived = 1 WHERE id = ? AND NOT EXISTS (SELECT 1 FROM products p WHERE p.pack_ing = ingredients.id)', i.id));
       st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('olives_v1', '1') ON CONFLICT(key) DO NOTHING`));
       await D.batch(st).catch((e) => console.error('olives_v1', e && e.message)); }
+  }
+  { // круглые граммы добавок (владелец, дек. 2026); «Двойная моцарелла» и «Пепперони» как добавки — удалены (не добавляем)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'addons_g2'`).catch(() => null);
+    if (!f) await D.batch([...Object.entries({ mozz_half: 70, parmesan: 15, onion: 20, mushrooms: 50, jalapeno: 30, dorblu: 15, cheddar: 40, olives: 30, olives_black: 30, ham: 40 }).map(([id, g]) => D.stmt('UPDATE addons SET grams = ? WHERE id = ?', g, id)),
+      D.stmt(`DELETE FROM product_mods WHERE kind = 'add' AND ref IN ('mozz', 'pepperoni')`), D.stmt(`DELETE FROM addons WHERE id IN ('mozz', 'pepperoni')`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('addons_g2', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
