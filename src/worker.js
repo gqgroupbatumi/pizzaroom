@@ -670,6 +670,11 @@ on('POST', '/api/client-error', null, async ({ env, body }) => {
   const seen = await D.one(`SELECT 1 FROM client_errors WHERE key = ? AND at > datetime('now', '-6 hours')`, key);
   await D.run('INSERT INTO client_errors (key, msg, app, view, tab) VALUES (?,?,?,?,?)', key, msg, String(body.app || '').slice(0, 20), String(body.view || '').slice(0, 20), String(body.tab || '').slice(0, 30));
   await D.run(`DELETE FROM client_errors WHERE id NOT IN (SELECT id FROM client_errors ORDER BY id DESC LIMIT 300)`);
+  if (/^Error: slow /.test(key) || /^slow /.test(key)) { // медленный ответ — не ошибка: пишем в журнал, владельцу — только если тормозит долго и часто
+    const sl = await D.one(`SELECT COUNT(*) AS n FROM client_errors WHERE key LIKE '%slow %' AND at > datetime('now', '-15 minutes')`);
+    const told = await D.one(`SELECT 1 FROM client_errors WHERE key = 'slow-alert' AND at > datetime('now', '-3 hours')`);
+    if (sl.n >= 10 && !told) { await D.run(`INSERT INTO client_errors (key, msg) VALUES ('slow-alert', 'notified')`); await notify(env, `🐢 Программа отвечает медленно: ${sl.n} задержек за 15 минут. Проверьте интернет в пиццерии; если интернет в порядке — напишите разработчику.`).catch(() => {}); }
+    return { ok: true }; }
   if (!seen) await notify(env, `⚠️ Ошибка в программе (${String(body.view || '')}${body.tab ? ' · ' + body.tab : ''}): ${key}`).catch(() => {});
   return { ok: true };
 });
