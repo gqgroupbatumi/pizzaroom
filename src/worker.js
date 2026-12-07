@@ -3288,7 +3288,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm94';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm95';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4232,7 +4232,8 @@ async function payStart(env, request, { orderId, amount, lang, desc, back }) {
     const tok = await B.token(g);
     const x = await B.create(g, tok, { amount, ref, lang, desc, returnUrl: o + back, callbackUrl: o + '/api/pay/cb?ref=' + ref });
     if (!/^https:\/\//i.test(String(x.url || ''))) throw new Error('bank returned a non-https payment page');
-    await db(env).run('UPDATE online_pays SET ext_id = ?, pay_url = ? WHERE id = ?', x.ext, x.url, pid);
+    await db(env).run('UPDATE online_pays SET ext_id = ?, pay_url = ? WHERE id = ?', x.ext, x.url, pid)
+      .catch(() => db(env).run('UPDATE online_pays SET ext_id = ? WHERE id = ?', x.ext, pid)); // старая база без колонки pay_url — оплата всё равно идёт
     return { pid, ref, url: x.url, token: x.token || null };
   } catch (e) { await db(env).run(`UPDATE online_pays SET status = 'failed', note = ? WHERE id = ?`, String(e && e.message || e).slice(0, 200), pid); throw e; }
 }
