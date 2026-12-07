@@ -3340,7 +3340,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm102';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm103';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4231,6 +4231,14 @@ async function migrate(env) {
       await D.batch([D.stmt(`INSERT INTO settings (key, value) VALUES ('tax', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(v)), D.stmt(`INSERT INTO settings (key, value) VALUES ('pension_er0', '1') ON CONFLICT(key) DO NOTHING`)]); }
   }
   await D.run(`UPDATE site_vis SET src = CASE src WHEN 'ig' THEN 'instagram' WHEN 'insta' THEN 'instagram' WHEN 'fb' THEN 'facebook' WHEN 'tg' THEN 'telegram' ELSE src END WHERE src IN ('ig','insta','fb','tg')`).catch(() => {}); // utm_source=ig из Instagram → «Instagram»
+  { // 08.12.2026 (по просьбе владельца): удалённый тестовый раздел «cat-fbc2» убрать совсем; его товары (уже в архиве) — в «Дополнительно», продажи остаются
+    const done = await D.one(`SELECT value FROM settings WHERE key = 'rm_cat_fbc2'`);
+    if (!done) { const c = await D.one(`SELECT id, name_ru, active FROM categories WHERE id = 'cat-fbc2'`).catch(() => null);
+      const st = [D.stmt(`INSERT INTO settings (key, value) VALUES ('rm_cat_fbc2', '1') ON CONFLICT(key) DO NOTHING`)];
+      if (c && !c.active) st.unshift(D.stmt(`UPDATE products SET category_id = 'extras', archived = 1, active = 0 WHERE category_id = 'cat-fbc2'`), D.stmt(`DELETE FROM categories WHERE id = 'cat-fbc2'`));
+      await D.batch(st);
+      if (c && !c.active) await audit(env, null, 'category.purge', 'category', 'cat-fbc2', { name: c.name_ru }).catch(() => {}); }
+  }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
