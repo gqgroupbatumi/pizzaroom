@@ -680,8 +680,8 @@ a{color:#2A1D13}a:hover{color:#5C4632}
           </div>
           <sc-if value="{{item.stopped}}" hint-placeholder-val="{{false}}"><div style="background: #FBF5EA; border-radius: 14px; padding: 12px; font-weight: 700">{{L.stopNote}}</div></sc-if>
           <sc-if value="{{modsOn}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 10px">
-            <sc-if value="{{hasRm}}" hint-placeholder-val="{{true}}"><b style="font-size: 15px; color: #C0392B">{{modsT.rm}}</b></sc-if><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{rmChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
             <sc-if value="{{hasAdd}}" hint-placeholder-val="{{true}}"><b style="font-size: 15px; color: #2F6B3A">{{modsT.add}}</b></sc-if><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{addChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
+            <sc-if value="{{hasRm}}" hint-placeholder-val="{{true}}"><b style="font-size: 15px; color: #C0392B">{{modsT.rm}}</b></sc-if><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{rmChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
           </div></sc-if>
         </div>
       </div>

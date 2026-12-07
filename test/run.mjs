@@ -64,7 +64,7 @@ ok((await api('POST', '/api/staff', { name: 'Короткий', role: 'cashier',
 ok((await api('POST', `/api/orders/${o1}/cancel`, { reason: 'клиент ушёл' }, cashier)).data.error === 'approval_required', 'отменить заказ без менеджера — нельзя');
 ok((await api('GET', '/api/reports/sales', null, cashier)).status === 403, 'кассир не видит выручку');
 ok((await api('PUT', '/api/prices', { product_id: 'pep', price_list: 'base', price_tetri: 100 }, cashier)).status === 403, 'кассир не может менять цены');
-ok((await api('GET', '/api/audit', null, manager)).status === 403, 'журнал видит только владелец');
+ok((await api('GET', '/api/audit', null, manager)).status === 200 && (await api('GET', '/api/audit', null, cashier)).status === 403, 'журнал видят владелец и менеджер, кассир — нет');
 
 console.log('\n4. С подтверждением менеджера');
 r = await api('POST', `/api/orders/${o1}/items/${item}/decrease`, { qty: 1, approval_pin: '2222' }, cashier);
@@ -134,8 +134,9 @@ DB.db.exec('DROP TRIGGER audit_no_update'); DB.db.exec(`UPDATE audit_log SET det
 ok((await api('GET', '/api/audit/verify', null, owner)).data.ok === false, 'подделка журнала напрямую в базе обнаружена');
 
 console.log('\n12. Каталог: раздел «Салаты», ингредиенты, рецепт и себестоимость');
-r = await api('POST', '/api/categories', { name_ru: 'Салаты', name_ka: 'სალათები', name_en: 'Salads', sort: 5 }, manager);
-const salads = r.data.id; ok(r.status === 200 && !!salads, 'менеджер создал раздел «Салаты»');
+r = await api('POST', '/api/categories', { name_ru: 'Салаты', name_ka: 'სალათები', name_en: 'Salads', sort: 5 }, owner);
+const salads = r.data.id; ok(r.status === 200 && !!salads, 'владелец создал раздел «Салаты»');
+ok((await api('POST', '/api/categories', { name_ru: 'Новый от менеджера' }, manager)).status === 403 && (await api('POST', '/api/products', { category_id: 'pizza', name_ru: 'Новая пицца менеджера', prices: { base: 2000 } }, manager)).status === 403, 'новые разделы и новую продукцию добавляет только владелец');
 ok((await api('POST', '/api/categories', { name_ru: 'X' }, cashier)).status === 403, 'кассир не может создавать разделы');
 const tom = (await api('POST', '/api/ingredients', { name: 'Помидор', unit: 'g', min_stock: 1000 }, manager)).data.id;
 const egg = (await api('POST', '/api/ingredients', { name: 'Яйцо', unit: 'pcs' }, manager)).data.id;
@@ -147,7 +148,7 @@ ok(r.data.total_tetri === 4200, 'приход по накладной из 2 с�
 r = await api('POST', '/api/stock/receipt', { lines: [{ ingredient_id: tom, qty: 10000, total_tetri: 5000 }] }, manager);
 const tomCost = DB.db.prepare('SELECT cost_per_1000_tetri c FROM ingredients WHERE id = ?').get(tom).c;
 ok(tomCost === 400, 'цена помидора пересчитана по средней: (3 + 5 ₾) / 20 кг = 0,40 ₾/кг', tomCost);
-r = await api('POST', '/api/products', { category_id: salads, name_ru: 'Салат с яйцом', name_ka: 'სალათი კვერცხით', prices: { base: 1500, wolt: 1900, glovo: 1900 }, recipe: [{ ingredient_id: tom, qty: 200 }, { ingredient_id: egg, qty: 2 }] }, manager);
+r = await api('POST', '/api/products', { category_id: salads, name_ru: 'Салат с яйцом', name_ka: 'სალათი კვერცხით', prices: { base: 1500, wolt: 1900, glovo: 1900 }, recipe: [{ ingredient_id: tom, qty: 200 }, { ingredient_id: egg, qty: 2 }] }, owner);
 const salad = r.data.id; ok(r.status === 200, 'товар «Салат с яйцом» создан в разделе «Салаты»');
 let cat = (await api('GET', '/api/catalog', null, manager)).data;
 const sp = cat.products.find((p) => p.id === salad);
@@ -240,14 +241,14 @@ const tbToday = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
 DB.exec('DELETE FROM login_attempts'); CLIENT_IP = '10.0.0.2'; // прошлые тесты специально вводили неверные PIN и спамили заказами
 const cashier2 = (await api('POST', '/api/login', { pin: '482193', device: 'kassa-2' })).data.token;
 DB.exec("INSERT OR IGNORE INTO categories (id, sort, name_ka, name_en, name_ru, soon) VALUES ('sushi', 5, 'სუში', 'Sushi', 'Суши', 1)");
-r = await api('POST', '/api/products', { category_id: 'sushi', name_ru: 'Филадельфия', prices: { base: 2200 } }, manager);
+r = await api('POST', '/api/products', { category_id: 'sushi', name_ru: 'Филадельфия', prices: { base: 2200 } }, owner);
 const _m = await api('GET', '/api/menu?channel=hall', null, cashier2);
 ok(_m.data.every((p) => p.category_id !== 'sushi'), 'раздел «скоро» не виден в кассе для продажи');
 const _so = await api('POST', '/api/public/order', { name: 'А', phone: '555777888', mode: 'pickup', items: [{ product_id: r.data.id, qty: 1 }] });
 ok(_so.data.error === 'soon', 'суши «скоро» заказать нельзя', _so.data);
 ok((await api('POST', '/api/public/waitlist', { phone: '555 77 78 88', category_id: 'sushi' })).status === 200, 'клиент оставил телефон «сообщите, когда откроется»');
 ok((await api('GET', '/api/waitlist', null, manager)).data.length === 1, 'менеджер видит лист ожидания');
-r = await api('POST', '/api/categories', { name_ru: 'Пиво', name_ka: 'ლუდი', name_en: 'Beer', age18: true }, manager);
+r = await api('POST', '/api/categories', { name_ru: 'Пиво', name_ka: 'ლუდი', name_en: 'Beer', age18: true }, owner);
 ok((await api('GET', '/api/catalog', null, manager)).data.categories.find((c) => c.id === r.data.id).age18 === 1 && !(await api('GET', '/api/public/catalog')).data.categories.some((c) => c.id === r.data.id), 'раздел «Пиво» помечен 18+, пустой раздел на сайте не виден');
 ok((await api('POST', '/api/promos', { title_ru: 'Тест', pct: 20, date_from: tbToday, date_to: tbToday, cats: ['pizza'], channels: ['site'] }, cashier2)).status === 403, 'кассир не создаёт акции');
 DB.exec("INSERT OR IGNORE INTO categories (id, sort, name_ka, name_en, name_ru) VALUES ('pizza', 1, 'პიცა', 'Pizza', 'Пицца')");
@@ -529,7 +530,7 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const ctl = (await api('GET', `/api/reports/control?from=2026-01-01&to=2026-12-31`, null, manager)).data;
   ok(ctl.plan && Array.isArray(ctl.heat) && Array.isArray(ctl.items) && (await api('PUT', '/api/plan', { month: '2026-12', goal_tetri: 5000000 }, manager)).data.months['2026-12'] === 5000000, 'контроль и план: отчёт и цель месяца работают');
   // удаление раздела меню: раздел и его позиции исчезают с сайта и из кассы, пиццу удалить нельзя
-  await api('POST', '/api/categories', { id: 'cat-tst', name_ru: 'Тест раздел', name_ka: 'ტესტი' }, manager);
+  DB.db.prepare("INSERT INTO categories (id, sort, name_ka, name_en, name_ru, active) VALUES ('cat-tst', 9, 'ტესტი', 'Test', 'Тест раздел', 1)").run();
   DB.db.prepare("INSERT INTO products (id, category_id, name_ka, name_en, name_ru) VALUES ('p-tst', 'cat-tst', 'ტ', 'T', 'Т')").run(); DB.db.prepare("INSERT INTO prices (product_id, price_list, price_tetri) VALUES ('p-tst', 'base', 100)").run();
   const cd = await api('POST', '/api/categories/cat-tst/delete', null, manager); const pc2 = (await api('GET', '/api/public/catalog')).data;
   ok(cd.data.removed === 1 && !pc2.categories.some((c) => c.id === 'cat-tst') && !pc2.products.some((p) => p.id === 'p-tst') && (await api('POST', '/api/categories/pizza/delete', null, manager)).data.error === 'protected' && (await api('POST', '/api/categories/drinks/delete', null, cash2)).status === 403,

@@ -18,7 +18,7 @@ const PERMS = {
   cook: ['menu.read', 'kitchen.view'],
   manager: ['menu.read', 'order.create', 'order.edit', 'order.send', 'order.pay', 'order.fiscal', 'shift.open', 'shift.close', 'product.stop',
     'order.cancel', 'order.decrease_sent', 'order.discount', 'prices.edit', 'menu.edit', 'stock.view', 'stock.receipt', 'stock.writeoff',
-    'stock.inventory', 'reports.view', 'kitchen.view', 'settings.edit', 'shifts.view', 'payroll.manage'],
+    'stock.inventory', 'reports.view', 'kitchen.view', 'settings.edit', 'shifts.view', 'payroll.manage', 'audit.view'],
   owner: ['*']
 };
 const can = (staff, perm) => { const p = PERMS[staff.role] || []; return p.includes('*') || p.includes(perm); };
@@ -2035,6 +2035,7 @@ on('GET', '/api/catalog', 'menu.edit', async ({ env }) => {
 });
 on('POST', '/api/categories', 'menu.edit', async ({ env, me, body }) => {
   const name_ru = String(body.name_ru || '').trim(); if (!name_ru) fail(400, 'no_name', 'Введите название раздела');
+  if (!body.id || !(await db(env).one('SELECT id FROM categories WHERE id = ?', body.id))) ownerOnly(me); // новый раздел меню — только владелец
   const id = body.id || newId('cat', body.name_en || name_ru);
   await db(env).run(`INSERT INTO categories (id, sort, name_ka, name_en, name_ru, active, soon, age18) VALUES (?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET sort = excluded.sort, name_ka = excluded.name_ka, name_en = excluded.name_en, name_ru = excluded.name_ru, active = excluded.active, soon = excluded.soon, age18 = excluded.age18`,
@@ -2145,6 +2146,7 @@ on('POST', '/api/products', 'menu.edit', async ({ env, me, body }) => {
   const name_ru = String(body.name_ru || '').trim(); if (!name_ru) fail(400, 'no_name', 'Введите название товара');
   if (!(await D.one('SELECT id FROM categories WHERE id = ?', body.category_id))) fail(400, 'bad_category', 'Выберите раздел');
   const old = body.id ? await D.one('SELECT * FROM products WHERE id = ?', body.id) : null;
+  if (!old) ownerOnly(me); // новая продукция (пицца, напиток, товар на сайт) — только владелец; менять существующее может менеджер
   const id = old ? old.id : newId('p', body.name_en || name_ru);
   const stmts = [D.stmt(`INSERT INTO products (id, category_id, name_ka, name_en, name_ru, desc_ka, desc_en, desc_ru, size, photo, sort, active) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET category_id = excluded.category_id, name_ka = excluded.name_ka, name_en = excluded.name_en, name_ru = excluded.name_ru,
