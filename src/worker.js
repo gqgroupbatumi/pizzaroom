@@ -789,7 +789,8 @@ on('POST', '/api/public/ev', null, async ({ env, body, request }) => {
   if (!evs.length) return { ok: true };
   const day = tbDate(); const h = Number(new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 13));
   const ref = String(body.ref || '').toLowerCase(), utm = String(body.utm || '').toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 20);
-  const src = utm || (/google\./.test(ref) ? 'google' : /yandex\./.test(ref) ? 'yandex' : /bing\.|duckduckgo|yahoo/.test(ref) ? 'other_search' : /instagram/.test(ref) ? 'instagram' : /facebook|fb\./.test(ref) ? 'facebook' : /t\.me|telegram/.test(ref) ? 'telegram'
+  const UTM = { ig: 'instagram', insta: 'instagram', instagram: 'instagram', fb: 'facebook', facebook: 'facebook', tg: 'telegram', telegram: 'telegram', tt: 'tiktok', tiktok: 'tiktok', google: 'google', gmb: 'maps', maps: 'maps' };
+  const src = (utm && (UTM[utm] || utm)) || (/google\./.test(ref) ? 'google' : /yandex\./.test(ref) ? 'yandex' : /bing\.|duckduckgo|yahoo/.test(ref) ? 'other_search' : /instagram/.test(ref) ? 'instagram' : /facebook|fb\./.test(ref) ? 'facebook' : /t\.me|telegram/.test(ref) ? 'telegram'
     : /tiktok/.test(ref) ? 'tiktok' : /wolt|glovo/.test(ref) ? 'delivery_apps' : /maps|goo\.gl/.test(ref) ? 'maps' : ref && !/pizzaroom\.ge/.test(ref) ? 'other_sites' : 'direct');
   const dev = body.dev === 'm' ? 'mobile' : body.dev === 't' ? 'tablet' : 'desktop'; const lang = ['ka', 'ru', 'en'].includes(body.lang) ? body.lang : 'other';
   const has = (k) => evs.some((e) => e[0] === k) ? 1 : 0; const pv = evs.filter((e) => e[0] === 'pv').length;
@@ -3337,7 +3338,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm101';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm102';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4227,6 +4228,7 @@ async function migrate(env) {
     if (!done) { const t = await D.one(`SELECT value FROM settings WHERE key = 'tax'`); let v = {}; try { v = t ? JSON.parse(t.value) : {}; } catch (e) {} v.pensionEr = 0;
       await D.batch([D.stmt(`INSERT INTO settings (key, value) VALUES ('tax', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(v)), D.stmt(`INSERT INTO settings (key, value) VALUES ('pension_er0', '1') ON CONFLICT(key) DO NOTHING`)]); }
   }
+  await D.run(`UPDATE site_vis SET src = CASE src WHEN 'ig' THEN 'instagram' WHEN 'insta' THEN 'instagram' WHEN 'fb' THEN 'facebook' WHEN 'tg' THEN 'telegram' ELSE src END WHERE src IN ('ig','insta','fb','tg')`).catch(() => {}); // utm_source=ig из Instagram → «Instagram»
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
 }
