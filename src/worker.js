@@ -3197,7 +3197,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm89';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm90';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4007,6 +4007,13 @@ async function migrate(env) {
       st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('mods_v2', '1') ON CONFLICT(key) DO NOTHING`));
       await D.batch(st).catch((e) => console.error('mods_v2', e && e.message));
     }
+  }
+  { // лишний дубль «სველი სალფეთქი» (создан вручную, нигде не используется) — по просьбе владельца убираем из списков; история прихода сохраняется
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'dup_wipes1'`).catch(() => null);
+    if (!f) { const dups = await D.all(`SELECT i.id FROM ingredients i WHERE i.archived = 0 AND trim(i.name) = 'სველი სალფეთქი'
+        AND NOT EXISTS (SELECT 1 FROM recipes r WHERE r.ingredient_id = i.id) AND NOT EXISTS (SELECT 1 FROM products p WHERE p.pack_ing = i.id) AND NOT EXISTS (SELECT 1 FROM ingredient_parts x WHERE x.child_id = i.id)`).catch(() => []);
+      await D.batch([...dups.map((d) => D.stmt('UPDATE ingredients SET archived = 1 WHERE id = ?', d.id)), ...dups.map((d) => D.stmt('UPDATE addons SET ingredient_id = NULL WHERE ingredient_id = ?', d.id)),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('dup_wipes1', ?) ON CONFLICT(key) DO NOTHING`, JSON.stringify(dups.map((d) => d.id)))]).catch(() => {}); }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
