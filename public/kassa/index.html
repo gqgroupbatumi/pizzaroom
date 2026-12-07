@@ -565,7 +565,9 @@ async function ensureOrder() {
 let errAt = 0; function repErr(e) { const n = Date.now(); if (n - errAt < 30000) return; errAt = n; try { fetch('/api/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, view: S.view, tab: S.atab, msg: String(e && (e.stack || e.message) || e).slice(0, 600) }) }).catch(() => {}); } catch (x) {} }
 window.addEventListener('error', (ev) => { repErr(ev.error || ev.message); if (S.busy) { S.busy = false; try { render(); } catch (x) {} } });
 window.addEventListener('unhandledrejection', (ev) => { const e = ev.reason; if (e && (e.code || e.status)) return; repErr(e); });
-async function act(fn) { if (S.busy) return; S.busy = true; render(); try { await fn(); } catch (e) { if (e) toast(errText(e, S.view !== 'admin')); } S.busy = false; render(); if (S.view === 'pos') loadOrders().then(render); }
+// перед перерисовкой запоминаем, что введено в поля (иначе обработчик прочтёт уже сброшенные значения)
+let SNAP = null; const snapFields = () => { const o = {}; document.querySelectorAll('input[id], select[id], textarea[id]').forEach((el) => { o[el.id] = el.type === 'checkbox' || el.type === 'radio' ? { c: el.checked } : { v: el.value }; }); return o; };
+async function act(fn) { if (S.busy) return; S.busy = true; SNAP = snapFields(); render(); try { await fn(); } catch (e) { if (e) toast(errText(e, S.view !== 'admin')); } SNAP = null; S.busy = false; render(); if (S.view === 'pos') loadOrders().then(render); }
 function addProduct(p) {
   if (S.stopMode) return act(async () => { await api('POST', '/api/products/' + p.id + '/stock', { in_stock: !p.in_stock }); await loadMenu(); toast(p.in_stock ? '„' + NAME(p) + '“ სტოპ-ლისტშია' : '„' + NAME(p) + '“ დაბრუნდა გაყიდვაში'); });
   if (!p.in_stock) return toast(ERR_KA.stopped);
@@ -2619,7 +2621,7 @@ function fitGrid() {
   g.style.setProperty('--fs', Math.max(11, Math.min(15, Math.round(best.h / 11))) + 'px');
 }
 window.addEventListener('resize', () => { if (S.view === 'pos') { clearTimeout(fitGrid._t); fitGrid._t = setTimeout(fitGrid, 80); } });
-const val = (id) => document.getElementById(id)?.value ?? '';
+const val = (id) => (SNAP && SNAP[id] && 'v' in SNAP[id] ? SNAP[id].v : document.getElementById(id)?.value ?? '');
 // добавки: при вводе граммов / цены / продукта себестоимость и маржа пересчитываются сразу
 function adRecalc(id) { const g = (k) => (document.getElementById('ad_' + k + '_' + id) || {}).value || ''; const ing = (S.A.cat.ingredients || []).find((x) => x.id === g('ing'));
   const cost = Math.round((Number(g('g')) || 0) * ((ing && ing.cost_per_1000_tetri) || 0) / 1000); const price = Math.round((parseFloat(String(g('p')).replace(',', '.')) || 0) * 100);
@@ -3079,7 +3081,9 @@ document.addEventListener('click', (e) => {
     case 'cashGo': { const k = m.data.k; const amt = Math.round(Number(String(val('cm_amt')).replace(',', '.')) * 100); const note = val('cm_note');
       if (!(amt > 0)) return toast(L('Укажите сумму', 'მიუთითეთ თანხა'));
       return run(async () => { await api('POST', '/api/cash/move', { kind: k, amount_tetri: amt, note }); S.modal = null; S.A.cash = await api('GET', '/api/cash'); toast(L('Записано', 'ჩაიწერა')); }); }
-    case 'cashConf': return run(async () => { await api('POST', '/api/cash/conf', { alert_tetri: Math.round(Number(val('ca_alert')) * 100), every_days: Number(val('ca_days')) }); S.A.cash = await api('GET', '/api/cash'); toast(L('Сохранено', 'შენახულია')); });
+    case 'cashConf': { const body = { alert_tetri: Math.round(Number(String(val('ca_alert')).replace(',', '.')) * 100), every_days: Number(val('ca_days')) }; // читаем поля ДО перерисовки
+      if (!(body.alert_tetri > 0) || !(body.every_days >= 1)) return toast(L('Проверьте сумму и число дней', 'შეამოწმეთ თანხა და დღეები'));
+      return run(async () => { await api('POST', '/api/cash/conf', body); S.A.cash = await api('GET', '/api/cash'); toast(L('Сохранено', 'შენახულია')); }); }
     case 'cpDone': { const id = Number(d.id); const note = prompt(L('Что сделали? (например: выдали пиццу, кассир Нино предупреждена)', 'რა გააკეთეთ?')) || ''; return run(async () => { await api('POST', `/api/complaints/${id}`, { status: 'done', note }); S.A.compl = await api('GET', '/api/complaints'); }); }
     case 'sndOn': ac(); S.needSound = false; ring('std'); return render();
     case 'kAck': S.kack.add(Number(d.id)); store.set('pr_kack', [...S.kack].slice(-200).join(',')); return render();
