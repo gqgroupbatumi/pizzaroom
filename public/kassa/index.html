@@ -1508,34 +1508,61 @@ function pmPriceCard() { const ps = pmPizzas(); return `<div class="card" style=
 
 /* ───── Меню для ТВ: экраны 1920×1080 (PNG для флешки), цены = цены сайта 'base' ───── */
 const TV_W = 1920, TV_H = 1080;
-function tvScreens() { const ps = pmPizzas(); const n = Math.max(1, Math.ceil(ps.length / 8)); const per = Math.ceil(ps.length / n); const out = []; for (let i = 0; i < ps.length; i += per) out.push(ps.slice(i, i + per)); return out.length ? out : [[]]; }
-const tvImg = (u) => new Promise((r) => { if (!u) return r(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = /^https?:/.test(u) ? u : location.origin + u; });
+// как в нашем макете ТВ: 4 колонки × 2 ряда, круглые пиццы на тёмном дереве, жёлтая цена, имена ka/ru/en; на последнем экране — QR
+const TV_ORDER = ['pep', 'chorizo', 'marg', 'pepgrill', 'diablo', 'hawaii', 'bbq', 'chbbq', 'ranch', 'five', 'carb', 'burger', 'tuna', 'premium', 'salmon'];
+function tvScreens() {
+  const ps = pmPizzas().slice().sort((a, b) => { const i = TV_ORDER.indexOf(a.id), j = TV_ORDER.indexOf(b.id); return (i < 0 ? 99 : i) - (j < 0 ? 99 : j) || a.prices.base - b.prices.base; });
+  const out = []; for (let i = 0; i < ps.length; i += 8) out.push(ps.slice(i, i + 8));
+  if (!out.length || out[out.length - 1].length === 8) out.push([]); // место под QR
+  return out;
+}
+const tvImg = (u) => new Promise((r) => { if (!u) return r(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => r(i); i.onerror = () => r(null); i.src = /^https?:|^data:/.test(u) ? u : location.origin + u; });
 function tvFit(c, t, w) { if (c.measureText(t).width <= w) return t; while (t.length > 1 && c.measureText(t + '…').width > w) t = t.slice(0, -1); return t.trimEnd() + '…'; }
 function tvRR(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+function tvWood(c) { // тёмное дерево: диагональные доски
+  c.fillStyle = '#2A1C13'; c.fillRect(0, 0, TV_W, TV_H);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  c.save(); c.translate(TV_W / 2, TV_H / 2); c.rotate(-0.5); const L = 2600;
+  for (let x = -L; x < L;) { const w = 120 + rnd() * 90, sh = rnd();
+    c.fillStyle = `rgb(${38 + sh * 14 | 0},${26 + sh * 9 | 0},${18 + sh * 6 | 0})`; c.fillRect(x, -L, w, 2 * L);
+    for (let k = 0; k < 14; k++) { c.strokeStyle = `rgba(${rnd() < .5 ? '0,0,0' : '120,85,55'},${0.05 + rnd() * 0.08})`; c.lineWidth = 0.6 + rnd() * 1.6; const gx = x + rnd() * w; c.beginPath(); c.moveTo(gx, -L); c.bezierCurveTo(gx + rnd() * 10 - 5, -L / 3, gx + rnd() * 10 - 5, L / 3, gx + rnd() * 8 - 4, L); c.stroke(); }
+    c.fillStyle = 'rgba(0,0,0,.45)'; c.fillRect(x + w - 2, -L, 2, 2 * L); x += w; }
+  c.restore();
+  const g = c.createRadialGradient(TV_W / 2, TV_H / 2, 300, TV_W / 2, TV_H / 2, 1150); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.45)'); c.fillStyle = g; c.fillRect(0, 0, TV_W, TV_H);
+}
+const TV_CHILI = ['M18 3c-1 0-2 1-2 2.5 0 .8.3 1.5.8 2', 'M16.8 7.5c-2.5-.5-4.8 1.2-5.6 3.6C10 14.6 7 17.5 3 19c5 3 13.5 1 15.5-6.5.6-2.3-.2-4.4-1.7-5'];
 async function tvDraw(list, k, total) {
-  const F = "Inter,'Noto Sans Georgian',sans-serif";
-  try { await Promise.all(['800 40px Inter', '700 30px Inter', '600 22px Inter', '800 40px "Noto Sans Georgian"', '600 22px "Noto Sans Georgian"'].map((f) => document.fonts.load(f, 'აბგ Абв'))); } catch (e) {}
+  const F = "'Noto Sans Georgian',Inter,sans-serif", FI = "Inter,'Noto Sans Georgian',sans-serif";
+  try { await Promise.all(['800 46px "Noto Sans Georgian"', '700 30px Inter', '800 64px Inter', '600 22px "Noto Sans Georgian"'].map((f) => document.fonts.load(f, 'აბგ Абв 123'))); } catch (e) {}
   const cv = document.createElement('canvas'); cv.width = TV_W; cv.height = TV_H; const c = cv.getContext('2d');
-  c.fillStyle = '#2A1D13'; c.fillRect(0, 0, TV_W, TV_H);
-  const logo = await tvImg('/logo-light.png'); if (logo) c.drawImage(logo, 60, 26, Math.round(118 * logo.width / logo.height), 118);
-  c.fillStyle = '#F5B82E'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '800 58px ' + F; c.fillText('პიცა · Пицца · Pizza', TV_W / 2, 86);
-  c.textAlign = 'right'; c.font = '700 34px ' + F; c.fillStyle = '#EDE1CB'; c.fillText('Ø 33 cm', TV_W - 60, 70); if (total > 1) { c.font = '600 24px ' + F; c.fillStyle = '#A8916F'; c.fillText(k + ' / ' + total, TV_W - 60, 110); }
-  const top = 170, bot = 80, gap = 22, rows = Math.max(4, Math.ceil(list.length / 2)), cw = (TV_W - 120 - gap) / 2, ch = (TV_H - top - bot - gap * (rows - 1)) / rows;
+  tvWood(c);
+  const CX = [257, 726, 1196, 1663], ROW = [0, 497], R = 150;
   const imgs = await Promise.all(list.map((p) => tvImg(p.photo)));
-  list.forEach((p, i) => { const x = 60 + (i % 2) * (cw + gap), y = top + Math.floor(i / 2) * (ch + gap); const g = PM_ING[p.id] || [p.desc_ka || '', p.desc_ru || '', p.desc_en || '', 0];
-    c.fillStyle = '#3A2719'; tvRR(c, x, y, cw, ch, 22); c.fill();
-    const ph = ch - 20; c.fillStyle = '#4A3424'; tvRR(c, x + 10, y + 10, ph, ph, 16); c.fill();
-    const im = imgs[i]; if (im) { const s = Math.min((ph - 8) / im.width, (ph - 8) / im.height); c.drawImage(im, x + 10 + (ph - im.width * s) / 2, y + 10 + (ph - im.height * s) / 2, im.width * s, im.height * s); }
-    const pw = 176, tx = x + ph + 30, tw = cw - ph - 30 - pw - 34, fw = cw - ph - 30 - 22; c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-    const fit = (t, w, mx, mn, wt) => { let z = mx; for (; z > mn; z--) { c.font = wt + ' ' + z + 'px ' + F; if (c.measureText(t).width <= w) break; } return tvFit(c, t, w); };
-    c.fillStyle = '#F5B82E'; c.fillText(fit(p.name_ka || '', tw, 40, 30, '800'), tx, y + 50);
-    c.fillStyle = '#FFFFFF'; c.fillText(fit([p.name_ru, p.name_en].filter(Boolean).join(' · ') + (g[3] ? '  🌶' : ''), tw, 29, 21, '700'), tx, y + 88);
-    // состав: груз. и рус., переносим по словам; если не влезает — уменьшаем шрифт
-    const wrap = (t, w) => { const ws = String(t || '').split(' '), L2 = []; let cur = ''; for (const x2 of ws) { const t2 = cur ? cur + ' ' + x2 : x2; if (c.measureText(t2).width <= w || !cur) cur = t2; else { L2.push(cur); cur = x2; } } if (cur) L2.push(cur); return L2; };
-    const avail = ch - 108 - 10; let z = 21, lines; for (; ; z--) { c.font = '500 ' + z + 'px ' + F; lines = [...wrap(g[0], fw).map((t) => [t, '#CDBB9C']), ...wrap(g[1], fw).map((t) => [t, '#A8916F'])]; if (lines.length * (z + 4) <= avail || z <= 15) break; }
-    lines.forEach(([t, col], j) => { c.fillStyle = col; c.fillText(tvFit(c, t, fw), tx, y + 108 + z + j * (z + 4)); });
-    c.fillStyle = '#F5B82E'; tvRR(c, x + cw - pw - 18, y + 18, pw, 72, 36); c.fill(); c.fillStyle = '#2A1D13'; c.textAlign = 'center'; c.textBaseline = 'middle'; fit(pmPrice(p.prices.base), pw - 28, 42, 30, '800'); c.fillText(pmPrice(p.prices.base), x + cw - pw / 2 - 18, y + 56); });
-  c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = '#EDE1CB'; c.font = '700 28px ' + F; c.fillText('pizzaroom.ge  ·  +995 514 88 88 00  ·  Batumi Mall', TV_W / 2, TV_H - 42);
+  const cell = (i) => ({ x: CX[i % 4], y: 208 + ROW[Math.floor(i / 4)] });
+  list.forEach((p, i) => { const { x, y } = cell(i), im = imgs[i]; const g = PM_ING[p.id] || [0, 0, 0, 0];
+    // пицца — круг с тенью
+    c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 34; c.shadowOffsetY = 12; c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.fillStyle = '#3A2719'; c.fill(); c.restore();
+    if (im) { c.save(); c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.clip(); const sc = R / (0.418 * im.width); const w = im.width * sc, h = im.height * sc; c.drawImage(im, x - 0.502 * w, y - 0.493 * h, w, h); c.restore(); }
+    // цена
+    const t = pmPrice(p.prices.base); c.font = '800 62px ' + FI; const pw = Math.max(176, c.measureText(t).width + 56), ph = 82, px = x + R + 14 - pw, py = y + R - 52;
+    c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fillStyle = '#F5B82E'; tvRR(c, px, py, pw, ph, ph / 2); c.fill(); c.restore();
+    c.fillStyle = '#2A1D13'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, px + pw / 2, py + ph / 2 + 3);
+    // названия
+    const ny = y + R + 50; c.textBaseline = 'alphabetic';
+    let kz = 44; for (; kz > 32; kz--) { c.font = '800 ' + kz + 'px ' + F; if (c.measureText(p.name_ka || '').width <= 420) break; } let ka = tvFit(c, p.name_ka || '', 420); const kw = c.measureText(ka).width + (g[3] ? 34 : 0);
+    c.fillStyle = '#F5B82E'; c.textAlign = 'left'; c.fillText(ka, x - kw / 2, ny + 32);
+    if (g[3]) { c.save(); c.translate(x + kw / 2 - 28, ny + 2); c.scale(1.25, 1.25); c.strokeStyle = '#FF6B4A'; c.lineWidth = 2.2; c.lineCap = 'round'; c.lineJoin = 'round'; TV_CHILI.forEach((d) => c.stroke(new Path2D(d))); c.restore(); }
+    c.textAlign = 'center'; c.fillStyle = '#F3EBDD'; c.font = '700 30px ' + FI; c.fillText(tvFit(c, p.name_ru || '', 440), x, ny + 76); c.fillText(tvFit(c, p.name_en || '', 440), x, ny + 116);
+  });
+  if (k === total) { // QR и контакты в свободной ячейке
+    const i = list.length; const { x, y } = cell(Math.min(i, 7)); const qd = (/ d="([^"]+)"/.exec(PM_QR) || [])[1];
+    const S = 270, qx = x - S / 2, qy = y - S / 2 - 6;
+    c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 24; c.shadowOffsetY = 8; c.fillStyle = '#fff'; tvRR(c, qx, qy, S, S, 26); c.fill(); c.restore();
+    if (qd) { c.save(); c.translate(qx + 26, qy + 26); c.scale((S - 52) / 25, (S - 52) / 25); c.translate(-2, -2); c.fillStyle = '#2A1D13'; c.fill(new Path2D(qd)); c.restore(); } // QR рисуем векторно (без картинки — iPhone даст сохранить PNG)
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = '#F5B82E'; c.font = '800 40px ' + FI; c.fillText('pizzaroom.ge', x, qy + S + 54);
+    c.fillStyle = '#F3EBDD'; c.font = '700 30px ' + FI; c.fillText('+995 514 88 88 00', x, qy + S + 100);
+    c.font = '500 23px ' + F; c.fillText('შეუკვეთე ონლაინ · Заказ онлайн', x, qy + S + 140);
+  }
   return cv;
 }
 function viewTvMenu() {
