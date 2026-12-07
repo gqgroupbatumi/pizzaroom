@@ -1417,15 +1417,16 @@ async function productsUsing(env, ingId) {
   const rec = await db(env).all('SELECT product_id, ingredient_id FROM recipes'); const pk = await db(env).all("SELECT id, pack_ing FROM products WHERE pack_ing IS NOT NULL");
   return [...new Set([...rec.filter((r) => via.has(r.ingredient_id)).map((r) => r.product_id), ...pk.filter((p) => via.has(p.pack_ing)).map((p) => p.id)])];
 }
-async function setIngOut(env, me, id, out) {
+async function setIngOut(env, me, id, out, stop = true) {
   const D = db(env); const ing = await D.one('SELECT id, name FROM ingredients WHERE id = ?', id); if (!ing) fail(404, 'not_found', 'Нет такого ингредиента');
   const ids = await productsUsing(env, id); const nm = ingName(ing.name);
   if (out) {
     await D.run('UPDATE ingredients SET out_of_stock = 1 WHERE id = ?', id);
-    const ps = ids.length ? await D.all(`SELECT id, name_ru FROM products WHERE active = 1 AND archived = 0 AND in_stock = 1 AND id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
+    // блюда останавливаем только если человек сам это выбрал («Остановить продажу»); иначе — просто отметка «нет у поставщика»
+    const ps = (stop && ids.length) ? await D.all(`SELECT id, name_ru FROM products WHERE active = 1 AND archived = 0 AND in_stock = 1 AND id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
     if (ps.length) await D.batch(ps.map((p) => D.stmt("UPDATE products SET in_stock = 0, stop_reason = ?, stop_at = datetime('now') WHERE id = ?", 'ing:' + id, p.id)));
     await audit(env, me ? me.id : null, 'ingredient.out', 'ingredient', id, { stopped: ps.map((p) => p.id) });
-    await notify(env, `⏸ Нет у поставщика: ${nm}. Временно не продаются: ${ps.map((p) => p.name_ru).join(', ') || '—'}.`);
+    await notify(env, `⏸ Нет у поставщика: ${nm}` + (me ? ` (отметил: ${me.name})` : '') + (ps.length ? `. Временно не продаются: ${ps.map((p) => p.name_ru).join(', ')}.` : '. Блюда продаются как обычно (продажу не останавливали).'));
     return { stopped: ps };
   }
   await D.run('UPDATE ingredients SET out_of_stock = 0 WHERE id = ?', id);
@@ -1440,7 +1441,7 @@ async function setIngOut(env, me, id, out) {
   await notify(env, `▶ ${nm} снова есть. Вернулись в продажу: ${back.map((p) => p.name_ru).join(', ') || '—'}.`);
   return { resumed: back };
 }
-on('POST', '/api/ingredients/:id/out', 'menu.edit', async ({ env, me, params, body }) => setIngOut(env, me, params.id, !!body.out));
+on('POST', '/api/ingredients/:id/out', 'menu.edit', async ({ env, me, params, body }) => setIngOut(env, me, params.id, !!body.out, body.stop === true));
 on('GET', '/api/ingredients/:id/uses', 'menu.edit', async ({ env, params }) => {
   const ids = await productsUsing(env, params.id); if (!ids.length) return [];
   return db(env).all(`SELECT id, name_ru, name_ka, in_stock FROM products WHERE active = 1 AND archived = 0 AND id IN (${ids.map(() => '?').join(',')}) ORDER BY sort, name_ru`, ...ids);

@@ -441,7 +441,10 @@ ok(!st9.includes('secret-token') && (await api('POST', '/api/tg/hook/zzz', { mes
 DB.db.prepare("DELETE FROM secrets WHERE key='tg'").run();
 
 console.log('\n15g. Временно нет (нет у поставщика)');
-r = await api('POST', '/api/ingredients/mozz/out', { out: true }, manager);
+{ const r0 = await api('POST', '/api/ingredients/mozz/out', { out: true }, manager); const pc0 = (await api('GET', '/api/public/catalog')).data;
+  ok(r0.status === 200 && r0.data.stopped.length === 0 && pc0.products.find((p) => p.id === 'marg').in_stock === 1, 'отметка «нет у поставщика» без выбора — блюда продолжают продаваться');
+  await api('POST', '/api/ingredients/mozz/out', { out: false }, manager); }
+r = await api('POST', '/api/ingredients/mozz/out', { out: true, stop: true }, manager);
 let pcat = (await api('GET', '/api/public/catalog')).data;
 ok(r.status === 200 && r.data.stopped.some((p) => p.id === 'marg') && pcat.products.find((p) => p.id === 'marg').in_stock === 0, 'нет моцареллы → Маргарита сама «временно нет» на сайте');
 ok((await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data.error === 'stopped', 'заказать её нельзя ни на кассе, ни на сайте');
