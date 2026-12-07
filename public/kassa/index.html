@@ -2345,7 +2345,10 @@ function render() {
   if (sc && !newPage) { const m = document.querySelector('.main'); if (m) m.scrollTop = sc; } // новый раздел открывается сверху
   try { if (S.token && ['pos', 'admin', 'kitchen'].includes(S.view)) sessionStorage.setItem('pr_view', JSON.stringify({ v: S.view, t: S.atab })); } catch (e) {} // после F5 вернёмся сюда же
   if (msc) { const m = document.querySelector('.mbox'); if (m) m.scrollTop = msc; }
-  if (fid) { const e = document.getElementById(fid); if (e) { e.focus(); if (sel) try { e.setSelectionRange(sel[0], sel[1]); } catch (x) {} } }
+  if (fid) { const e = document.getElementById(fid); if (e) { e.focus();
+    if (sel) { try { e.setSelectionRange(sel[0], sel[1]); } catch (x) {} }
+    // числовые поля (граммы, цены) не запоминают курсор — ставим его в конец, иначе цифры вводились «задом наперёд»
+    else if (e.type === 'number') { try { const v = e.value; e.type = 'text'; e.setSelectionRange(v.length, v.length); e.type = 'number'; } catch (x) {} } } }
   if (S.view === 'pos') fitGrid();
 }
 /* касса: всё меню раздела помещается на один экран — сами подбираем число колонок и размер плиток под окно */
