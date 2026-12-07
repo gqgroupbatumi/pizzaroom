@@ -1690,7 +1690,10 @@ function viewSettings() {
   const okp = (on, t1, t2) => `<span class="pos-pill ${on ? 'good' : 'mid'}">${on ? '✓ ' + t1 : t2}</span>`;
   const dp = S.A.dp;
   const nyOn = !(st.site && st.site.ny === false);
+  const LK = [['/kassa/', L('Админка (владелец, менеджер)', 'ადმინკა (მფლობელი, მენეჯერი)')], ['/pos/', L('Касса (кассир)', 'სალარო (მოლარე)')], ['/kitchen/', L('Кухня (повар)', 'სამზარეულო (მზარეული)')]];
   return `<h1>${L('Настройки', 'პარამეტრები')}</h1>
+  <div class="card"><b>🔗 ${L('Ссылки для сотрудников', 'ბმულები თანამშრომლებისთვის')}</b><br><span class="mut" style="font-size:13px">${L('Отправьте сотруднику ссылку — он откроет её на телефоне или компьютере и войдёт своим PIN-кодом.', 'გაუგზავნეთ თანამშრომელს ბმული — გახსნის ტელეფონზე ან კომპიუტერზე და შევა თავისი PIN-კოდით.')}</span>
+    ${LK.map(([p, t]) => `<div class="row between wrap" style="margin-top:10px;gap:8px"><span><b>${t}</b><br><span class="mut" style="font-size:13px">${location.origin}${p}</span></span><span class="row" style="gap:6px"><button class="b bo" data-a="lnkCopy" data-u="${p}">${L('Копировать', 'კოპირება')}</button><button class="b by" data-a="lnkShare" data-u="${p}" data-t="${esc(t)}">${L('Отправить', 'გაგზავნა')}</button></span></div>`).join('')}</div>
   <div class="card"><div class="row between wrap"><span><b>🎄 ${L('Новогоднее оформление сайта', 'საახალწლო დიზაინი საიტზე')}</b><br><span class="mut" style="font-size:13px">${L('Снег, гирлянда и поздравление на сайте. Само включается с 1 декабря по 14 января.', 'თოვლი, გირლიანდა და მილოცვა. ავტომატურად 1 დეკემბრიდან 14 იანვრამდე.')}</span></span>
     <button class="b ${nyOn ? 'by' : 'bo'}" data-a="nySw">${nyOn ? L('Включено', 'ჩართულია') : L('Выключено', 'გამორთულია')}</button></div></div>
   ${staffAccess()}
@@ -2727,6 +2730,10 @@ document.addEventListener('click', (e) => {
     case 'tgConnect': { const t = val('tg_token'); return run(async () => { const r = await api('POST', '/api/tg/connect', { token: t }); S.A.tgLink = r.link; S.A.sec = await api('GET', '/api/owner/security'); try { window.open(r.link, '_blank'); } catch (e) {} }); }
     case 'tgSubRole': return run(async () => { await api('POST', '/api/tg/sub-role', { chat: d.id, role: d.k }); S.A.sec = await api('GET', '/api/owner/security'); render(); });
     case 'tgSubLink': return run(async () => { const r = await api('POST', '/api/tg/sub-link', { role: d.k || 'confirm' }); S.A.tgSubLink = r.link; render(); });
+    case 'lnkCopy': { const u = location.origin + d.u; try { navigator.clipboard.writeText(u).then(() => toast(L('Ссылка скопирована', 'ბმული დაკოპირდა')), () => prompt('', u)); } catch (e) { prompt('', u); } return; }
+    case 'lnkShare': { const u = location.origin + d.u; const txt = 'Pizza Room — ' + d.t + ': ' + u;
+      if (navigator.share) { navigator.share({ title: 'Pizza Room', text: txt }).catch(() => {}); return; } // телефон: WhatsApp, Telegram, Viber…
+      window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank'); return; }
     case 'tgSubCopy': { try { navigator.clipboard.writeText(S.A.tgSubLink); toast(L('Ссылка скопирована', 'ბმული დაკოპირდა')); } catch (e) {} return; }
     case 'tgSubDel': return run(async () => { await api('POST', '/api/tg/sub-remove', { chat: d.id }); S.A.sec = await api('GET', '/api/owner/security'); render(); });
     case 'tgTest': return run(async () => { await api('POST', '/api/tg/test'); toast(L('Сообщение отправлено — проверьте Telegram', 'შეტყობინება გაიგზავნა — შეამოწმეთ Telegram')); });
