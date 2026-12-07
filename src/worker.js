@@ -867,6 +867,64 @@ on('PUT', '/api/prices', 'prices.edit', async ({ env, me, body }) => {
 on('GET', '/api/stock', 'stock.view', async ({ env }) => db(env).all('SELECT * FROM stock_levels ORDER BY name'));
 
 // Приход по накладной: несколько строк, цена пересчитывается по средневзвешенной
+// ───────── RS.ge: входящие накладные (ზედნადები) → приход на склад. Пароль сервисного пользователя вводит только владелец, наружу не отдаётся ─────────
+const RS_URL = 'https://services.rs.ge/WayBillService/WayBillService.asmx';
+const xmlEsc = (v) => String(v ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
+const xmlDec = (v) => String(v ?? '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&amp;/g, '&');
+const xTag = (x, t) => { const m = new RegExp('<' + t + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + t + '>').exec(x || ''); return m ? xmlDec(m[1].trim()) : ''; };
+const xAll = (x, t) => { const out = []; const re = new RegExp('<' + t + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + t + '>', 'g'); let m; while ((m = re.exec(x || ''))) out.push(m[1]); return out; };
+async function rsCall(env, op, inner, cred) {
+  const c = cred || (await secretGet(env, 'rsge')); if (!c || !c.su || !c.sp) fail(400, 'rs_not_set', 'RS.ge не подключён: владелец — Настройки → RS.ge');
+  const body = `<?xml version="1.0" encoding="utf-8"?><soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body><${op} xmlns="http://tempuri.org/"><su>${xmlEsc(c.su)}</su><sp>${xmlEsc(c.sp)}</sp>${inner || ''}</${op}></soap:Body></soap:Envelope>`;
+  const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 25000);
+  try { const r = await fetch(RS_URL, { method: 'POST', headers: { 'Content-Type': 'text/xml; charset=utf-8', SOAPAction: `"http://tempuri.org/${op}"` }, body, signal: ac.signal });
+    const t = await r.text(); if (!r.ok) fail(502, 'rs_error', 'RS.ge ответил ошибкой (' + r.status + '): ' + (xTag(t, 'faultstring') || t.slice(0, 120))); return t; }
+  catch (e) { if (e && e.status) throw e; fail(502, 'rs_unreachable', 'RS.ge сейчас не отвечает, попробуйте позже'); }
+  finally { clearTimeout(tm); }
+}
+const rsUnitGuess = (name) => { const n = String(name || '').toLowerCase();
+  if (/კილოგრ|კგ|kg|кг/.test(n)) return 'kg'; if (/მილილ|მლ|ml|мл/.test(n)) return 'ml'; if (/ლიტრ|lit|литр|^ლ$|^л$/.test(n)) return 'l'; if (/გრამ|gram|грам|^გ$|^г$/.test(n)) return 'g'; if (/ცალ|pcs|шт|piece/.test(n)) return 'pcs'; return ''; };
+async function rsUnits(env) { const c = await db(env).one(`SELECT value FROM settings WHERE key = 'rs_units'`).catch(() => null); if (c) return JSON.parse(c.value);
+  const t = await rsCall(env, 'get_waybill_units'); const u = {}; for (const w of xAll(t, 'WAYBILL_UNIT')) u[xTag(w, 'ID')] = xTag(w, 'NAME');
+  if (Object.keys(u).length) await db(env).run(`INSERT INTO settings (key, value) VALUES ('rs_units', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(u)); return u; }
+async function rsTables(env) { await db(env).batch([db(env).stmt('CREATE TABLE IF NOT EXISTS rs_map (tin TEXT NOT NULL, name TEXT NOT NULL, ingredient_id TEXT NOT NULL, unit TEXT, PRIMARY KEY (tin, name))'),
+  db(env).stmt('CREATE TABLE IF NOT EXISTS rs_imports (waybill_id TEXT PRIMARY KEY, number TEXT, seller TEXT, at TEXT DEFAULT (datetime(\'now\')), staff_id INTEGER)')]).catch(() => {}); }
+on('GET', '/api/rsge', 'stock.receipt', async ({ env }) => { const c = await secretGet(env, 'rsge'); return { configured: !!(c && c.su && c.sp), user: c && c.su ? String(c.su).slice(0, 2) + '***' + (String(c.su).includes(':') ? ':' + String(c.su).split(':').pop() : '') : '' }; });
+on('PUT', '/api/rsge', 'settings.edit', async ({ env, me, body }) => { ownerOnly(me);
+  if (body.off) { await secretSet(env, 'rsge', {}); await audit(env, me.id, 'rsge.off', 'settings', 'rsge'); return { configured: false }; }
+  const su = String(body.su || '').trim(), sp = String(body.sp || ''); if (!su || !sp) fail(400, 'bad', 'Введите логин и пароль сервисного пользователя RS.ge');
+  const t = await rsCall(env, 'chek_service_user', '', { su, sp }); if (!/<chek_service_userResult>\s*true\s*<\/chek_service_userResult>/i.test(t)) fail(400, 'rs_bad_login', 'RS.ge не принял логин/пароль сервисного пользователя');
+  await secretSet(env, 'rsge', { su, sp }); await audit(env, me.id, 'rsge.on', 'settings', 'rsge'); await notify(env, `🔗 RS.ge подключён для загрузки накладных (${me.name})`);
+  return { configured: true };
+});
+// список входящих накладных за период (по умолчанию — последние 30 дней)
+on('GET', '/api/rsge/waybills', 'stock.receipt', async ({ env, url }) => { await rsTables(env);
+  const d = (s, def) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : def; const today = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+  const to = d(url.searchParams.get('to'), today); const from = d(url.searchParams.get('from'), new Date(Date.parse(to) - 30 * 864e5).toISOString().slice(0, 10));
+  const nx = new Date(Date.parse(to) + 864e5).toISOString().slice(0, 10);
+  const t = await rsCall(env, 'get_buyer_waybills', `<itypes></itypes><seller_tin></seller_tin><statuses>,1,2,</statuses><car_number></car_number><create_date_s>${from}T00:00:00</create_date_s><create_date_e>${nx}T00:00:00</create_date_e><driver_tin></driver_tin><waybill_number></waybill_number><s_user_ids></s_user_ids><comment></comment>`);
+  const done = new Set((await db(env).all('SELECT waybill_id FROM rs_imports')).map((r) => String(r.waybill_id)));
+  return xAll(t, 'WAYBILL').map((w) => ({ id: xTag(w, 'ID'), number: xTag(w, 'WAYBILL_NUMBER'), seller: xTag(w, 'SELLER_NAME'), tin: xTag(w, 'SELLER_TIN'), date: (xTag(w, 'ACTIVATE_DATE') || xTag(w, 'CREATE_DATE')).slice(0, 16).replace('T', ' '),
+    amount: Number(xTag(w, 'FULL_AMOUNT')) || 0, status: Number(xTag(w, 'STATUS')), done: done.has(xTag(w, 'ID')) })).filter((w) => w.id && w.status !== -1 && w.status !== -2).sort((a, b) => (a.date < b.date ? 1 : -1));
+});
+// одна накладная: товары + подсказка, какой это наш продукт (запомнено с прошлого раза)
+on('GET', '/api/rsge/waybills/:id', 'stock.receipt', async ({ env, params }) => { await rsTables(env);
+  const id = String(params.id).replace(/\D/g, ''); if (!id) fail(400, 'bad', 'Нет номера');
+  const t = await rsCall(env, 'get_waybill', `<waybill_id>${id}</waybill_id>`); const w = xTag(t, 'WAYBILL') || t;
+  const units = await rsUnits(env).catch(() => ({})); const tin = xTag(w, 'SELLER_TIN') || xTag(w, 'SELLER_UN_ID');
+  const maps = Object.fromEntries((await db(env).all('SELECT name, ingredient_id, unit FROM rs_map WHERE tin = ?', tin)).map((m) => [m.name, m]));
+  const goods = xAll(xTag(w, 'GOODS_LIST') ? w : t, 'GOODS').map((g) => { const name = xTag(g, 'W_NAME'); const un = xTag(g, 'UNIT_TXT') || units[xTag(g, 'UNIT_ID')] || ''; const mp = maps[name.trim().toLowerCase()];
+    return { name, qty: Number(xTag(g, 'QUANTITY')) || 0, unit_name: un, unit_guess: rsUnitGuess(un), price: Number(xTag(g, 'PRICE')) || 0, amount: Number(xTag(g, 'AMOUNT')) || 0, barcode: xTag(g, 'BAR_CODE'), ing: mp ? mp.ingredient_id : '', unit: mp ? mp.unit : '' }; });
+  const done = await db(env).one('SELECT at FROM rs_imports WHERE waybill_id = ?', id);
+  return { id, number: xTag(w, 'WAYBILL_NUMBER'), seller: xTag(w, 'SELLER_NAME'), tin, amount: Number(xTag(w, 'FULL_AMOUNT')) || 0, goods, done: !!done };
+});
+// после приёма на склад: отмечаем накладную принятой и запоминаем «их название → наш продукт»
+on('POST', '/api/rsge/waybills/:id/done', 'stock.receipt', async ({ env, me, params, body }) => { await rsTables(env);
+  const id = String(params.id).replace(/\D/g, ''); const tin = String(body.tin || '').slice(0, 20);
+  const st = [db(env).stmt('INSERT OR IGNORE INTO rs_imports (waybill_id, number, seller, staff_id) VALUES (?,?,?,?)', id, String(body.number || '').slice(0, 40), String(body.seller || '').slice(0, 120), me.id)];
+  for (const m of (body.maps || []).slice(0, 200)) if (m && m.name && m.ing) st.push(db(env).stmt('INSERT INTO rs_map (tin, name, ingredient_id, unit) VALUES (?,?,?,?) ON CONFLICT(tin, name) DO UPDATE SET ingredient_id = excluded.ingredient_id, unit = excluded.unit', tin, String(m.name).trim().toLowerCase().slice(0, 200), String(m.ing), String(m.unit || '')));
+  await db(env).batch(st); return { ok: true };
+});
 on('GET', '/api/suppliers', 'stock.receipt', async ({ env }) => (await db(env).all('SELECT id, name, phone, items, n, last_at FROM suppliers ORDER BY n DESC, name')).map((x) => Object.assign(x, { items: JSON.parse(x.items || '[]') })));
 on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
   const lines = body.lines || [{ ingredient_id: body.ingredient_id, qty: body.qty, cost_per_1000_tetri: body.cost_per_1000_tetri }];
