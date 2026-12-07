@@ -541,11 +541,12 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
     ok(!wm.some((r) => r.category_id === 'coffee') && !dm.some((r) => r.category_id === 'coffee') && hm.some((r) => r.category_id === 'coffee') && hc.status === 200 && dc.data.error === 'hot_no_delivery', 'кофе/чай: в зале есть, в доставке и Wolt — нет', [hc.status, dc.data]); }
   // добавки и «без …»: цена, кухня крупно, склад, Wolt — нельзя
   { const pre = (await api('GET', '/api/public/catalog')).data.extras;
-    ok(!(pre.rm.marg || []).some((r) => r.ing === 'mozz' || r.ing === 'sauce') && !pre.addons.some((a) => a.id === 'pepperoni' || a.id === 'ham') && pre.addons.some((a) => a.id === 'mozz'), '«без …» только отмеченное (сыр и соус убрать нельзя); пепперони и ветчину не добавляем', [pre.rm.marg, pre.addons.map((a) => a.id)]); }
+    ok(!(pre.rm.marg || []).some((r) => r.ing === 'mozz' || r.ing === 'sauce') && (pre.rm.marg || []).some((r) => r.ing === 'tomato') && !pre.addons.some((a) => a.id === 'pepperoni') && !pre.addFor.marg.includes('mozz_half') && !pre.addFor.pep.includes('ham') && pre.addFor.hawaii.includes('ham') && !(pre.rm.pep || []).length, '«без …» только отмеченное (сыр и соус убрать нельзя); пепперони и ветчину не добавляем', [pre.rm.marg, pre.addons.map((a) => a.id)]); }
   DB.db.prepare("UPDATE ingredients SET removable = 1 WHERE id IN (SELECT ingredient_id FROM recipes WHERE product_id = 'marg') AND id NOT IN ('mozz', 'sauce')").run();
   const ax = (await api('GET', '/api/addons', null, manager)).data;
-  { const lk = Object.fromEntries(ax.addons.map((x) => [x.id, x.ingredient_id])); console.log('   addon links:', JSON.stringify(lk)); ok(lk.pepperoni === 'pepp' && lk.mozz === 'mozz' && lk.olives !== 'olive_oil', 'добавки привязаны к правильным продуктам склада'); } const ad = ax.addons[0]; const rmable = (ax.rm.marg || []).find((r) => r.ing !== ad.ingredient_id && !DB.db.prepare('SELECT 1 FROM ingredient_parts WHERE parent_id = ?').get(r.ing)) || (ax.rm.marg || [])[0];
+  { const lk = Object.fromEntries(ax.addons.map((x) => [x.id, x.ingredient_id])); console.log('   addon links:', JSON.stringify(lk)); ok(lk.mozz_half === 'mozz' && lk.olives !== 'olive_oil', 'добавки привязаны к правильным продуктам склада'); } const ad = ax.addons.find((a) => a.id === ax.addFor.marg[0]); const rmable = (ax.rm.marg || []).find((r) => r.ing !== ad.ingredient_id && !DB.db.prepare('SELECT 1 FROM ingredient_parts WHERE parent_id = ?').get(r.ing)) || (ax.rm.marg || [])[0];
   ok(ax.addons.length >= 3 && rmable, 'есть добавки и список «что убрать» для пиццы', [ax.addons.map((x) => x.id), ax.rm.marg]);
+  ok((await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: ['mozz_half'] }] }, cash2)).data.error === 'bad_addon' && (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, rm: ['mozz'] }] }, cash2)).data.error === 'bad_remove', 'к Маргарите нельзя ½ моцареллы и нельзя убрать сыр — по таблице владельца');
   const mo = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ad.id], rm: [rmable.ing] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
   const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);
   ok(mi && mi.unit_price_tetri === pl.unit_price_tetri + ad.price_tetri && mi.mods.rm[0].ing === rmable.ing, 'пицца с добавкой дороже на цену добавки, «без …» сохранено', mi);
@@ -599,7 +600,7 @@ ok((await api('GET', '/api/print/status', null, manager)).data.configured === fa
 const pk = (await api('POST', '/api/print/key', {}, ownA)).data.key;
 ok(/^PR-[0-9A-F]{24}$/.test(pk) && (await papi('GET', '/api/print/kitchen', pk)).data.length === 0, 'ключ создан; старые заказы не печатаются задним числом', pk);
 { await new Promise((z) => setTimeout(z, 1100)); const ax2 = (await api('GET', '/api/addons', null, manager)).data; const rr = (ax2.rm.marg || [])[0];
-  const km = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ax2.addons[0].id], rm: [rr.ing] }] }, cash2)).data;
+  const km = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ax2.addFor.marg[0]], rm: [rr.ing] }] }, cash2)).data;
   await api('POST', `/api/orders/${km.id}/pay`, { method: 'card' }, cash2);
   const jobs = (await papi('GET', '/api/print/kitchen', pk)).data.filter((x) => x.id === km.id); const kj = jobs.find((x) => x.kind === 'kitchen');
   const txt = kj ? kj.lines.map((l) => l.t || '').join('\n') : '';

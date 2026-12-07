@@ -275,7 +275,13 @@ const MOD_CHANNELS = ['hall', 'takeaway', 'delivery', 'site'];
 const RM_ONLY_CHANNELS = ['wolt', 'glovo', 'bolt']; // платформы: только «без …», платных добавок нет
 const NO_REMOVE = /тест|dough|ცომ|коробк|box|ყუთ|пакет|bag|салфет/i;
 const ingNm = (n) => { const p = String(n || '').split(' · ').map((x) => x.trim()); const ka = p.find((x) => /[\u10A0-\u10FF]/.test(x)); const ru = p.find((x) => !/[\u10A0-\u10FF]/.test(x)); const cl = (x) => String(x || '').replace(/\s*\(.*?\)\s*/g, ' ').trim(); return { ru: cl(ru || ka), ka: cl(ka || ru) }; };
+// своя настройка у каждой пиццы (таблица «Добавки и исключения»): какие добавки можно и что можно убрать
+async function pmods(env, productId) { const r = await db(env).all('SELECT kind, ref FROM product_mods WHERE product_id = ? ORDER BY sort', productId).catch(() => []);
+  return r.length ? { add: r.filter((x) => x.kind === 'add').map((x) => x.ref), rm: r.filter((x) => x.kind === 'rm').map((x) => x.ref) } : null; }
 async function removables(env, productId) {
+  const pm = await pmods(env, productId);
+  if (pm) { const rec = await db(env).all('SELECT r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id WHERE r.product_id = ?', productId);
+    return pm.rm.map((id) => rec.find((x) => x.ing === id)).filter(Boolean).map((r) => Object.assign({ ing: r.ing, g: r.g }, ingNm(r.name))); }
   // убрать можно только то, что владелец отметил «можно убрать» (лук, грибы, халапеньо, маслины…): сыр, соус, тесто, пепперони — нельзя
   return (await db(env).all('SELECT r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id WHERE r.product_id = ? AND COALESCE(i.removable, 0) = 1 ORDER BY r.qty DESC', productId))
     .filter((r) => !NO_REMOVE.test(r.name) && r.unit !== 'pcs').map((r) => Object.assign({ ing: r.ing, g: r.g }, ingNm(r.name)));
@@ -289,7 +295,8 @@ async function buildMods(env, productId, channel, add, rm) {
   const p = await db(env).one('SELECT category_id FROM products WHERE id = ?', productId); if (!p || p.category_id !== 'pizza') fail(400, 'no_mods', 'Добавки — только к пицце');
   const out = { add: [], rm: [] };
   if (add.length) { const all = Object.fromEntries((await db(env).all('SELECT * FROM addons WHERE active = 1')).map((a) => [a.id, a]));
-    for (const id of add) { const a = all[id]; if (!a) fail(400, 'bad_addon', 'Такой добавки нет'); out.add.push({ id, ing: a.ingredient_id, g: a.grams, p: a.price_tetri, ru: a.name_ru, ka: a.name_ka, en: a.name_en }); } }
+    const pm = await pmods(env, productId);
+    for (const id of add) { const a = all[id]; if (!a || (pm && !pm.add.includes(id))) fail(400, 'bad_addon', 'Эту добавку к этой пицце не делаем'); out.add.push({ id, ing: a.ingredient_id, g: a.grams, p: a.price_tetri, ru: a.name_ru, ka: a.name_ka, en: a.name_en }); } }
   if (rm.length) { const can = Object.fromEntries((await removables(env, productId)).map((r) => [r.ing, r]));
     for (const ing of new Set(rm)) { const r = can[ing]; if (!r) fail(400, 'bad_remove', 'Этого нет в рецепте пиццы'); out.rm.push({ ing, g: r.g, ru: r.ru, ka: r.ka }); } }
   return out;
@@ -1923,10 +1930,22 @@ async function unitCosts(env, ids) {
 async function addonsInfo(env, all) {
   const addons = await db(env).all(`SELECT a.*, i.name AS ing_name, i.cost_per_1000_tetri FROM addons a LEFT JOIN ingredients i ON i.id = a.ingredient_id ${all ? '' : 'WHERE a.active = 1'} ORDER BY a.sort, a.name_ru`);
   for (const a of addons) a.cost_tetri = Math.round(a.grams * (a.cost_per_1000_tetri || 0) / 1000);
-  const rows = await db(env).all(`SELECT r.product_id, r.ingredient_id AS ing, r.qty AS g, i.name, i.unit FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id JOIN products p ON p.id = r.product_id WHERE p.category_id = 'pizza' AND COALESCE(i.removable, 0) = 1 AND p.archived = 0 ORDER BY r.qty DESC`);
-  const rm = {}; for (const r of rows) if (!NO_REMOVE.test(r.name) && r.unit !== 'pcs') (rm[r.product_id] = rm[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name)));
-  return { addons: all ? addons : addons.map((a) => ({ id: a.id, name_ru: a.name_ru, name_ka: a.name_ka, name_en: a.name_en, price_tetri: a.price_tetri })), rm, channels: MOD_CHANNELS };
+  const rows = await db(env).all(`SELECT r.product_id, r.ingredient_id AS ing, r.qty AS g, i.name, i.unit, COALESCE(i.removable, 0) AS rmv FROM recipes r JOIN ingredients i ON i.id = r.ingredient_id JOIN products p ON p.id = r.product_id WHERE p.category_id = 'pizza' AND p.archived = 0`);
+  const cfg = await db(env).all('SELECT product_id, kind, ref FROM product_mods ORDER BY sort').catch(() => []);
+  const has = new Set(cfg.map((x) => x.product_id)); const addFor = {}; const rm = {};
+  for (const c of cfg) if (c.kind === 'add') (addFor[c.product_id] = addFor[c.product_id] || []).push(c.ref);
+  for (const c of cfg) if (c.kind === 'rm') { const r = rows.find((x) => x.product_id === c.product_id && x.ing === c.ref); if (r) (rm[c.product_id] = rm[c.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name))); }
+  for (const r of rows) if (!has.has(r.product_id) && r.rmv && !NO_REMOVE.test(r.name) && r.unit !== 'pcs') (rm[r.product_id] = rm[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name)));
+  const recipe = all ? rows.reduce((o, r) => { if (!NO_REMOVE.test(r.name) && r.unit !== 'pcs') (o[r.product_id] = o[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name))); return o; }, {}) : undefined;
+  return { addons: all ? addons : addons.map((a) => ({ id: a.id, name_ru: a.name_ru, name_ka: a.name_ka, name_en: a.name_en, price_tetri: a.price_tetri })), rm, addFor, configured: [...has], recipe, channels: MOD_CHANNELS };
 }
+on('PUT', '/api/product-mods/:id', 'menu.edit', async ({ env, me, params, body }) => {
+  const D = db(env); const id = String(params.id); const p = await D.one('SELECT name_ru, category_id FROM products WHERE id = ?', id); if (!p || p.category_id !== 'pizza') fail(400, 'no_mods', 'Только для пиццы');
+  const add = [...new Set((body.add || []).map(String))].slice(0, 20), rm = [...new Set((body.rm || []).map(String))].slice(0, 20);
+  await D.batch([D.stmt('DELETE FROM product_mods WHERE product_id = ?', id), ...add.map((r, k) => D.stmt('INSERT INTO product_mods (product_id, kind, ref, sort) VALUES (?,?,?,?)', id, 'add', r, k)), ...rm.map((r, k) => D.stmt('INSERT INTO product_mods (product_id, kind, ref, sort) VALUES (?,?,?,?)', id, 'rm', r, k))]);
+  await audit(env, me.id, 'product.mods', 'product', id, { add, rm }); await notify(env, `🧾 Добавки/«без …» для «${p.name_ru}» изменены (${me.name})`);
+  return { ok: true };
+});
 on('GET', '/api/addons', 'menu.read', async ({ env, me }) => addonsInfo(env, can(me, 'menu.edit')));
 on('PUT', '/api/addons/:id', 'menu.edit', async ({ env, me, params, body }) => {
   const id = String(params.id).replace(/[^a-z0-9_-]/gi, '').slice(0, 30) || newId('add', body.name_ru || 'x');
@@ -3178,7 +3197,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm88';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm89';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -3939,6 +3958,55 @@ async function migrate(env) {
       await D.batch([...ok.map((i) => D.stmt('UPDATE ingredients SET removable = 1 WHERE id = ?', i.id)),
         D.stmt(`UPDATE addons SET active = 0 WHERE id IN ('pepperoni', 'ham')`),
         D.stmt(`INSERT INTO settings (key, value) VALUES ('rm_v1', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {}); }
+  }
+  { // таблица владельца «Добавки и исключения» (дек. 2026): у каждой пиццы свои добавки и что можно убрать
+    await D.run('CREATE TABLE IF NOT EXISTS product_mods (product_id TEXT NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, sort INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (product_id, kind, ref))').catch(() => {});
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'mods_v2'`).catch(() => null);
+    if (!f) {
+      const ING = await D.all('SELECT id, name, unit FROM ingredients WHERE archived = 0').catch(() => []);
+      const has = (id) => ING.some((i) => i.id === id) ? id : null;
+      const greenOl = (ING.find((i) => i.unit !== 'ml' && i.id !== 'olive_oil' && /მწვანე ზეთისხილ|зелён\w* олив|оливки зел/i.test(i.name)) || {}).id || null;
+      const blackOl = (ING.find((i) => i.unit !== 'ml' && i.id !== 'olive_oil' && i.id !== greenOl && /შავი ზეთისხილ|маслин/i.test(i.name)) || {}).id || null;
+      const rec = await D.all("SELECT r.ingredient_id AS i, AVG(r.qty) AS q FROM recipes r JOIN products p ON p.id = r.product_id WHERE p.category_id = 'pizza' GROUP BY r.ingredient_id").catch(() => []);
+      const avg = (id, def) => { const r = rec.find((x) => x.i === id); return Math.max(5, Math.round(r ? r.q : def)); };
+      // id, ru, ka, en, ингредиент, граммы, цена (тетри)
+      const A = [
+        ['mozz_half', '½ порции моцареллы', 'მოცარელა ½ პორცია', '½ portion mozzarella', has('mozz'), Math.round(avg('mozz', 160) / 2), 300],
+        ['parmesan', 'Пармезан', 'პარმეზანი', 'Parmesan', has('parmesan'), avg('parmesan', 20), 300],
+        ['onion', 'Красный лук', 'წითელი ხახვი', 'Red onion', has('onion_red'), avg('onion_red', 30), 150],
+        ['mushrooms', 'Шампиньоны', 'შამპინიონი', 'Champignons', has('champ'), avg('champ', 60), 300],
+        ['jalapeno', 'Халапеньо', 'ჰალაპენიო', 'Jalapeño', has('jalapeno'), avg('jalapeno', 25), 200],
+        ['olives', 'Зелёные оливки', 'მწვანე ზეთისხილი', 'Green olives', greenOl, greenOl ? avg(greenOl, 30) : 30, 200],
+        ['olives_black', 'Маслины', 'შავი ზეთისხილი', 'Black olives', blackOl, blackOl ? avg(blackOl, 30) : 30, 200],
+        ['ham', 'Ветчина из индейки', 'ინდაურის ლორი', 'Turkey ham', has('ham_turkey'), avg('ham_turkey', 60), 350],
+        ['dorblu', 'Дорблю', 'დორ ბლუ', 'Dor blue', has('dorblu'), avg('dorblu', 30), 400],
+        ['cheddar', 'Чеддер', 'ჩედარი', 'Cheddar', has('cheddar'), avg('cheddar', 30), 300]];
+      const st = A.map((a, n) => D.stmt(`INSERT INTO addons (id, name_ru, name_ka, name_en, ingredient_id, grams, price_tetri, sort, active) VALUES (?,?,?,?,?,?,?,?,1)
+        ON CONFLICT(id) DO UPDATE SET name_ru = excluded.name_ru, name_ka = excluded.name_ka, name_en = excluded.name_en, ingredient_id = COALESCE(excluded.ingredient_id, addons.ingredient_id), sort = excluded.sort, active = 1`, a[0], a[1], a[2], a[3], a[4], a[5], a[6], n));
+      st.push(D.stmt(`UPDATE addons SET active = 0 WHERE id NOT IN (${A.map(() => '?').join(',')})`, ...A.map((a) => a[0])));
+      const M = 'mozz_half', PA = 'parmesan', ON = 'onion', MU = 'mushrooms', JA = 'jalapeno', GO = 'olives', BO = 'olives_black';
+      const T = { // пицца: [добавки], [что можно убрать — id ингредиентов]
+        pep: [[M, PA, ON, MU, JA], []],
+        chorizo: [[M, PA, GO, ON, MU, JA], []],
+        marg: [[PA, GO, BO, MU, JA], ['basil', 'tomato']],
+        pepgrill: [[M, PA, GO, ON, MU, JA], []],
+        diablo: [[M, PA, GO, ON, JA], ['jalapeno']],
+        hawaii: [[M, PA, 'ham', JA], ['pineapple']],
+        bbq: [[M, PA, ON, JA], ['onion_red', 'tomato']],
+        chbbq: [[M, PA, JA], ['onion_red', 'tomato']],
+        ranch: [[M, PA, MU, JA], ['onion_red', 'tomato']],
+        five: [[M, 'dorblu', PA, 'cheddar'], ['dorblu']],
+        carb: [[M, PA, MU, JA], ['champ']],
+        tuna: [[M, PA, GO, ON, JA], [greenOl, 'onion_red'].filter(Boolean)],
+        burger: [[PA, ON, JA], ['onion_red', 'sesame', 'pickles']],
+        premium: [[M, PA, ON, JA], ['bacon', 'rucola']],
+        salmon: [[], ['dill']] };
+      for (const [pid, [ad, rm]] of Object.entries(T)) { st.push(D.stmt('DELETE FROM product_mods WHERE product_id = ?', pid));
+        ad.forEach((r, n) => st.push(D.stmt('INSERT OR IGNORE INTO product_mods (product_id, kind, ref, sort) VALUES (?,?,?,?)', pid, 'add', r, n)));
+        rm.forEach((r, n) => st.push(D.stmt('INSERT OR IGNORE INTO product_mods (product_id, kind, ref, sort) VALUES (?,?,?,?)', pid, 'rm', r, n))); }
+      st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('mods_v2', '1') ON CONFLICT(key) DO NOTHING`));
+      await D.batch(st).catch((e) => console.error('mods_v2', e && e.message));
+    }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);

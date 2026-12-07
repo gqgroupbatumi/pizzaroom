@@ -680,8 +680,8 @@ a{color:#2A1D13}a:hover{color:#5C4632}
           </div>
           <sc-if value="{{item.stopped}}" hint-placeholder-val="{{false}}"><div style="background: #FBF5EA; border-radius: 14px; padding: 12px; font-weight: 700">{{L.stopNote}}</div></sc-if>
           <sc-if value="{{modsOn}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 10px">
-            <b style="font-size: 15px; color: #C0392B">{{modsT.rm}}</b><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{rmChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
-            <b style="font-size: 15px; color: #2F6B3A">{{modsT.add}}</b><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{addChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
+            <sc-if value="{{hasRm}}" hint-placeholder-val="{{true}}"><b style="font-size: 15px; color: #C0392B">{{modsT.rm}}</b></sc-if><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{rmChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
+            <sc-if value="{{hasAdd}}" hint-placeholder-val="{{true}}"><b style="font-size: 15px; color: #2F6B3A">{{modsT.add}}</b></sc-if><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{addChips}}" as="c" hint-placeholder-count="3"><button onClick="{{c.tap}}" style="{{c.st}} border-radius: 999px; padding: 9px 14px; cursor: pointer; font: 700 14px Inter, 'Noto Sans Georgian', sans-serif">{{c.t}}</button></sc-for></div>
           </div></sc-if>
         </div>
       </div>
@@ -1507,9 +1507,11 @@ class Component extends DCLogic {
         const st = (on, c) => 'border: 2px solid ' + c + '; background: ' + (on ? c : '#FBF5EA') + '; color: ' + (on ? '#fff' : c) + ';'; // убрать — красный, добавить — зелёный
         const T = ({ ru: { rm: 'Убрать (бесплатно)', add: 'Добавить' }, en: { rm: 'Remove (free)', add: 'Add extra' }, ka: { rm: 'ამოღება (უფასოდ)', add: 'დამატება' } })[lang] || {};
         const extra = A.reduce((t, id) => t + ((EX.addons.find((a) => a.id === id) || {}).price_tetri || 0) / 100, 0);
-        return { modsOn: !!isP, modsT: T, extraEach: extra,
-          rmChips: isP ? (EX.rm[im.id] || []).map((r) => ({ t: (R.includes(r.ing) ? '✓ ' : '− ') + (lang === 'ka' ? r.ka : r.ru), st: st(R.includes(r.ing), '#C0392B'), tap: () => this.setState({ mRm: R.includes(r.ing) ? R.filter((x) => x !== r.ing) : R.concat(r.ing) }) })) : [],
-          addChips: isP ? EX.addons.map((a) => ({ t: (A.includes(a.id) ? '✓ ' : '+ ') + (a['name_' + lang] || a.name_ru) + ' · ' + fmt(a.price_tetri / 100), st: st(A.includes(a.id), '#2F6B3A'), tap: () => this.setState({ mAdd: A.includes(a.id) ? A.filter((x) => x !== a.id) : A.concat(a.id) }) })) : [] };
+        const AL = isP ? ((EX.addFor && EX.addFor[im.id]) ? EX.addFor[im.id].map((id) => EX.addons.find((a) => a.id === id)).filter(Boolean) : ((EX.configured || []).includes(im.id) ? [] : EX.addons)) : []; // у каждой пиццы — свои добавки
+        const RL = isP ? (EX.rm[im.id] || []) : [];
+        return { modsOn: !!isP && (AL.length + RL.length > 0), hasRm: RL.length > 0, hasAdd: AL.length > 0, modsT: T, extraEach: extra,
+          rmChips: isP ? RL.map((r) => ({ t: (R.includes(r.ing) ? '✓ ' : '− ') + (lang === 'ka' ? r.ka : r.ru), st: st(R.includes(r.ing), '#C0392B'), tap: () => this.setState({ mRm: R.includes(r.ing) ? R.filter((x) => x !== r.ing) : R.concat(r.ing) }) })) : [],
+          addChips: isP ? AL.map((a) => ({ t: (A.includes(a.id) ? '✓ ' : '+ ') + (a['name_' + lang] || a.name_ru) + ' · ' + fmt(a.price_tetri / 100), st: st(A.includes(a.id), '#2F6B3A'), tap: () => this.setState({ mAdd: A.includes(a.id) ? A.filter((x) => x !== a.id) : A.concat(a.id) }) })) : [] };
       })(),
       itemBtn: im && im.stopped ? L.stop : L.add + ' · ' + (im ? fmt((priceOf(im) + ((this.state.mAdd || []).reduce((t, id) => t + (((window.__PR_EXTRAS || { addons: [] }).addons.find((a) => a.id === id) || {}).price_tetri || 0) / 100, 0))) * this.state.itemQty) : ''),
       itemBtnStyle: im && im.stopped ? 'background: #DCC7A5; color: #5C4632;' : 'background: #FDC134; color: #2A1D13;',
