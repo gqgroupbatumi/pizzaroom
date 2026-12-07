@@ -38,6 +38,9 @@ public static class PRPrint
 
     // texts/sizes(pt)/bold/align("c","r","")/line/inv - one entry per ticket line
     public static Bitmap Draw(string[] texts, float[] sizes, bool[] bold, string[] align, bool[] line, bool[] inv, string fontName, int width)
+    { return Draw2(texts, sizes, bold, align, line, inv, new string[texts.Length], fontName, width); }
+    // v2: imgs[i] - path to a black/white PNG (logo), drawn centered instead of text
+    public static Bitmap Draw2(string[] texts, float[] sizes, bool[] bold, string[] align, bool[] line, bool[] inv, string[] imgs, string fontName, int width)
     {
         int pad = 8, W = width; int n = texts.Length;
         float[] hs = new float[n];
@@ -51,6 +54,8 @@ public static class PRPrint
                 f.Alignment = align[i] == "c" ? StringAlignment.Center : align[i] == "r" ? StringAlignment.Far : StringAlignment.Near;
                 fm[i] = f;
                 if (line[i]) { hs[i] = 18; continue; }
+                if (!string.IsNullOrEmpty(imgs[i]) && File.Exists(imgs[i])) { try { using (Image im = Image.FromFile(imgs[i])) { int iw = Math.Min(W - pad * 2, im.Width); hs[i] = (float)Math.Ceiling(im.Height * (double)iw / im.Width) + 10; } continue; } catch { } } // bad file -> text instead
+                imgs[i] = null;
                 using (Font ft = new Font(fontName, sizes[i] * 2.8f, bold[i] ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
                 {
                     SizeF sz = g0.MeasureString(texts[i] ?? "", ft, W - pad * 2 - (inv[i] ? 16 : 0), f);
@@ -71,6 +76,12 @@ public static class PRPrint
                 if (line[i])
                 {
                     using (Pen p = new Pen(Color.Black, 2)) { p.DashStyle = DashStyle.Dash; g.DrawLine(p, pad, y + 8, W - pad, y + 8); }
+                    y += hs[i]; continue;
+                }
+                if (imgs[i] != null)
+                {
+                    using (Image im = Image.FromFile(imgs[i])) { int iw = Math.Min(W - pad * 2, im.Width); int ih = (int)Math.Round(im.Height * (double)iw / im.Width);
+                        g.InterpolationMode = InterpolationMode.NearestNeighbor; g.DrawImage(im, new Rectangle((W - iw) / 2, (int)y + 4, iw, ih)); }
                     y += hs[i]; continue;
                 }
                 using (Font ft = new Font(fontName, sizes[i] * 2.8f, bold[i] ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Pixel))
@@ -117,6 +128,11 @@ public static class PRPrint
     public static void Ticket(string printer, string[] texts, float[] sizes, bool[] bold, string[] align, bool[] line, bool[] inv, string fontName, int width, bool cut, string docName)
     {
         using (Bitmap b = Draw(texts, sizes, bold, align, line, inv, fontName, width)) Raw(printer, EscPos(b, cut, 4), docName);
+    }
+
+    public static void Ticket2(string printer, string[] texts, float[] sizes, bool[] bold, string[] align, bool[] line, bool[] inv, string[] imgs, string fontName, int width, bool cut, string docName)
+    {
+        using (Bitmap b = Draw2(texts, sizes, bold, align, line, inv, imgs, fontName, width)) Raw(printer, EscPos(b, cut, 4), docName);
     }
 
     public static void Preview(string file, string[] texts, float[] sizes, bool[] bold, string[] align, bool[] line, bool[] inv, string fontName, int width)

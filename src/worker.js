@@ -1668,6 +1668,7 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
   if (!rows.length) return [];
   const items = await db(env).all(`SELECT oi.order_id, oi.product_id, oi.qty, oi.unit_price_tetri, oi.mods, p.name_ka, p.name_ru, p.size, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id
     WHERE oi.qty > 0 AND oi.order_id IN (${rows.map(() => '?').join(',')}) ORDER BY oi.id`, ...rows.map((r) => r.id));
+  const pays = await db(env).all(`SELECT order_id, method, card_tetri FROM payments WHERE order_id IN (${rows.map(() => '?').join(',')})`, ...rows.map((r) => r.id)).catch(() => []);
   const jobs = [];
   for (const o of rows) {
     const mine = items.filter((i) => i.order_id === o.id);
@@ -1676,58 +1677,73 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
       g[kk] = g[kk] || { n: k, q: 0, sum: 0, d: DRINK_CATS.includes(i.category_id), md }; g[kk].q += i.qty; g[kk].sum += i.qty * i.unit_price_tetri; });
     const all = Object.values(g); const food = all.filter((x) => !x.d);
     const mode = o.channel === 'site' ? (o.mode === 'pickup' ? 'წასაღები' : 'მიტანა') : '';
-    const L = [];
-    L.push({ t: 'PIZZA ROOM · სამზარეულო', s: 9, a: 'c' });
+    const plat = ['wolt', 'glovo', 'bolt'].includes(o.channel);
+    const chan = (PCH[o.channel] || o.channel) + (o.external_id ? ' #' + o.external_id : '') + (mode ? ' · ' + mode : '');
+    const paid = !!o.paid_at || o.pay_state === 'paid'; const pm = pays.find((p) => p.order_id === o.id);
+    const how = !pm ? '' : pm.method === 'cash' ? (pm.card_tetri ? 'ნაღდი + ბარათი' : 'ნაღდით') : pm.method === 'card' ? 'ბარათით' : pm.method === 'platform' ? (PCH[o.channel] || 'პლატფორმა') : 'ონლაინ';
+    const at = o.sent_at || o.paid_at || o.accepted_at; const no = String(o.rno || o.id);
+    const wantT = o.want_at ? tbsTime(o.want_at) : '';
+    // ── 1) КУХНЯ: крупно номер, пиццы и изменения; сверху метка «სამზარეულო», чтобы не путать с чеками кассы
+    const L = [{ t: 'სამზარეულო · КУХНЯ', s: 14, b: 1, a: 'c', inv: 1 }];
     if (o.is_test) L.push({ t: 'ტესტი · ТЕСТ', s: 14, b: 1, a: 'c', inv: 1 });
-    if (o.meal) L.push({ t: o.meal === 'staff' ? 'თანამშრომელი · СОТРУДНИКУ · без коробки' : 'სატესტო · ТЕСТОВАЯ', s: 14, b: 1, a: 'c', inv: 1 });
-    L.push({ t: '# ' + (o.rno || o.id), s: 34, b: 1, a: 'c' });
-    L.push({ t: (PCH[o.channel] || o.channel) + (o.external_id ? ' #' + o.external_id : '') + (mode ? ' · ' + mode : ''), s: 15, b: 1, a: 'c', inv: ['wolt', 'glovo', 'bolt'].includes(o.channel) ? 1 : 0 });
-    const paid = !!o.paid_at || o.pay_state === 'paid';
-    if (o.want_at) { L.push({ line: 1 }); L.push({ t: '⏰ ' + tbsTime(o.want_at) + '-ისთვის', s: 30, b: 1, a: 'c', inv: 1 }); L.push({ t: 'К ' + tbsTime(o.want_at) + ' · ' + (o.mode === 'delivery' ? 'მიტანა / доставка' : 'კლიენტი მოვა / клиент придёт'), s: 12, b: 1, a: 'c' }); }
-    L.push({ t: paid ? 'გადახდილია ✓ ОПЛАЧЕНО' : 'არ არის გადახდილი · НЕ ОПЛАЧЕН', s: paid ? 18 : 12, b: 1, a: 'c', inv: paid ? 1 : 0 });
-    L.push({ t: tbsTime(o.sent_at || o.paid_at || o.accepted_at), s: 10, a: 'c' });
-    L.push({ line: 1 });
-    food.forEach((x) => { L.push({ t: x.q + ' × ' + x.n, s: 17, b: 1 });
-      // изменения — сразу под этой пиццей, крупно, белым по чёрному: повар видит, в какой пицце что убрать/добавить
-      if (x.md) { if (x.md.rm.length) L.push({ t: '(-) გარეშე: ' + x.md.rm.map((r) => r.ka).join(', '), s: 18, b: 1, inv: 1 });
-        if (x.md.add.length) L.push({ t: '(+) დამატებით: ' + x.md.add.map((a) => a.ka).join(', '), s: 18, b: 1, inv: 1 }); L.push({ line: 1 }); } });
-    if (o.note) { L.push({ line: 1 }); L.push({ t: '>> ' + String(o.note).slice(0, 300), s: 13, b: 1 }); }
-    L.push({ line: 1 }); L.push({ t: 'შიდა #' + o.id, s: 8, a: 'c' });
-    const no = String(o.rno || o.id);
+    if (o.meal) L.push({ t: o.meal === 'staff' ? 'თანამშრომელი · без коробки' : 'სატესტო პიცა', s: 14, b: 1, a: 'c', inv: 1 });
+    L.push({ t: '# ' + no, s: 40, b: 1, a: 'c' });
+    L.push({ t: chan, s: 16, b: 1, a: 'c', inv: plat ? 1 : 0 });
+    if (wantT) L.push({ t: '⏰ ' + wantT + '-ისთვის', s: 30, b: 1, a: 'c', inv: 1 }, { t: o.mode === 'delivery' ? 'მიტანა / доставка' : 'კლიენტი მოვა / клиент придёт', s: 11, a: 'c' });
+    L.push({ t: paid ? '✓ გადახდილია · ОПЛАЧЕНО' : 'გადაუხდელი · НЕ ОПЛАЧЕН', s: 13, b: 1, a: 'c' });
+    L.push({ t: tbsTime(at), s: 11, a: 'c' }, { line: 1 });
+    food.forEach((x, i) => { if (i) L.push({ line: 1 });
+      L.push({ t: x.q + ' × ' + x.n, s: 19, b: 1 });
+      // изменения — под своей пиццей, белым по чёрному: повар не перепутает
+      if (x.md) { if (x.md.rm.length) L.push({ t: '(-) გარეშე: ' + x.md.rm.map((r) => r.ka).join(', '), s: 17, b: 1, inv: 1 });
+        if (x.md.add.length) L.push({ t: '(+) დამატებით: ' + x.md.add.map((a) => a.ka).join(', '), s: 17, b: 1, inv: 1 }); } });
+    const pzN = food.reduce((t, x) => t + x.q, 0);
+    L.push({ line: 1 }, { t: 'სულ პიცა: ' + pzN, s: 13, b: 1, a: 'r' });
+    if (o.note) L.push({ line: 1 }, { t: '>> ' + String(o.note).slice(0, 300), s: 14, b: 1 });
+    L.push({ t: 'შიდა #' + o.id, s: 8, a: 'c' });
     // 1) бланк на кухню — только пиццы (если в заказе одни напитки — на кухню ничего не печатаем)
     if (food.length && !only) jobs.push({ id: o.id, no, kind: 'kitchen', lines: L });
     if (o.meal) continue; // сотрудникам/тест — только бланк на кухню
-    // 2) чек кассиру — всё, что в заказе, с ценами; номер тот же, что на кухне
+    // ── 2) КАССА и 3) КЛИЕНТ: позиция жирно, цена — справа отдельной строкой (ровный столбик), изменения — с отступом
     const T = withTotals(Object.assign({}, o, { items: mine }));
-    const K = [{ t: 'PIZZA ROOM · სალარო', s: 9, a: 'c' }];
-    if (o.is_test) K.push({ t: 'ტესტი · ТЕСТ', s: 14, b: 1, a: 'c', inv: 1 });
-    K.push({ t: '# ' + no, s: 34, b: 1, a: 'c' });
-    K.push({ t: (PCH[o.channel] || o.channel) + (o.external_id ? ' #' + o.external_id : '') + (mode ? ' · ' + mode : ''), s: 13, b: 1, a: 'c' });
-    if (o.want_at) K.push({ t: '⏰ ' + tbsTime(o.want_at) + '-ისთვის', s: 16, b: 1, a: 'c', inv: 1 });
-    K.push({ t: tbsTime(o.sent_at || o.paid_at || o.accepted_at), s: 10, a: 'c' }); K.push({ line: 1 });
     const gel = (t) => (t / 100).toFixed(2) + ' ₾';
-    all.forEach((x) => { K.push({ t: x.q + ' × ' + x.n + '   ' + gel(x.sum), s: 12, b: x.d ? 0 : 1 });
-      if (x.md) { x.md.rm.forEach((r) => K.push({ t: '   (-) გარეშე: ' + r.ka, s: 11, b: 1 })); x.md.add.forEach((a) => K.push({ t: '   + ' + a.ka + '  ' + gel(a.p), s: 11, b: 1 })); } });
-    K.push({ line: 1 });
-    if (T.discount_tetri) K.push({ t: 'ფასდაკლება  −' + gel(T.discount_tetri), s: 11 });
-    if (o.delivery_fee_tetri) K.push({ t: 'მიტანა  ' + gel(o.delivery_fee_tetri), s: 11 });
-    K.push({ t: 'სულ: ' + gel(T.total_tetri), s: 20, b: 1, a: 'r' });
-    K.push({ t: paid ? 'გადახდილია ✓' : 'გადასახდელია', s: 12, b: 1, a: 'c', inv: paid ? 1 : 0 });
-    if (o.customer_name || o.customer_phone) K.push({ t: [o.customer_name, o.customer_phone].filter(Boolean).join(' · '), s: 11 });
-    if (o.address) K.push({ t: String(o.address).slice(0, 200), s: 11 });
-    if (o.note) K.push({ t: '>> ' + String(o.note).slice(0, 300), s: 11 });
+    const body = [];
+    all.forEach((x, i) => { if (i) body.push({ t: ' ', s: 4 });
+      body.push({ t: x.q + ' × ' + x.n, s: 13, b: 1 }, { t: gel(x.sum), s: 13, b: 1, a: 'r' });
+      if (x.md) { x.md.rm.forEach((r) => body.push({ t: '(-) გარეშე: ' + r.ka, s: 11, b: 1 })); x.md.add.forEach((a) => body.push({ t: '(+) ' + a.ka + ' · ' + gel(a.p * x.q), s: 11, b: 1 })); } });
+    body.push({ line: 1 });
+    if (T.discount_tetri) body.push({ t: 'ფასდაკლება  −' + gel(T.discount_tetri), s: 12, a: 'r' });
+    if (o.delivery_fee_tetri) body.push({ t: 'მიტანა  ' + gel(o.delivery_fee_tetri), s: 12, a: 'r' });
+    body.push({ t: 'სულ: ' + gel(T.total_tetri), s: 24, b: 1, a: 'r' });
+    body.push({ t: paid ? '✓ გადახდილია' + (how ? ' · ' + how : '') : 'გადასახდელია · К ОПЛАТЕ', s: 14, b: 1, a: 'c' });
+    const who = [];
+    if (o.customer_name || o.customer_phone) who.push({ t: [o.customer_name, o.customer_phone].filter(Boolean).join(' · '), s: 12, b: 1 });
+    if (o.address) who.push({ t: String(o.address).slice(0, 200), s: 12 });
+    if (o.note) who.push({ t: '>> ' + String(o.note).slice(0, 300), s: 12 });
+    const K = [{ t: 'სალარო · КАССА', s: 14, b: 1, a: 'c', inv: 1 }];
+    if (o.is_test) K.push({ t: 'ტესტი · ТЕСТ', s: 14, b: 1, a: 'c', inv: 1 });
+    K.push({ t: '# ' + no, s: 34, b: 1, a: 'c' }, { t: chan, s: 14, b: 1, a: 'c' });
+    if (wantT) K.push({ t: wantT + '-ისთვის', s: 16, b: 1, a: 'c' });
+    K.push({ t: tbsTime(at), s: 10, a: 'c' }, { line: 1 }, ...body);
+    if (who.length) K.push({ line: 1 }, ...who);
     jobs.push({ id: o.id, no, kind: 'cashier', lines: K });
-    // 3) чек для клиента — тот же состав и суммы, с реквизитами и «спасибо»
-    if (!only && !['wolt', 'glovo', 'bolt'].includes(o.channel)) { const C = K.map((x) => Object.assign({}, x)); // Wolt/Glovo: курьеру чек не нужен — только чек кассира C[0] = { t: 'PIZZA ROOM', s: 16, b: 1, a: 'c' };
-      C.splice(1, 0, { t: 'შპს პიცარუმი · ს/კ 445521016', s: 9, a: 'c' }, { t: 'ბათუმი, ზ. გორგილაძის 88 · Batumi Mall', s: 9, a: 'c' }, { t: '+995 514 88 88 00 · pizzaroom.ge', s: 9, a: 'c' });
-      C.push({ line: 1 }, { t: 'გმადლობთ! · Спасибо! · Thank you!', s: 11, b: 1, a: 'c' });
+    if (!only && !plat) { // Wolt/Glovo: курьеру чек не нужен — только чек кассира
+      const d = new Date(String(at).replace(' ', 'T') + 'Z'); d.setUTCHours(d.getUTCHours() + 4); const dt = d.toISOString(); const day = dt.slice(8, 10) + '.' + dt.slice(5, 7) + '.' + dt.slice(0, 4) + '  ' + dt.slice(11, 16);
+      const C = [{ img: 'logo', t: 'PIZZA ROOM', s: 28, b: 1, a: 'c' }, { t: 'შპს პიცარუმი · ს/კ 445521016', s: 9, a: 'c' }, { t: 'ბათუმი, ზ. გორგილაძის 88 · Batumi Mall', s: 9, a: 'c' }, { t: '+995 514 88 88 00 · pizzaroom.ge', s: 9, a: 'c' }, { line: 1 }];
+      if (o.is_test) C.push({ t: 'ტესტი · ТЕСТ', s: 14, b: 1, a: 'c', inv: 1 });
+      C.push({ t: 'შეკვეთა · Заказ · Order', s: 10, a: 'c' }, { t: '# ' + no, s: 30, b: 1, a: 'c' }, { t: chan, s: 12, a: 'c' }, { t: day, s: 10, a: 'c' }, { line: 1 }, ...body);
+      if (o.address || o.customer_phone) C.push({ line: 1 }, ...who.filter((w) => !String(w.t).startsWith('>>')));
+      C.push({ line: 1 }, { t: 'გმადლობთ! · Спасибо! · Thank you!', s: 11, b: 1, a: 'c' }, { t: 'შეუკვეთეთ ონლაინ: pizzaroom.ge', s: 10, a: 'c' });
       jobs.push({ id: o.id, no, kind: 'client', lines: C }); }
   }
   return jobs;
 }
+// старая программа печати не знает картинок — ей вместо логотипа крупная надпись PIZZA ROOM
+function logoFix(j, v) { if (v >= 2) return j; j.lines = j.lines.map((x) => (x.img ? { t: x.t, s: x.s, b: x.b, a: x.a } : x)); return j; }
 on('GET', '/api/print/kitchen', null, async ({ env, request }) => {
   await printAuth(env, request);
-  const out = await kitchenTickets(env, true);
+  const agentV = Number(request.headers.get('x-agent-v') || 1); // v2+ умеет печатать логотип-картинку
+  const out = (await kitchenTickets(env, true)).map((j) => logoFix(j, agentV));
   const rc = await rcQueue(env); if (rc.length) out.push(...(await kitchenTickets(env, false, 20, rc)).filter((j) => j.kind === 'cashier'));
   const t = await db(env).one(`SELECT value FROM settings WHERE key = 'print_test'`);
   if (t) out.unshift({ id: 0, no: 'TEST', lines: [{ t: 'PIZZA ROOM', s: 22, b: 1, a: 'c' }, { t: 'სატესტო ბეჭდვა · Тест печати', s: 13, a: 'c' }, { line: 1 },
