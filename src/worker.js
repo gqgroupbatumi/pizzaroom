@@ -1156,8 +1156,8 @@ async function dailyJob(env, quiet) {
   { const bc = await db(env).all(`SELECT o.channel, COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE date(datetime(p.created_at, '+4 hours')) = ? AND o.channel IN ('wolt','glovo') GROUP BY o.channel`, y).catch(() => []);
     for (const ch of ['wolt', 'glovo']) { const x = bc.find((z) => z.channel === ch); if (x) text += `\n${ch === 'wolt' ? 'Wolt' : 'Glovo'}: ${x.n} зак. · ${m(x.s)}`; } }
   try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
-    text += `\n\nРасходы за день:\n• продукты ${P.products_mode === 'purchases' ? '(закупки, без НДС)' : 'по рецептам (без НДС)'}: ${m(P.products_mode === 'purchases' ? P.purchases_tetri - P.purchases_vat_in_tetri : P.cogs_tetri + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '')
-      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex)}` + (P.vat_tetri ? `\n• НДС с продаж: ${m(P.vat_tetri)}` : '')
+    text += `\n\nРасходы за день:\n• продукты в проданном (себестоимость с НДС): ${m((P.cogs_gross_tetri || P.cogs_tetri) + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '')
+      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex + (P.vat_in_exp_tetri || 0))}` + (P.vat_tetri ? `\n• НДС к уплате: ${m(P.vat_payable_tetri)} (с продаж 18% ${m(P.vat_tetri)} − зачёт НДС в проданных продуктах ${m(P.vat_in_cogs_tetri || 0)})` : '')
       + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
   } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
   if (top.length) text += '\nТоп: ' + top.map((t) => `${t.name_ru} ×${t.q}`).join(', ');
@@ -2454,7 +2454,7 @@ async function pnlRange(env, from, to, opts = {}) {
     WHERE pr.category_id = 'pizza' AND ${DT('p.created_at')} BETWEEN ? AND ?`, from, to)]);
   // продукты по рецептам считаем без НДС (как закупки): цены поставщиков внесены с НДС, а НДС плательщик возвращает
   const noVat = (v) => (T.vatPayer && T.costsInclVat !== false ? Math.round(v * (1 - vatK)) : v);
-  const cogsBy = Object.fromEntries(cogsRows.map((r) => [r.channel, noVat(r.c || 0)])); const pizzas = pizRow.n;
+  const cogsBy = Object.fromEntries(cogsRows.map((r) => [r.channel, noVat(r.c || 0)])); const pizzas = pizRow.n; const cogsGross = cogsRows.reduce((a, r) => a + Math.round(r.c || 0), 0);
   const [sett, chRows, pays, wasteRow, ex0, recRows] = await Promise.all([settP, chansP, payP, wasteP, exP, recP]);
   const ex = ex0.map((r) => Object.assign({}, r)); const todayD = tbDate();
   for (const r of recRows) { const md = monthDays(r.mo), ms = `${r.mo}-01`, me = `${r.mo}-${String(md).padStart(2, '0')}`;
@@ -2482,7 +2482,7 @@ async function pnlRange(env, from, to, opts = {}) {
     for (const key of ['gross', 'net', 'income_tax', 'pension_emp', 'pension_er', 'employer_cost', 'to_pay', 'advances']) prT[key] += Math.round(pr.totals[key] * k);
     prT.pool += Math.round(pr.pool.pool_tetri * k);
   }
-  const expenses = ex.map((e) => { const vatIn = T.vatPayer ? Math.round(e.with_vat * T.vat / (100 + T.vat)) : 0; return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
+  const expenses = ex.map((e) => { const vatIn = 0; /* зачёт НДС — только по продуктам; прочие расходы считаем полной суммой */ return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
   const expNet = expenses.reduce((a, e) => a + e.net_tetri, 0);
   const rev = sum('revenue_tetri'), netRev = sum('net_revenue_tetri'), cogs = sum('cogs_tetri'), fees = sum('platform_fees_tetri');
   const labor = prT.employer_cost;
@@ -2506,6 +2506,8 @@ async function pnlRange(env, from, to, opts = {}) {
   const partial = to > today && from <= today;
   return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
       purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes',
+      cogs_gross_tetri: Math.max(cogs, cogsGross), vat_in_cogs_tetri: Math.max(0, cogsGross - cogs), vat_in_exp_tetri: expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
+      vat_payable_tetri: sum('vat_tetri') - Math.max(0, cogsGross - cogs), vat_budget_tetri: sum('vat_tetri') - (buy && T.vatPayer ? Math.round(buy * vatK) : 0),
       platform_fees_tetri: fees, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
       profit_per_pizza_tetri: pizzas ? Math.round(ebit / pizzas) : 0, breakeven_net_tetri: breakevenNet, breakeven_per_day_tetri: breakevenNet ? Math.round(breakevenNet / (1 - vatK) / fullDays) : null,
       revenue_per_day_tetri: Math.round(rev / days),
