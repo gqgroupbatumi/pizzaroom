@@ -2975,6 +2975,19 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   await notifyOrderFull(env, o, `🍕 <b>Pizza Room · новый заказ с сайта №${id}</b>`);
   return { id, token, total_tetri: o.total_tetri };
 });
+// клиент сам отменяет неоплаченный онлайн-заказ (передумал платить). Сначала спрашиваем банк — вдруг уже оплатил
+on('POST', '/api/public/order/:token/cancel', null, async ({ env, params }) => {
+  const tok = String(params.token || ''); if (tok.length < 16 || tok.length > 80) fail(404, 'not_found', 'Заказ не найден');
+  const o = await db(env).one('SELECT * FROM orders WHERE track_token = ?', tok); if (!o) fail(404, 'not_found', 'Заказ не найден');
+  if (o.pay_on !== 'online' || o.pay_state !== 'pending' || o.status !== 'open') fail(409, 'not_cancellable', 'Этот заказ уже нельзя отменить здесь — позвоните нам');
+  let p = await db(env).one(`SELECT * FROM online_pays WHERE order_id = ? ORDER BY id DESC LIMIT 1`, o.id);
+  if (p && p.status === 'created') { try { p = (await payCheck(env, p)) || p; } catch (e) {} }
+  if (p && p.status === 'paid') fail(409, 'already_paid', 'Оплата уже прошла — заказ готовится. Если хотите отменить, позвоните нам');
+  if (p && p.status === 'created') await db(env).run(`UPDATE online_pays SET status = 'failed', note = 'Клиент отменил до оплаты' WHERE id = ? AND status = 'created'`, p.id);
+  await db(env).run(`UPDATE orders SET pay_state = 'failed', status = 'cancelled', cancelled_at = ?, cancel_reason = 'Клиент отменил до оплаты' WHERE id = ? AND status = 'open' AND pay_state = 'pending'`, isoNow(), o.id);
+  await audit(env, null, 'site.pay_cancel', 'order', o.id, {});
+  return { ok: true };
+});
 // «Мой заказ» с другого телефона или после очистки браузера: телефон + номер заказа (за последние 2 суток)
 on('POST', '/api/public/order/find', null, async ({ env, body, request }) => {
   const ip = request.headers.get('cf-connecting-ip') || 'local';
@@ -3011,7 +3024,7 @@ on('GET', '/api/public/order/:token', null, async ({ env, params }) => {
   const items = await db(env).all('SELECT oi.qty, oi.product_id, oi.unit_price_tetri, p.name_ru, p.name_en, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? AND qty > 0', o.id);
   const full = withTotals(Object.assign({}, o, { items }));
   return { id: o.id, status: st, pay: o.pay_on === 'online' ? ({ created: 'pending', paid: 'paid', failed: 'failed', refunded: 'refunded' }[opay && opay.status] || o.pay_state || 'pending') : null, mode: o.mode, want_at: o.want_at, created_at: o.created_at, accepted_at: o.accepted_at || o.tg_ack_at || null, cooking_at: o.cooking_at, ready_at: o.ready_at, travel: Number(S.delivery.travel) || 20, out_at: o.out_at, delivered_at: o.delivered_at,
-    tmin: S.delivery.tmin, tmax: S.delivery.tmax, total_tetri: full.total_tetri, items, lat: o.lat, lng: o.lng, courier_lat: o.courier_lat, courier_lng: o.courier_lng };
+    tmin: S.delivery.tmin, tmax: S.delivery.tmax, total_tetri: full.total_tetri, ...(opay && opay.status === 'created' && o.status === 'open' ? { pay_url: opay.pay_url || null, pay_until: new Date(Date.parse(opay.created_at.replace(' ', 'T') + 'Z') + PAY_TTL_MIN * 60e3).toISOString() } : {}), items, lat: o.lat, lng: o.lng, courier_lat: o.courier_lat, courier_lng: o.courier_lng };
 });
 
 // Этапы заказа: у неоплаченных — в колонках заказа, у оплаченных (заказ «заморожен») — в order_stages. Собираем вместе.
@@ -3316,16 +3329,17 @@ async function migrate(env) {
     login_attempts: ['ip TEXT'],
     ingredients: ["buy_units TEXT NOT NULL DEFAULT '[]'", 'archived INTEGER NOT NULL DEFAULT 0', 'shelf_days INTEGER NOT NULL DEFAULT 0', 'out_of_stock INTEGER NOT NULL DEFAULT 0'],
     categories: ['active INTEGER NOT NULL DEFAULT 1', 'soon INTEGER NOT NULL DEFAULT 0', 'age18 INTEGER NOT NULL DEFAULT 0'],
-    shifts: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'is_test INTEGER NOT NULL DEFAULT 0']
+    shifts: ["branch_id TEXT NOT NULL DEFAULT 'main'", 'is_test INTEGER NOT NULL DEFAULT 0'],
+    online_pays: ['pay_url TEXT']
   };
   for (const [t, list] of Object.entries(want)) {
-    const have = await cols(t);
+    const have = await cols(t); if (!have.length) continue; // таблицы ещё нет — создастся ниже уже с колонкой
     for (const def of list) { const c = def.split(' ')[0]; if (!have.includes(c)) await D.run(`ALTER TABLE ${t} ADD COLUMN ${def}`).catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; }); }
   }
   await D.run('CREATE UNIQUE INDEX IF NOT EXISTS orders_track ON orders(track_token) WHERE track_token IS NOT NULL');
   await D.run(`CREATE TABLE IF NOT EXISTS invoice_files (invoice_id INTEGER PRIMARY KEY REFERENCES platform_invoices(id), name TEXT NOT NULL, mime TEXT NOT NULL, b64 TEXT NOT NULL, size INTEGER NOT NULL, created_by INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   await D.run(`CREATE TABLE IF NOT EXISTS online_pays (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER REFERENCES orders(id), bank TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, ext_id TEXT,
-    amount_tetri INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', method TEXT, note TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), checked_at TEXT, paid_at TEXT, refunded_at TEXT, refunded_tetri INTEGER NOT NULL DEFAULT 0)`);
+    amount_tetri INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', method TEXT, note TEXT, pay_url TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), checked_at TEXT, paid_at TEXT, refunded_at TEXT, refunded_tetri INTEGER NOT NULL DEFAULT 0)`);
   await D.run('CREATE INDEX IF NOT EXISTS ix_opay_order ON online_pays(order_id)');
   await D.run(`CREATE TABLE IF NOT EXISTS promos (id INTEGER PRIMARY KEY AUTOINCREMENT, title_ru TEXT NOT NULL, title_ka TEXT, title_en TEXT, pct INTEGER NOT NULL,
     date_from TEXT NOT NULL, date_to TEXT NOT NULL, cats TEXT NOT NULL DEFAULT '[]', channels TEXT NOT NULL DEFAULT '["site"]', banner INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1,
@@ -4178,7 +4192,7 @@ const BANKS = {
       catch (e) { if (/signature|merchant|1007|1013|1014|1011/i.test(e.message)) throw new HttpError(502, 'bank_auth', 'Flitt не принял ключи — проверьте Merchant ID и Secret key (' + e.message.replace(/^Flitt: /, '') + ')'); if (e.code === 'bank_unreachable') throw e; }
       return 'ok'; },
     async create(g, tok, x) {
-      const r = await BANKS.flitt.call(g, 'checkout/url', { order_id: x.ref, order_desc: String(x.desc || 'Pizza Room').slice(0, 1024), amount: x.amount, currency: 'GEL', response_url: x.returnUrl, server_callback_url: x.callbackUrl, lang: ['ka', 'ru', 'en'].includes(x.lang) ? x.lang : 'en', lifetime: 900 });
+      const r = await BANKS.flitt.call(g, 'checkout/url', { order_id: x.ref, order_desc: String(x.desc || 'Pizza Room').slice(0, 1024), amount: x.amount, currency: 'GEL', response_url: x.returnUrl, server_callback_url: x.callbackUrl, lang: ['ka', 'ru', 'en'].includes(x.lang) ? x.lang : 'en', lifetime: PAY_TTL_MIN * 60 });
       if (!r.checkout_url) throw new HttpError(502, 'bank_error', 'Flitt не вернул ссылку на оплату'); return { ext: x.ref, url: r.checkout_url };
     },
     async status(g, tok, ext) {
@@ -4216,8 +4230,8 @@ async function payStart(env, request, { orderId, amount, lang, desc, back }) {
   try {
     const tok = await B.token(g);
     const x = await B.create(g, tok, { amount, ref, lang, desc, returnUrl: o + back, callbackUrl: o + '/api/pay/cb?ref=' + ref });
-    await db(env).run('UPDATE online_pays SET ext_id = ? WHERE id = ?', x.ext, pid);
     if (!/^https:\/\//i.test(String(x.url || ''))) throw new Error('bank returned a non-https payment page');
+    await db(env).run('UPDATE online_pays SET ext_id = ?, pay_url = ? WHERE id = ?', x.ext, x.url, pid);
     return { pid, ref, url: x.url };
   } catch (e) { await db(env).run(`UPDATE online_pays SET status = 'failed', note = ? WHERE id = ?`, String(e && e.message || e).slice(0, 200), pid); throw e; }
 }

@@ -893,6 +893,7 @@ console.log('\n— Онлайн-оплата картой (банк — загл
   ok(!list.some((o) => o.id === r.data.id), 'неоплаченный онлайн-заказ кассе не виден');
   let tr = (await api('GET', '/api/public/order/' + r.data.token)).data;
   ok(tr.pay === 'pending', 'клиент видит «проверяем оплату»', tr.pay);
+  ok(/tpay\.tbcbank\.ge/.test(tr.pay_url || '') && tr.pay_until, 'неоплаченный: клиенту дана ссылка «Оплатить картой» и время автоотмены', tr);
   const ref1 = BANK.pays[pid1].body.callbackUrl.split('ref=')[1];
   ok((await api('POST', '/api/pay/cb?ref=' + ref1, { PaymentId: pid1, status: 'Succeeded' })).status === 200, 'поддельное уведомление «оплачено»…');
   ok((await api('GET', '/api/public/order/' + r.data.token)).data.pay === 'pending', '…ничего не меняет: банк говорит «не оплачено»');
@@ -903,6 +904,13 @@ console.log('\n— Онлайн-оплата картой (банк — загл
   list = (await api('GET', '/api/orders', null, cz)).data;
   const oc = list.find((o) => o.id === r.data.id);
   ok(oc && oc.pay_state === 'paid' && /ონლაინ/.test(oc.note), 'оплаченный заказ пришёл на кассу с пометкой «ონლაინ»');
+  ok((await api('POST', '/api/public/order/' + r.data.token + '/cancel')).status === 409, 'оплаченный заказ клиент сам с сайта не отменит');
+  { const rc = await api('POST', '/api/public/order', base); const pc = Object.keys(BANK.pays).pop();
+    ok((await api('POST', '/api/public/order/' + rc.data.token + '/cancel')).status === 200, 'клиент отменил неоплаченный заказ');
+    const tc = (await api('GET', '/api/public/order/' + rc.data.token)).data;
+    ok(tc.pay === 'failed' && !tc.pay_url && tc.status !== undefined, 'после отмены: «не оплачен и отменён», ссылки на оплату нет', tc);
+    const rc2 = await api('POST', '/api/public/order', base); const pc2 = Object.keys(BANK.pays).pop(); BANK.pays[pc2].status = 'Succeeded';
+    ok((await api('POST', '/api/public/order/' + rc2.data.token + '/cancel')).data.error === 'already_paid', 'если клиент уже оплатил, «Отменить» не срабатывает — спрашиваем банк'); }
   await api('POST', `/api/orders/${r.data.id}/accept`, {}, cz);
   const pr1 = await api('POST', `/api/orders/${r.data.id}/pay`, { method: 'cash' }, cz);
   ok(pr1.status === 200, 'кассир завершил оплаченный заказ', pr1.data);
