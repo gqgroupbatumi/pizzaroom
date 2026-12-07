@@ -43,7 +43,7 @@ h2{margin:0;font-size:15px;font-weight:800}
 .oc{background:#fff;border-radius:14px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;text-align:left;width:100%}
 .oc.sel{box-shadow:inset 0 0 0 2px var(--ink)}.oc.new{box-shadow:inset 0 0 0 2px var(--y)}
 .chip{font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;display:inline-block}
-.ch-hall,.ch-takeaway,.ch-delivery{background:#E8DCC8}.ch-site{background:var(--y)}.ch-wolt{background:#2a78d6;color:#fff}.ch-glovo{background:#1baf7a;color:#fff}.ch-bolt{background:#34D186;color:#0b3}
+.ch-hall,.ch-takeaway,.ch-delivery{background:#E8DCC8}.ch-site{background:var(--y)}.ch-wolt{background:#009DE0;color:#fff}.ch-glovo{background:#FFC244;color:#2A1D13}.ch-bolt{background:#34D186;color:#0b3}
 .row{display:flex;gap:8px;align-items:center}.between{justify-content:space-between}.wrap{flex-wrap:wrap}
 .mut{color:var(--muted);font-size:12px}
 .chans{display:flex;gap:6px;flex-wrap:wrap}
@@ -418,7 +418,7 @@ function viewKitchen() {
   const cards = S.kitchen.filter((o) => !o.later).map((o) => { const min = Math.max(0, Math.floor((now - Date.parse(o.since.replace(' ', 'T') + 'Z')) / 60000));
     const col = min >= 15 ? 'var(--red)' : min >= 10 ? 'var(--y)' : 'var(--green)';
     const nw = !S.kack.has(o.id);
-    return `<div style="background:#fff;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 6px 0 ${col}${nw ? ';outline:5px solid ' + (o.channel === 'wolt' ? '#00A9E0' : o.channel === 'glovo' ? '#FFC244' : '#C0392B') + ';animation:arm 1s infinite' : ''}">
+    return `<div style="background:#fff;border-radius:18px;padding:14px;display:flex;flex-direction:column;gap:10px;box-shadow:inset 0 6px 0 ${col}${nw ? ';outline:5px solid ' + (o.channel === 'wolt' ? '#009DE0' : o.channel === 'glovo' ? '#FFC244' : '#C0392B') + ';animation:arm 1s infinite' : ''}">
       ${nw ? `<button class="b by" style="height:56px;font-size:19px" data-a="kAck" data-id="${o.id}">🔔 ახალი შეკვეთა${o.channel === 'wolt' ? ' · WOLT' : o.channel === 'glovo' ? ' · GLOVO' : ''} — მივიღე</button>` : ''}
       ${o.want_at ? `<div style="background:#C0392B;color:#fff;border-radius:12px;padding:8px 12px;font-size:22px;font-weight:900;text-align:center">⏰ ${L('К', '')} ${hhmm(o.want_at)}${L('', '-ისთვის')}</div>` : ''}${o.paid ? `<div style="background:#2F6B3A;color:#fff;border-radius:12px;padding:6px 12px;font-size:16px;font-weight:900;text-align:center">✓ ${L('ОПЛАЧЕНО', 'გადახდილია')}</div>` : ''}<div class="row between"><b style="font-size:26px">№ ${esc(o.no || o.id)}</b>${o.paid ? '' : '<span class="pos-pill mid" style="font-size:11px">არ არის გადახდილი</span>'}${o.test ? '<span class="pos-pill mid" style="font-size:11px;background:#FFC244">🧪 ტესტი</span>' : ''}<span class="row" style="gap:6px">${S.pst && S.pst.configured ? `<button class="b bw sm" title="ხელახლა ბეჭდვა" data-a="prAgain" data-id="${o.id}">🖨</button>` : ''}<span class="chip ch-${o.channel}">${esc(CH[o.channel])}${o.external_id ? ' · ' + esc(o.external_id) : ''}</span></span></div>
       <div style="font-size:30px;font-weight:900;color:${min >= 15 ? 'var(--redink)' : 'var(--ink)'}">${min} წთ</div>
@@ -485,7 +485,7 @@ function viewFinance() {
   const card = (t, a, b, inv, sub) => `<div class="kpi"><span>${t}</span><b${a < 0 ? ' style="color:var(--redink)"' : ''}>${typeof a === 'number' && t.indexOf('%') < 0 ? money(a) : a}</b>${dlt(a, b, inv)}${sub ? `<span class="mut" style="font-size:12px">${sub}</span>` : ''}</div>`;
   const rev = P.revenue_tetri || 0;
   const steps = [[L('Выручка (с НДС)', 'ამონაგები (დღგ-ით)'), rev, '#2a78d6'], [L('− НДС', '− დღგ'), -(P.vat_tetri || 0), '#9AA6B2'], [L('− Продукты (себестоимость)', '− პროდუქტები (თვითღირებულება)'), -(P.cogs_tetri || 0), '#eb6834'], [L('− Списания', '− ჩამოწერები'), -(P.waste_tetri || 0), '#C0392B'],
-    [L('− Комиссия Wolt', '− Wolt-ის საკომისიო'), -(P.fees_wolt_tetri || 0), '#1baf7a'], [L('− Комиссия Glovo', '− Glovo-ს საკომისიო'), -(P.fees_glovo_tetri || 0), '#F5A623'], [L('− Зарплаты с налогами', '− ხელფასები გადასახადებით'), -(P.labor_tetri || 0), '#8e5cc2'], [L('− Расходы (аренда, свет, газ…)', '− ხარჯები (იჯარა, დენი, გაზი…)'), -(P.expenses_tetri || 0), '#eda100'], [L('= Чистая прибыль', '= წმინდა მოგება'), P.profit_tetri || 0, (P.profit_tetri || 0) >= 0 ? 'var(--green)' : 'var(--redink)']];
+    [L('− Комиссия Wolt', '− Wolt-ის საკომისიო'), -(P.fees_wolt_tetri || 0), '#009DE0'], [L('− Комиссия Glovo', '− Glovo-ს საკომისიო'), -(P.fees_glovo_tetri || 0), '#FFC244'], [L('− Зарплаты с налогами', '− ხელფასები გადასახადებით'), -(P.labor_tetri || 0), '#8e5cc2'], [L('− Расходы (аренда, свет, газ…)', '− ხარჯები (იჯარა, დენი, გაზი…)'), -(P.expenses_tetri || 0), '#eda100'], [L('= Чистая прибыль', '= წმინდა მოგება'), P.profit_tetri || 0, (P.profit_tetri || 0) >= 0 ? 'var(--green)' : 'var(--redink)']];
   const wmax = Math.max(1, rev);
   const light = (v, good, mid, rev2) => { const ok = rev2 ? v >= good : v <= good; const m = rev2 ? v >= mid : v <= mid; return ok ? '🟢' : m ? '🟡' : '🔴'; };
   const KP = I.pnl.kpi_prev || {};
@@ -934,7 +934,7 @@ function rangeDates() {
   }
 }
 const GRP = (ch) => (PLAT.includes(ch) ? ch : 'own');
-const GCOL = { own: '#2a78d6', wolt: '#eb6834', glovo: '#1baf7a', bolt: '#eda100' };
+const GCOL = { own: '#2a78d6', wolt: '#009DE0', glovo: '#FFC244', bolt: '#eda100' };
 const GNAME = () => ({ own: L('Свои (зал, сайт, доставка)', 'საკუთარი (დარბაზი, საიტი, მიტანა)'), wolt: 'Wolt', glovo: 'Glovo', bolt: 'Bolt' });
 // Матрица меню (метод Kasavana–Smith): популярность × прибыль с порции
 function menuMatrix(plist) {
@@ -1006,7 +1006,7 @@ const todayS = () => new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10
 const addD = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const DRK = ['drinks', 'beer', 'wine'];
 const CHORD = ['hall', 'takeaway', 'delivery', 'site', 'wolt', 'glovo', 'bolt'];
-const CHCOL = { hall: '#3A86FF', takeaway: '#8338EC', delivery: '#FF006E', site: '#FF6B35', wolt: '#00C2E8', glovo: '#FFBE0B', bolt: '#06D6A0' };
+const CHCOL = { hall: '#3A86FF', takeaway: '#8338EC', delivery: '#FF006E', site: '#FF6B35', wolt: '#009DE0', glovo: '#FFC244', bolt: '#06D6A0' };
 const CHNM = () => ({ hall: L('Зал', 'დარბაზი'), takeaway: L('С собой', 'გატანით'), delivery: L('Наша доставка', 'ჩვენი მიტანა'), site: L('Сайт', 'საიტი'), wolt: 'Wolt', glovo: 'Glovo', bolt: 'Bolt' });
 const PAYNM = () => ({ cash: L('Наличные', 'ნაღდი'), card: L('Карта (терминал)', 'ბარათი (ტერმინალი)'), online: L('Онлайн на сайте', 'ონლაინ საიტზე'), platform: L('Через Wolt / Glovo', 'Wolt / Glovo-ს გავლით'), transfer: L('Перевод от компании', 'გადარიცხვა კომპანიიდან') });
 const shareP = (a, b) => (b ? Math.round((a * 1000) / b) / 10 : 0);
@@ -1102,7 +1102,7 @@ function viewSales() {
   return `${aHead(L('Продажи', 'გაყიდვები'))}
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px">
     ${tile('#3B9BE0', money(rev), L('Продажи', 'გაყიდვები'), cmp(rev, P.revenue_tetri))}${tile('#3FA34D', money(avg), L('Средний чек', 'საშუალო ჩეკი'), cmp(avg, P.avg_check_tetri))}${tile('#1F4E9A', n, L('Чеков', 'ჩეკები'), cmp(n, P.orders))}
-    ${tile('#EE8A2A', money(sm('cash')), L('Наличные', 'ნაღდი'))}${tile('#3BB5AC', money(sm('card')), L('Терминал', 'ტერმინალი'))}${tile('#E0603A', money(sm('online')), L('Онлайн на сайте', 'ონლაინ საიტზე'))}${tile('#1BAF7A', money(sm('wolt')), 'Wolt')}${tile('#F5A623', money(sm('glovo')), 'Glovo')}</div>
+    ${tile('#EE8A2A', money(sm('cash')), L('Наличные', 'ნაღდი'))}${tile('#3BB5AC', money(sm('card')), L('Терминал', 'ტერმინალი'))}${tile('#E0603A', money(sm('online')), L('Онлайн на сайте', 'ონლაინ საიტზე'))}${tile('#009DE0', money(sm('wolt')), 'Wolt')}${tile('#E5A800', money(sm('glovo')), 'Glovo')}</div>
   ${xSum(L('Итоги продаж', 'გაყიდვების შედეგები'), [[L('Период', 'პერიოდი'), fmtD(S.A.f) + ' — ' + fmtD(S.A.t)], [L('Продажи', 'გაყიდვები'), money(rev)], [L('Чеков', 'ჩეკები'), n], [L('Средний чек', 'საშუალო ჩეკი'), money(avg)], [L('Наличные', 'ნაღდი'), money(sm('cash'))], [L('Терминал', 'ტერმინალი'), money(sm('card'))], [L('Онлайн', 'ონლაინ'), money(sm('online'))], ['Wolt', money(sm('wolt'))], ['Glovo', money(sm('glovo'))]])}
   ${n ? `<div class="g2">${chartCard('💰 ' + L('Продажи', 'გაყიდვები') + ' ' + (day ? L('по дням', 'დღეებით') : L('по месяцам', 'თვეებით')), vbars(fill.map((r) => ({ l: lab(r.d), v: r.rev, top: r.rev ? Math.round(r.rev / 100) : '', t: money(r.rev), c: '#3B9BE0' })), 210))}
     ${chartCard('🧾 ' + L('Средний чек', 'საშუალო ჩეკი'), vbars(fill.map((r) => ({ l: lab(r.d), v: r.n ? r.rev / r.n : 0, top: r.n ? Math.round(r.rev / r.n / 100) : '', t: money(r.n ? Math.round(r.rev / r.n) : 0), c: '#7DC242' })), 210))}</div>
@@ -1190,7 +1190,7 @@ function viewDash() {
   return `<h1 style="margin-bottom:0">${L('Главная', 'მთავარი')}</h1>${periodBar()}
   <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics', 'sales')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'), null, 'avg')}
     ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales', 'orders')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash', 'cash')}
-    ${tile('linear-gradient(135deg,#4DD0C4,#00897B)', money((pm.card || 0) + (pm.online || 0)), L('Карта и онлайн', 'ბარათი და ონლაინ'), null, 'onlinepay')}${tile('linear-gradient(135deg,#2BC48A,#0E8A5F)', money(chRev('wolt')), 'Wolt', 'settle', 'settle')}${tile('linear-gradient(135deg,#FFC24D,#E08A00)', money(chRev('glovo')), 'Glovo', 'sglovo', 'settle')}</div>
+    ${tile('linear-gradient(135deg,#4DD0C4,#00897B)', money((pm.card || 0) + (pm.online || 0)), L('Карта и онлайн', 'ბარათი და ონლაინ'), null, 'onlinepay')}${tile('linear-gradient(135deg,#33B8F0,#007DB8)', money(chRev('wolt')), 'Wolt', 'settle', 'settle')}${tile('linear-gradient(135deg,#FFD15C,#F2A900)', money(chRev('glovo')), 'Glovo', 'sglovo', 'settle')}</div>
   <div class="g2">${chart(L('Продажи', 'გაყიდვები'), 'g', '#3F6FD8', money, gel)}${chart(L('Средний чек', 'საშუალო ჩეკი'), 'avg', '#8BC34A', money, gel)}</div>
   <div class="g2">${pie}${chart(L('Чеки', 'ჩეკები'), 'o', '#D32F2F', (v) => v, (v) => Math.round(v))}</div>`;
 }
@@ -2178,7 +2178,7 @@ function pnlVis(P) {
     ['👛', L('Зарплаты (на руки)', 'ხელფასები (ხელზე)'), pr.net || 0, '#8338EC', '', true],
     ['🏛️', L('Подоходный налог 20%', 'საშემოსავლო 20%'), pr.income_tax || 0, '#F15BB5', '', true],
     ['🧓', L('Пенсионные взносы', 'საპენსიო'), pens, '#B5179E', '', true],
-    ['🔵', 'Wolt', fee('wolt'), '#00C2E8', '', true], ['🟡', 'Glovo', fee('glovo'), '#FB8500', '', true],
+    ['🔵', 'Wolt', fee('wolt'), '#009DE0', '', true], ['🟡', 'Glovo', fee('glovo'), '#FFC244', '', true],
     ...EXP_MAIN.map((k) => [EXI[k] || '🧾', L(EXPC[k][0], EXPC[k][1]), (exp[k] || {}).gross_tetri || 0, EXCOL[k] || '#90A4AE', '', true]), (() => { const sub = Object.keys(EXPC).filter((k) => !EXP_MAIN.includes(k) && (exp[k] || {}).gross_tetri); return ['🧾', L('Прочие расходы', 'სხვა ხარჯები'), sub.reduce((x, k) => x + exp[k].gross_tetri, 0), '#90A4AE', sub.map((k) => L(EXPC[k][0], EXPC[k][1]) + ' ' + money(exp[k].gross_tetri)).join(' · '), true]; })(),
     ['🧾', L('НДС к уплате', 'გადასახდელი დღგ'), T.vat_payable_tetri != null ? T.vat_payable_tetri : vatPay, '#E63946', `${L('18% с выручки', '18% ამონაგებიდან')} ${money(vatOut)} − ${L('зачёт НДС в проданных продуктах', 'ჩათვლა გაყიდულ პროდუქტებში')} ${money(T.vat_in_cogs_tetri || 0)}${T.vat_in_exp_tetri ? ' − ' + L('зачёт за свет', 'ჩათვლა დენზე') + ' ' + money(T.vat_in_exp_tetri) : ''}${T.vat_budget_tetri != null && T.purchases_tetri ? ' · ' + L('по накладным за период в бюджет', 'ზედნადებებით ბიუჯეტში') + ' ≈ ' + money(T.vat_budget_tetri) : ''}`, true]];
   const rev = T.revenue_tetri || 0; const cost = items.filter((x) => x[5]).reduce((a, x) => a + x[2], 0); const profit = rev - cost; const base = Math.max(rev, cost, 1);
@@ -2202,7 +2202,7 @@ function viewPnl() {
     ${PM.map((m) => `<tr><td><b>${MONS()[+m.month.slice(5) - 1]} ${m.month.slice(0, 4)}</b>${m.month === todayS().slice(0, 7) ? ` <span class="mut" style="font-size:11px">${L('по сегодня', 'დღემდე')}</span>` : ''}</td><td class="n">${money(m.revenue_tetri)}</td><td class="n">−${money(m.vat_tetri || 0)}</td><td class="n">−${money(prodOf(m))}</td><td class="n">−${money(m.fees_wolt_tetri || 0)}</td><td class="n">−${money(m.fees_glovo_tetri || 0)}</td><td class="n">−${money(m.labor_tetri || 0)}</td><td class="n">−${money(m.expenses_tetri || 0)}</td><td class="n"><b class="${m.profit_tetri < 0 ? 'neg' : ''}">${money(m.profit_tetri)}</b></td><td class="n">${shareP(m.profit_tetri, m.net_revenue_tetri)}%</td></tr>`).join('')}
     <tr class="ptot"><td><b>${L('Итого', 'სულ')}</b></td>${['revenue_tetri', 'vat_tetri'].map((k, i) => `<td class="n"><b>${i ? '−' : ''}${money(PM.reduce((a, m) => a + (m[k] || 0), 0))}</b></td>`).join('')}<td class="n"><b>−${money(PM.reduce((a, m) => a + prodOf(m), 0))}</b></td>${['fees_wolt_tetri', 'fees_glovo_tetri', 'labor_tetri', 'expenses_tetri'].map((k) => `<td class="n"><b>−${money(PM.reduce((a, m) => a + (m[k] || 0), 0))}</b></td>`).join('')}<td class="n"><b>${money(PM.reduce((a, m) => a + (m.profit_tetri || 0), 0))}</b></td><td></td></tr></table></div>
     <span class="mut" style="font-size:12px">${L('Зарплаты набегают по дням: текущий месяц — только за прошедшие дни, вперёд ничего не считается. Аренда и постоянные расходы появляются 1-го числа каждого месяца сами.', 'ხელფასები დღეების მიხედვით ითვლება: მიმდინარე თვე — მხოლოდ გასული დღეები. იჯარა და მუდმივი ხარჯები ყოველი თვის 1-ში თავად ჩნდება.')}</span></div>` : '';
-  const out = [[L('Продукты и списания', 'პროდუქტები და ჩამოწერა'), prodOf(T), '#eda100'], ['Wolt', T.fees_wolt_tetri || 0, '#14a3d9'], ['Glovo', T.fees_glovo_tetri || 0, '#F5A623'], [L('Зарплаты', 'ხელფასები'), T.labor_tetri || 0, '#8e5cc2'],
+  const out = [[L('Продукты и списания', 'პროდუქტები და ჩამოწერა'), prodOf(T), '#eda100'], ['Wolt', T.fees_wolt_tetri || 0, '#009DE0'], ['Glovo', T.fees_glovo_tetri || 0, '#FFC244'], [L('Зарплаты', 'ხელფასები'), T.labor_tetri || 0, '#8e5cc2'],
     [L('Аренда и прочие расходы', 'იჯარა და სხვა ხარჯები'), T.expenses_tetri || 0, '#6B5A4A'], [L('НДС', 'დღგ'), T.vat_tetri || 0, '#9AA6B2'], [L('Чистая прибыль', 'წმინდა მოგება'), Math.max(0, T.profit_tetri || 0), '#2F6B3A']];
   const whereCard = chartCard('🍕 ' + L('Куда уходит каждый лари выручки', 'სად მიდის შემოსავლის ყოველი ლარი'), donut(out.map(([l, v, c]) => ({ l, v, c, t: money(v) })), money(T.revenue_tetri), L('выручка', 'შემოსავალი')) + (T.profit_tetri < 0 ? `<div style="color:var(--redink);font-weight:800;margin-top:6px">${L('Расходы больше выручки на', 'ხარჯები შემოსავალს აჭარბებს')} ${money(-T.profit_tetri)}</div>` : ''));
   return `${aHead(L('Прибыль', 'მოგება'))}
@@ -2230,7 +2230,7 @@ function viewExpenses() {
     
     <div class="kpi"><span>${L('Комиссия Wolt', 'Wolt-ის საკომისიო')}</span><b>${money(E.platform_wolt_tetri || 0)}</b><span class="mut" style="font-size:12px">${L('по их инвойсам, сами', 'მათი ინვოისებით, ავტომატურად')}</span></div><div class="kpi"><span>${L('Комиссия Glovo', 'Glovo-ს საკომისიო')}</span><b>${money(E.platform_glovo_tetri || 0)}</b><span class="mut" style="font-size:12px">${L('по их инвойсам, сами', 'მათი ინვოისებით, ავტომატურად')}</span></div>${EG.length ? `${EG.map((g) => `<div class="kpi" style="${g.k === 'misc' ? 'background:#FFF6DC' : ''}"><span>${g.label}</span><b>${money(g.v)}</b><span class="mut">${tot ? Math.round(g.v * 100 / tot) : 0}%</span>${g.subs.length ? `<span style="font-size:12px;line-height:1.4;margin-top:4px">${g.subs.map(([l, v]) => `${esc(l)} ${money(v)}`).join(' · ')}</span>` : ''}</div>`).join('')}` : ''}</div>
   
-  ${(() => { const parts = [[L('Зарплаты', 'ხელფასები'), E.payroll_tetri || 0, '#8e5cc2'], ...EG.map((g, i) => [g.label, g.v, g.k === 'misc' ? '#A8916F' : ['#6B5A4A', '#eda100', '#2a78d6', '#eb6834', '#1baf7a', '#C0392B'][i % 6]]), ['Wolt', E.platform_wolt_tetri || 0, '#14a3d9'], ['Glovo', E.platform_glovo_tetri || 0, '#F5A623']];
+  ${(() => { const parts = [[L('Зарплаты', 'ხელფასები'), E.payroll_tetri || 0, '#8e5cc2'], ...EG.map((g, i) => [g.label, g.v, g.k === 'misc' ? '#A8916F' : ['#6B5A4A', '#eda100', '#2a78d6', '#eb6834', '#1baf7a', '#C0392B'][i % 6]]), ['Wolt', E.platform_wolt_tetri || 0, '#009DE0'], ['Glovo', E.platform_glovo_tetri || 0, '#FFC244']];
     const all = parts.reduce((a, x) => a + x[1], 0); const Ym = S.A.expY ? S.A.expY.months.filter((m) => m.total_tetri > 0) : [];
     return `<div class="g2">${chartCard('📊 ' + L('На что уходят деньги', 'რაზე მიდის ფული'), donut(parts.map(([l, v, c]) => ({ l, v, c, t: money(v) })), money(all), L('за месяц', 'თვეში')))}
       ${Ym.length > 1 ? chartCard('📅 ' + L('Расходы по месяцам', 'ხარჯები თვეების მიხედვით'), vbars(Ym.map((m) => ({ l: MONS()[+m.month.slice(5) - 1].slice(0, 3), v: m.total_tetri, top: Math.round(m.total_tetri / 100), t: money(m.total_tetri), c: m.month === S.A.month ? '#eb6834' : '#6B5A4A' })), 190)) : ''}</div>`; })()}
@@ -2263,7 +2263,7 @@ function recForm(r) {
 function viewFrev() {
   const P = S.A.frev; if (!P) return `<h1>${L('Выручка', 'შემოსავალი')}</h1><span class="mut">…</span>`;
   const T = P.totals || {}; const NM = CHNM(); const rev = T.revenue_tetri || 0; const cost = rev - (T.profit_tetri || 0);
-  const COL = { hall: '#2A78D6', takeaway: '#6B5A4A', delivery: '#E0603A', site: '#8E5CC2', wolt: '#1BAF7A', glovo: '#F5A623', bolt: '#34BB78' };
+  const COL = { hall: '#2A78D6', takeaway: '#6B5A4A', delivery: '#E0603A', site: '#8E5CC2', wolt: '#009DE0', glovo: '#FFC244', bolt: '#34BB78' };
   const chs = (P.channels || []).filter((c) => c.revenue_tetri > 0).sort((a, b) => b.revenue_tetri - a.revenue_tetri);
   const tile = (c) => `<div style="flex:1 1 150px;background:#FFFCF6;border:1px solid #E8DCC6;border-top:5px solid ${COL[c.channel] || '#999'};border-radius:16px;padding:12px 14px">
     <span style="font-size:13px;font-weight:700;color:#6B5A4A">${NM[c.channel] || c.channel}</span><b style="display:block;font-size:22px;font-weight:900;margin-top:2px">${money(c.revenue_tetri)}</b>
