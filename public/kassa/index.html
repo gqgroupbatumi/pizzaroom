@@ -1619,8 +1619,9 @@ function viewStock() {
   const total = C.ingredients.reduce((s, i) => s + Math.max(0, i.stock) * i.cost_per_1000_tetri / 1000, 0);
   return `<div class="row between wrap"><h1>${L('Склад', 'საწყობი')}</h1><div class="row"><button class="b by" data-a="rcpNew">+ ${L('Приход товара', 'საქონლის მიღება')}</button><button class="b bo" data-a="woNew">${L('Списание', 'ჩამოწერა')}</button><button class="b bo" data-a="invNew">${L('Инвентаризация', 'ინვენტარიზაცია')}</button></div></div>
   <div class="kpis"><div class="kpi"><span>${L('Стоимость остатков', 'ნაშთის ღირებულება')}</span><b>${money(total)}</b></div><div class="kpi"><span>${L('Заканчивается', 'მთავრდება')}</span><b style="color:var(--redink)">${C.ingredients.filter((i) => !isPrep(i) && i.stock < i.min_stock).length}</b></div></div>
+  <div class="row" style="gap:8px;margin:4px 0 10px"><input class="f" id="sq" placeholder="🔍 ${L('Поиск товара на складе (по-русски или по-грузински)', 'საქონლის ძებნა საწყობში')}" value="${esc(S.A.sq || '')}" style="flex:1;font-size:16px" autocomplete="off">${(S.A.sq || '').trim() ? `<button class="b bo sm" data-a="sqClr">✕</button>` : ''}</div>
   <div class="card" style="padding:6px 8px"><table><tr><th>${L('Ингредиент', 'ინგრედიენტი')}</th><th class="n">${L('Остаток', 'ნაშთი')}</th><th class="n">${L('Минимум', 'მინიმუმი')}</th><th class="n">${L('Цена', 'ფასი')}</th><th class="n">${L('Стоимость', 'ღირებულება')}</th></tr>
-  ${C.ingredients.filter((i) => !isPrep(i)).map((i) => `<tr class="${i.stock < i.min_stock ? 'low' : ''}"><td><b>${esc(i.name)}</b>${i.stock < i.min_stock ? ` <span class="pos-pill bad">${L('заказать', 'შესაკვეთია')}</span>` : ''}</td><td class="n">${fmtQty(i.stock, i.unit)}</td><td class="n">${fmtQty(i.min_stock, i.unit)}</td><td class="n">${money(unitPrice(i))} <span class="mut">${perUnitLabel(i.unit)}</span></td><td class="n">${money(Math.max(0, i.stock) * i.cost_per_1000_tetri / 1000)}</td></tr>`).join('')}</table></div>
+  ${C.ingredients.filter((i) => !isPrep(i) && (!(S.A.sq || '').trim() || i.name.toLowerCase().includes(S.A.sq.trim().toLowerCase()))).map((i) => `<tr class="${i.stock < i.min_stock ? 'low' : ''}"><td><b>${esc(i.name)}</b>${i.stock < i.min_stock ? ` <span class="pos-pill bad">${L('заказать', 'შესაკვეთია')}</span>` : ''}</td><td class="n">${fmtQty(i.stock, i.unit)}</td><td class="n">${fmtQty(i.min_stock, i.unit)}</td><td class="n">${money(unitPrice(i))} <span class="mut">${perUnitLabel(i.unit)}</span></td><td class="n">${money(Math.max(0, i.stock) * i.cost_per_1000_tetri / 1000)}</td></tr>`).join('')}</table></div>
   ${(() => { const F = (S.A.fc || []).filter((x) => x.per_day > 0 || x.buy_qty > 0); if (!F.length) return '';
     const buy = F.filter((x) => x.buy_qty > 0); const tot = buy.reduce((s, x) => s + x.buy_tetri, 0);
     return `<div class="card"><div class="row between"><b>${L('Прогноз: на сколько дней хватит (по расходу за 14 дней)', 'პროგნოზი: რამდენ დღეს ეყოფა (ბოლო 14 დღის ხარჯით)')}</b><span class="mut">${L('Закупка на 7 дней', 'შესყიდვა 7 დღეზე')}: <b>${money(tot)}</b></span></div>
@@ -2385,7 +2386,8 @@ document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'q') { S.q = t.value; render(); return; }
   if (t.id === 'cq') { S.A.cq = t.value; render(); return; }
-  if (t.id === 'iq') { S.A.iq = t.value; render(); return; } // поиск ингредиентов — сразу при наборе
+  if (t.id === 'iq') { S.A.iq = t.value; render(); return; }
+  if (t.id === 'sq') { S.A.sq = t.value; render(); return; } // поиск на складе // поиск ингредиентов — сразу при наборе
   if (t.id === 'ext') { S.ext = t.value; return; }
   if (t.id === 'fnum' && S.modal) { S.modal.num = t.value; return; }
   if (t.id === 'reason' && S.modal) { S.modal.reason = t.value; return; }
@@ -2700,6 +2702,7 @@ document.addEventListener('click', (e) => {
     case 'prodDel': { const p = m.data; if (!armed(b)) return; if (!confirm(L('Удалить «' + (p.name_ru || '') + '» из меню? Его бутылка/позиция на складе тоже уберётся, если больше нигде не нужна.', 'წავშალოთ „' + (p.name_ka || p.name_ru || '') + '“ მენიუდან? საწყობის პოზიციაც წაიშლება, თუ სხვაგან არ გამოიყენება.'))) return;
       return run(async () => { const r = await api('POST', `/api/products/${encodeURIComponent(d.id)}/delete`); S.A.cat = await api('GET', '/api/catalog'); S.modal = null;
         toast(r.archived ? L('Убрано из меню, история продаж сохранена', 'ამოღებულია მენიუდან, გაყიდვების ისტორია შენახულია') : L('Товар удалён', 'პროდუქტი წაიშალა')); }); }
+    case 'sqClr': S.A.sq = ''; render(); { const e = document.getElementById('sq'); if (e) e.focus(); } return;
     case 'iqClr': S.A.iq = ''; render(); { const e = document.getElementById('iq'); if (e) e.focus(); } return;
     case 'ingDel': { const i = m.data; if (!armed(b)) return; if (!confirm(L('Удалить ингредиент «' + i.name + '»?', 'წავშალოთ ინგრედიენტი „' + i.name + '“?'))) return;
       return run(async () => { let r; try { r = await api('POST', `/api/ingredients/${encodeURIComponent(d.id)}/delete`); }
