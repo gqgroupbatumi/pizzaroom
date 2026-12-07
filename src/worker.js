@@ -1153,8 +1153,10 @@ async function dailyJob(env, quiet) {
   const low = await db(env).all('SELECT i.name FROM ingredients i JOIN stock_levels s ON s.id = i.id WHERE s.qty < i.min_stock AND i.id NOT IN (SELECT parent_id FROM ingredient_parts)');
   const m = (t) => (t / 100).toFixed(2) + ' ₾';
   let text = `📊 Итог дня ${y.slice(8, 10)}.${y.slice(5, 7)}\nЗаказов: ${r.n} · выручка ${m(r.gross)}`;
+  { const bc = await db(env).all(`SELECT o.channel, COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE date(datetime(p.created_at, '+4 hours')) = ? AND o.channel IN ('wolt','glovo') GROUP BY o.channel`, y).catch(() => []);
+    for (const ch of ['wolt', 'glovo']) { const x = bc.find((z) => z.channel === ch); if (x) text += `\n${ch === 'wolt' ? 'Wolt' : 'Glovo'}: ${x.n} зак. · ${m(x.s)}`; } }
   try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
-    text += `\n\nРасходы за день:\n• продукты ${P.products_mode === 'purchases' ? '(закупки, без НДС)' : 'по рецептам (без НДС)'}: ${m(P.products_mode === 'purchases' ? P.purchases_tetri - P.purchases_vat_in_tetri : P.cogs_tetri + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.platform_fees_tetri ? `\n• комиссия Wolt/Glovo: ${m(P.platform_fees_tetri)}` : '')
+    text += `\n\nРасходы за день:\n• продукты ${P.products_mode === 'purchases' ? '(закупки, без НДС)' : 'по рецептам (без НДС)'}: ${m(P.products_mode === 'purchases' ? P.purchases_tetri - P.purchases_vat_in_tetri : P.cogs_tetri + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '')
       + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex)}` + (P.vat_tetri ? `\n• НДС с продаж: ${m(P.vat_tetri)}` : '')
       + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
   } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
@@ -2389,8 +2391,8 @@ on('GET', '/api/expenses', 'reports.view', async ({ env, url }) => {
   // зарплаты за эти месяцы (с налогами работодателя) — чтобы видеть полную картину расходов
   const pays = await Promise.all(monthsBetween(from, to).slice(0, 36).map((mo) => payMonth(env, mo)));
   const payroll_tetri = pays.reduce((a, b) => a + b.full, 0), payroll_sofar_tetri = pays.reduce((a, b) => a + b.sofar, 0);
-  const pf = await platFeesByMonth(env, from, to); const platform_tetri = Object.values(pf).reduce((a, b) => a + b, 0);
-  return { month, from, to, categories: EXP_CATS, items, by_category: byCat, payroll_tetri, payroll_sofar_tetri, platform_tetri,
+  const pf = await platFeesByMonth(env, from, to); const platform_tetri = Object.values(pf).reduce((a, b) => a + b, 0); const pby = (ch) => Object.values(pf.by || {}).reduce((x, b) => x + (b[ch] || 0), 0);
+  return { month, from, to, categories: EXP_CATS, items, by_category: byCat, payroll_tetri, payroll_sofar_tetri, platform_tetri, platform_wolt_tetri: pby('wolt'), platform_glovo_tetri: pby('glovo'),
     recurring: await db(env).all('SELECT * FROM recurring_expenses ORDER BY active DESC, category, name') };
 });
 on('POST', '/api/expenses', 'settings.edit', async ({ env, me, body }) => {
@@ -2504,7 +2506,7 @@ async function pnlRange(env, from, to, opts = {}) {
   const partial = to > today && from <= today;
   return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
       purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: buy ? 'purchases' : 'recipes',
-      platform_fees_tetri: fees, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
+      platform_fees_tetri: fees, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
       profit_per_pizza_tetri: pizzas ? Math.round(ebit / pizzas) : 0, breakeven_net_tetri: breakevenNet, breakeven_per_day_tetri: breakevenNet ? Math.round(breakevenNet / (1 - vatK) / fullDays) : null,
       revenue_per_day_tetri: Math.round(rev / days),
       forecast_profit_tetri: partial ? Math.round(gross * fullDays / days - labor - expNet) : ebit, partial }, payroll: prT, expenses, kpi: k, findings: F };
@@ -2527,7 +2529,8 @@ async function platFeesByMonth(env, from, to) {
   const [sett, rows, chs] = await Promise.all([settlementsSummary(env), db(env).all(`SELECT substr(${DT('p.created_at')},1,7) AS mo, o.channel, SUM(p.total_tetri) AS s FROM sales p JOIN orders o ON o.id = p.order_id
     WHERE o.channel IN ('wolt','glovo','bolt') AND ${DT('p.created_at')} BETWEEN ? AND ? GROUP BY mo, o.channel`, from, to), db(env).all('SELECT id, commission_bp FROM channels')]);
   const real = Object.fromEntries(sett.platforms.map((x) => [x.platform, x.real_rate_pct])); const cfg = Object.fromEntries(chs.map((c) => [c.id, c.commission_bp / 100]));
-  const out = {}; for (const r of rows) { const rate = real[r.channel] ?? cfg[r.channel] ?? 0; out[r.mo] = (out[r.mo] || 0) + Math.round((r.s * rate) / 100); } return out;
+  const out = {}; out.by = {}; for (const r of rows) { const rate = real[r.channel] ?? cfg[r.channel] ?? 0; const v = Math.round((r.s * rate) / 100); out[r.mo] = (out[r.mo] || 0) + v; const b = out.by[r.mo] || (out.by[r.mo] = {}); b[r.channel] = (b[r.channel] || 0) + v; }
+  Object.defineProperty(out, 'by', { enumerable: false }); return out;
 }
 on('GET', '/api/expenses/months', 'reports.view', async ({ env, url }) => {
   const y = Number(url.searchParams.get('year')) || Number(tbDate().slice(0, 4)); const cur = tbDate().slice(0, 7);
@@ -2536,7 +2539,7 @@ on('GET', '/api/expenses/months', 'reports.view', async ({ env, url }) => {
   const ex = await db(env).all(`SELECT substr(date,1,7) AS mo, category, SUM(amount_tetri) AS s FROM expenses WHERE deleted = 0 AND substr(date,1,4) = ? GROUP BY mo, category`, String(y));
   const [pays, pf] = await Promise.all([Promise.all(mos.map((mo) => payMonth(env, mo).then((x) => x.full))), platFeesByMonth(env, `${y}-01-01`, `${y}-12-31`)]);
   const months = mos.map((mo, i) => { const cats = {}; ex.filter((r) => r.mo === mo).forEach((r) => { cats[r.category] = r.s; });
-    const other = Object.values(cats).reduce((a, b) => a + b, 0); const plat = pf[mo] || 0; return { month: mo, cats, payroll_tetri: pays[i], platform_tetri: plat, total_tetri: other + pays[i] + plat }; });
+    const other = Object.values(cats).reduce((a, b) => a + b, 0); const plat = pf[mo] || 0; const by = (pf.by || {})[mo] || {}; return { month: mo, cats, payroll_tetri: pays[i], platform_tetri: plat, platform_wolt_tetri: by.wolt || 0, platform_glovo_tetri: by.glovo || 0, total_tetri: other + pays[i] + plat }; });
   return { year: y, months };
 });
 on('GET', '/api/pnl/months', 'reports.view', async ({ env, url }) => {
@@ -2546,7 +2549,7 @@ on('GET', '/api/pnl/months', 'reports.view', async ({ env, url }) => {
   const res = await Promise.all(mos.map((mo) => pnlRange(env, `${mo}-01`, `${mo}-${String(monthDays(mo)).padStart(2, '0')}`, { sett })));
   mos.forEach((mo, i) => rows.push({ month: mo, ...res[i].totals, kpi: res[i].kpi }));
   const tot = (k) => rows.reduce((a, r) => a + (r[k] || 0), 0);
-  return { year: y, months: rows, totals: { revenue_tetri: tot('revenue_tetri'), net_revenue_tetri: tot('net_revenue_tetri'), cogs_tetri: tot('cogs_tetri'), waste_tetri: tot('waste_tetri'), meals_tetri: tot('meals_tetri'), inventory_tetri: tot('inventory_tetri'), platform_fees_tetri: tot('platform_fees_tetri'), labor_tetri: tot('labor_tetri'), expenses_tetri: tot('expenses_tetri'), profit_tetri: tot('profit_tetri'), orders: tot('orders') } };
+  return { year: y, months: rows, totals: { revenue_tetri: tot('revenue_tetri'), net_revenue_tetri: tot('net_revenue_tetri'), cogs_tetri: tot('cogs_tetri'), waste_tetri: tot('waste_tetri'), meals_tetri: tot('meals_tetri'), inventory_tetri: tot('inventory_tetri'), platform_fees_tetri: tot('platform_fees_tetri'), fees_wolt_tetri: tot('fees_wolt_tetri'), fees_glovo_tetri: tot('fees_glovo_tetri'), labor_tetri: tot('labor_tetri'), expenses_tetri: tot('expenses_tetri'), profit_tetri: tot('profit_tetri'), orders: tot('orders') } };
 });
 // Что ещё не заполнено, чтобы цифры были точными
 on('GET', '/api/setup-check', 'reports.view', async ({ env }) => {
@@ -3074,7 +3077,7 @@ on('GET', '/api/pos/today', 'order.create', async ({ env }) => {
     FROM payments p JOIN orders o ON o.id = p.order_id LEFT JOIN fiscal_receipts f ON f.order_id = p.order_id
     WHERE date(datetime(p.created_at, '+4 hours')) = date(datetime('now', '+4 hours')) AND o.status != 'cancelled' AND COALESCE(o.is_test, 0) = 0 ORDER BY p.id DESC`);
   const ids = rows.map((r) => r.id); const items = ids.length ? await db(env).all(`SELECT oi.order_id, oi.qty, p.name_ka FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND oi.order_id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
-  const by = {}; let total = 0; for (const r of rows) { if (r.card_tetri) { by.cash = (by.cash || 0) + r.total_tetri - r.card_tetri; by.card = (by.card || 0) + r.card_tetri; r.method = 'mixed'; } else by[r.method] = (by[r.method] || 0) + r.total_tetri; total += r.total_tetri; r.items = items.filter((i) => i.order_id === r.id).map((i) => i.qty + '× ' + i.name_ka).join(', '); }
+  const by = {}; let total = 0; for (const r of rows) { if (r.card_tetri) { by.cash = (by.cash || 0) + r.total_tetri - r.card_tetri; by.card = (by.card || 0) + r.card_tetri; r.method = 'mixed'; } else { if (r.method === 'platform' && ['wolt', 'glovo', 'bolt'].includes(r.channel)) r.method = r.channel; by[r.method] = (by[r.method] || 0) + r.total_tetri; } total += r.total_tetri; r.items = items.filter((i) => i.order_id === r.id).map((i) => i.qty + '× ' + i.name_ka).join(', '); }
   return { day: (await db(env).one(`SELECT date(datetime('now','+4 hours')) AS d`)).d, count: rows.length, total_tetri: total, by_method: by, orders: rows };
 });
 on('POST', '/api/orders/:id/accept', 'order.send', async ({ env, me, params }) => {
@@ -3137,7 +3140,8 @@ on('GET', '/api/reports/daily', 'reports.view', async ({ env, url }) => {
   const [rows, cats] = await Promise.all([
     D.all(`SELECT strftime('${g}', datetime(p.created_at, ${TZ})) AS d, COUNT(*) AS n, SUM(p.total_tetri) AS rev,
       SUM(CASE WHEN p.method = 'cash' THEN p.total_tetri - p.card_tetri ELSE 0 END) AS cash, SUM(CASE WHEN p.method = 'card' THEN p.total_tetri ELSE p.card_tetri END) AS card,
-      SUM(CASE WHEN p.method = 'online' THEN p.total_tetri ELSE 0 END) AS online, SUM(CASE WHEN p.method = 'platform' THEN p.total_tetri ELSE 0 END) AS platform
+      SUM(CASE WHEN p.method = 'online' THEN p.total_tetri ELSE 0 END) AS online, SUM(CASE WHEN p.method = 'platform' THEN p.total_tetri ELSE 0 END) AS platform,
+      SUM(CASE WHEN p.method = 'platform' AND o.channel = 'wolt' THEN p.total_tetri ELSE 0 END) AS wolt, SUM(CASE WHEN p.method = 'platform' AND o.channel = 'glovo' THEN p.total_tetri ELSE 0 END) AS glovo
       FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY d ORDER BY d`, from, to),
     D.all(`SELECT c.id, c.name_ru, c.name_ka, c.name_en, SUM(oi.qty) AS qty, ROUND(SUM(oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0)) AS rev
       FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id JOIN categories c ON c.id = pr.category_id
