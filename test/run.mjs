@@ -1170,8 +1170,9 @@ console.log('\nПоставщики (долги) и банк (выписка)');
   ok((await api('PUT', '/api/settings', { fees: { terminal: 50, flitt: 1, flittFx: 1 } }, ownX)).status === 400, 'нельзя поставить нереальную комиссию банка');
   ok((await api('PUT', '/api/settings', { fees: { terminal: 1, flitt: 1, flittFx: 1 } }, manager)).status === 403, 'комиссии банка меняет только владелец');
   const sum = (await api('GET', `/api/reports/summary?group=day&from=${addD(td, -40)}&to=${td}`, null, manager)).data;
-  const revS = (sum.rows || sum.days || []).reduce((a, x) => a + (x.revenue || x.rev || x.total || 0), 0);
-  ok(!revS || revS === P.revenue_tetri, 'выручка в «Прибыли» сходится с «Продажами»', [revS, P.revenue_tetri]); }
+  const revS = (sum.rows || []).reduce((a, x) => a + (x.gross_tetri || 0), 0);
+  const ins = (await api('GET', `/api/reports/insights?from=${addD(td, -40)}&to=${td}`, null, manager)).data;
+  ok(revS > 0 && revS === P.revenue_tetri, 'выручка в «Прибыли» сходится с «Продажами»', [revS, P.revenue_tetri]); }
 console.log('\nАннулирование оплаченного заказа');
 { const t = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
   const r0 = (await api('GET', `/api/reports/insights?from=${t}&to=${t}`, null, ownX)).data.pnl.cur.revenue_tetri;

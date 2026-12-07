@@ -1152,7 +1152,7 @@ async function taxReminder(env) {
   const [y, mo] = td.slice(0, 7).split('-').map(Number); const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
   const t = await taxMonth(env, prev); const m = (v) => (v / 100).toFixed(2) + ' ₾';
   let x = `🏛 Налоги за ${prev.slice(5)}.${prev.slice(0, 4)} — оплатить до ${t.due_date.slice(8)}.${t.due_date.slice(5, 7)}\nВсего: ${m(t.total_tetri)}`;
-  if (t.vat_payer) x += `\n• НДС: ${m(Math.max(0, t.vat_due_tetri))} (18% с выручки ${m(t.vat_out_tetri)} − зачёт закупок ${m(t.vat_in_tetri)}${t.vat_in_power_tetri ? ' − свет ' + m(t.vat_in_power_tetri) : ''})` + (t.vat_due_tetri < 0 ? `\n  переплата ${m(-t.vat_due_tetri)} переходит на следующий месяц` : '');
+  if (t.vat_payer) x += `\n• НДС: ${m(Math.max(0, t.vat_due_tetri))} (НДС в выручке 18/118: ${m(t.vat_out_tetri)} − зачёт закупок ${m(t.vat_in_tetri)}${t.vat_in_power_tetri ? ' − свет ' + m(t.vat_in_power_tetri) : ''})` + (t.vat_due_tetri < 0 ? `\n  переплата ${m(-t.vat_due_tetri)} переходит на следующий месяц` : '');
   x += `\n• Подоходный 20%: ${m(t.income_tax_tetri)}\n• Пенсия: ${m(t.pension_tetri)}\nПодробно: админка → Финансы → Налоги. Сверьте с бухгалтером перед подачей.`;
   await notify(env, x); await db(env).run(`INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING`, k);
 }
@@ -2252,8 +2252,8 @@ function payCalc(T, gross, pension) {
   const per = pension ? Math.round(gross * T.pensionEr / 100) : 0;
   return { gross, pension_emp: pe, income_tax: inc, net: gross - pe - inc, pension_er: per, employer_cost: gross + per };
 }
-// «Чистыми до пенсии» (как принято в заведении): сумма — уже после подоходного; 2% пенсии вычитается из неё, компания доплачивает свои 2% сверху.
-// 1400 ₾ → на руки 1372, пенсия 28 + 28, подоходный 350, начислено 1750, обходится компании 1778.
+// «Чистыми до пенсии»: сумма — уже после подоходного; начислено = сумма / 0,8, пенсия 2% от начисленного удерживается.
+// 1400 ₾ → начислено 1750, пенсия 35, подоходный 20% × (1750 − 35) = 343, на руки 1372 (компания сверху не платит).
 function payCalcPP(T, amt, pension) {
   // «чистыми, −2% пенсии»: начислено = сумма / 0,8; пенсия 2% работника и 2% компании — от НАЧИСЛЕННОГО (по закону), подоходный 20% — от начисленного минус пенсия
   return payCalc(T, Math.round(amt / (1 - T.income / 100)), pension);
@@ -2709,11 +2709,13 @@ async function pnlRange(env, from, to, opts = {}) {
   const vatK = T.vatPayer ? T.vat / (100 + T.vat) : 0;
   const months = monthsBetween(from, to); await Promise.all(months.map((mo) => materializeRecurring(env, mo)));
   const payP = Promise.all(months.map((mo) => payroll(env, mo)));
-  const wasteP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'writeoff' AND ${DT('created_at')} BETWEEN ? AND ?`, from, to);
+  const wasteP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm LEFT JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'writeoff' AND COALESCE(o.is_test, 0) = 0 AND ${DT('sm.created_at')} BETWEEN ? AND ?`, from, to);
   // пиццы сотрудникам и тестовые — это не «порча», считаем отдельной строкой (продукты всё равно ушли)
   // инвентаризация: недостача (минус излишки) — продукты, которые ушли «мимо рецептов» (перерасход, порча, кражи)
   const invP = D.one(`SELECT COALESCE(-SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'inventory' AND ${DT('created_at')} BETWEEN ? AND ?`, from, to);
   const mealsP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'writeoff' AND o.meal IS NOT NULL AND COALESCE(o.is_test, 0) = 0 AND ${DT('sm.created_at')} BETWEEN ? AND ?`, from, to);
+  // аннулированные после оплаты заказы: из выручки ушли, но продукты на них уже потрачены — это потери, как списание
+  const voidP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN voids v ON v.order_id = sm.order_id JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'sale' AND COALESCE(o.is_test, 0) = 0 AND ${DT('v.created_at')} BETWEEN ? AND ?`, from, to).catch(() => ({ c: 0 }));
   const buyP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'receipt' AND delta > 0 AND ${DT('created_at')} BETWEEN ? AND ?`, from, to); // закупки продуктов (приход на склад)
   const exP = D.all(`SELECT category, SUM(amount_tetri) AS gross, SUM(CASE WHEN vat_included = 1 THEN amount_tetri ELSE 0 END) AS with_vat FROM expenses WHERE deleted = 0 AND recurring_id IS NULL AND date BETWEEN ? AND ? AND date >= ? GROUP BY category`, from, to, startDay);
   // ежемесячные (аренда и т.п.) делим по дням месяца — иначе 1-го числа вся аренда падает на один день
@@ -2744,7 +2746,7 @@ async function pnlRange(env, from, to, opts = {}) {
       contribution_tetri: c.total_tetri - vat - cogs - fees, avg_check_tetri: c.orders ? Math.round(c.total_tetri / c.orders) : 0 };
   });
   const sum = (k) => channels.reduce((a, c) => a + c[k], 0);
-  const meals = noVat((await mealsP).c); const inv = noVat((await invP).c); const waste = Math.max(0, noVat(wasteRow.c) - meals); const buy = (await buyP).c; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
+  const meals = noVat((await mealsP).c); const inv = noVat((await invP).c); const voidCost = noVat((await voidP).c); const waste = Math.max(0, noVat(wasteRow.c) - meals) + voidCost; const buy = (await buyP).c; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
   const buyVat = buy && T.vatPayer ? Math.round(buy * vatK) : 0; const prodNet = null; // прибыль считаем по проданному: себестоимость проданных пицц и напитков по рецептам (+ списания), а не по закупкам — закупка идёт на склад
   // зарплаты: месячные начисления пропорционально дням периода в каждом месяце
   const prT = { gross: 0, net: 0, income_tax: 0, pension_emp: 0, pension_er: 0, employer_cost: 0, to_pay: 0, advances: 0, pool: 0 };
@@ -2779,7 +2781,7 @@ async function pnlRange(env, from, to, opts = {}) {
   if (ebit < 0) { const be = breakevenNet ? (breakevenNet / (1 - vatK) / 100 / fullDays).toFixed(0) : '—'; F.push(['bad', `Период в минусе на ${(ebit / -100).toFixed(2)} ₾. Для безубыточности нужно ≈${be} ₾ продаж в день.`, `პერიოდი მინუსშია ${(ebit / -100).toFixed(2)} ₾-ით. უზარალობისთვის საჭიროა ≈${be} ₾ გაყიდვა დღეში.`, 'loss']); }
   const partial = to > today && from <= today;
   return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
-      purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes',
+      purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes', void_cost_tetri: voidCost,
       cogs_gross_tetri: Math.max(cogs, cogsGross), vat_in_cogs_tetri: Math.max(0, cogsGross - cogs), vat_in_exp_tetri: expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
       vat_payable_tetri: sum('vat_tetri') - Math.max(0, cogsGross - cogs) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0), vat_budget_tetri: sum('vat_tetri') - (buy && T.vatPayer ? Math.round(buy * vatK) : 0) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
       platform_fees_tetri: fees, bank_fees_tetri: bankFees, bank_fees: BF, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
@@ -3599,7 +3601,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm104';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm105';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -3648,6 +3650,8 @@ async function migrate(env) {
     for (const def of list) { const c = def.split(' ')[0]; if (!have.includes(c)) await D.run(`ALTER TABLE ${t} ADD COLUMN ${def}`).catch((e) => { if (!/duplicate column/i.test(String(e && e.message))) throw e; }); }
   }
   await D.run('CREATE UNIQUE INDEX IF NOT EXISTS orders_track ON orders(track_token) WHERE track_token IS NOT NULL');
+  // продажи = оплаты без аннулированных и без тестовых заказов (тестовый режим) — во всех отчётах, прибыли, налогах и зарплатах
+  if ((await cols('orders')).includes('is_test')) { await D.run('DROP VIEW IF EXISTS sales'); await D.run(`CREATE VIEW sales AS SELECT * FROM payments WHERE order_id NOT IN (SELECT order_id FROM voids) AND order_id NOT IN (SELECT id FROM orders WHERE is_test = 1)`); }
   await D.run(`CREATE TABLE IF NOT EXISTS invoice_files (invoice_id INTEGER PRIMARY KEY REFERENCES platform_invoices(id), name TEXT NOT NULL, mime TEXT NOT NULL, b64 TEXT NOT NULL, size INTEGER NOT NULL, created_by INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   await D.run(`CREATE TABLE IF NOT EXISTS online_pays (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER REFERENCES orders(id), bank TEXT NOT NULL, ref TEXT NOT NULL UNIQUE, ext_id TEXT,
     amount_tetri INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'created', method TEXT, note TEXT, pay_url TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now')), checked_at TEXT, paid_at TEXT, refunded_at TEXT, refunded_tetri INTEGER NOT NULL DEFAULT 0)`);
