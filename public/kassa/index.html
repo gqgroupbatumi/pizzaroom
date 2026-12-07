@@ -2266,8 +2266,9 @@ function viewFrev() {
   const P = S.A.frev; if (!P) return `<h1>${L('Выручка', 'ნავაჭრი')}</h1><span class="mut">…</span>`;
   const T = P.totals || {}; const NM = CHNM(); const rev = T.revenue_tetri || 0; const cost = rev - (T.profit_tetri || 0);
   const COL = { hall: '#2A78D6', takeaway: '#6B5A4A', delivery: '#E0603A', site: '#8E5CC2', wolt: '#009DE0', glovo: '#FFC244', bolt: '#34BB78' };
-  const chs = (P.channels || []).filter((c) => c.revenue_tetri > 0).sort((a, b) => b.revenue_tetri - a.revenue_tetri);
-  const tile = (c) => `<div style="flex:1 1 150px;background:#FFFCF6;border:1px solid #E8DCC6;border-top:5px solid ${COL[c.channel] || '#999'};border-radius:16px;padding:12px 14px">
+  const ORD = ['hall', 'takeaway', 'delivery', 'site', 'wolt', 'glovo', 'bolt']; const byId = Object.fromEntries((P.channels || []).map((c) => [c.channel, c]));
+  const own = ['hall', 'delivery', 'site', 'takeaway'].map((k) => byId[k]).filter((c) => c && c.revenue_tetri > 0), pl = ['wolt', 'glovo', 'bolt'].map((k) => byId[k]).filter((c) => c && c.revenue_tetri > 0); const chs = own.concat(pl);
+  const tile = (c) => `<div style="flex:1 1 140px;min-width:0;background:#FFFCF6;border:1px solid #E8DCC6;border-top:5px solid ${COL[c.channel] || '#999'};border-radius:16px;padding:12px 14px">
     <span style="font-size:13px;font-weight:700;color:#6B5A4A">${NM[c.channel] || c.channel}</span><b style="display:block;font-size:22px;font-weight:900;margin-top:2px">${money(c.revenue_tetri)}</b>
     <span style="font-size:12px;color:#8A7660">${c.orders} ${L('зак.', 'შეკ.')} · ${rev ? Math.round(c.revenue_tetri * 100 / rev) : 0}%</span></div>`;
   const go = (k, t) => `<button class="b bw sm" data-a="tab" data-k="${k}">${t} →</button>`;
@@ -2277,7 +2278,7 @@ function viewFrev() {
       <span style="font-size:13px;opacity:.8">${L('Общая выручка за', 'საერთო ნავაჭრი')} ${MONS()[+S.A.month.slice(5) - 1].toLowerCase()} ${S.A.month.slice(0, 4)}</span>
       <b style="display:block;font-size:40px;font-weight:900;line-height:1.1;color:#F5B82E">${money(rev)}</b>
       <span style="font-size:13px;opacity:.85">${T.orders || 0} ${L('заказов', 'შეკვეთა')} · ${L('средний чек', 'საშუალო ჩეკი')} ${money(T.avg_check_tetri || 0)} · ${L('пицц', 'პიცა')} ${T.pizzas || 0}</span></div>
-    <div style="padding:14px;display:flex;flex-wrap:wrap;gap:10px">${chs.map(tile).join('') || `<span class="mut">${L('Продаж за месяц нет', 'თვეში გაყიდვა არ არის')}</span>`}</div></div>
+    <div style="padding:14px;display:flex;flex-direction:column;gap:10px">${chs.length ? `<div style="display:flex;flex-wrap:wrap;gap:10px">${own.map(tile).join('')}</div>${pl.length ? `<div style="display:flex;gap:10px">${pl.map(tile).join('')}</div>` : ''}` : `<span class="mut">${L('Продаж за месяц нет', 'თვეში გაყიდვა არ არის')}</span>`}</div></div>
   <div class="card" style="gap:4px"><b style="font-size:17px">${L('Итог месяца', 'თვის შედეგი')}</b>
     <div class="row between" style="padding:8px 0;border-bottom:1px dashed #E3D3B4"><span>💰 ${L('Выручка', 'ნავაჭრი')}</span><b style="font-size:18px">${money(rev)}</b></div>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed #E3D3B4"><span style="flex:1;min-width:0">➖ ${L('Все расходы', 'ყველა ხარჯი')}<br><span class="mut" style="font-size:12px">${L('продукты, зарплаты, Wolt, Glovo, аренда, свет, прочее, НДС', 'პროდუქტები, ხელფასები, Wolt, Glovo, იჯარა, დენი, სხვა, დღგ')}</span></span><b style="font-size:18px;white-space:nowrap">−${money(cost)}</b></div>
