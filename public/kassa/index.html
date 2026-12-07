@@ -2300,14 +2300,14 @@ function viewTaxes() {
         <b style="font-size:38px;font-weight:900;line-height:1;color:${main ? '#F5B82E' : '#2A1D13'};letter-spacing:-.02em">${money(t.total_tetri)}</b></div>
       <div style="padding:14px;display:flex;flex-direction:column;gap:12px">
         <div class="txg">
-          ${t.vat_payer ? tile('#C0392B', '🧾', L('НДС', 'დღგ') + ' ' + t.vat_rate + '%', vatPay, neg ? L('к уплате нет — переплата', 'გადასახდელი არ არის — ზედმეტობა') : L('с продаж минус зачёт', 'გაყიდვებიდან მინუს ჩათვლა')) : ''}
-          ${tile('#8E5CC2', '🏛', L('Подоходный 20%', 'საშემოსავლო 20%'), t.income_tax_tetri, L('с зарплат', 'ხელფასებიდან') + ' ' + money(t.salary_gross_tetri))}
-          ${tile('#2A78D6', '🧓', L('Пенсия', 'საპენსიო'), t.pension_tetri, L('2% удержано из зарплат', '2% დაკავებულია ხელფასებიდან'))}
+          ${t.vat_payer ? tile('#C0392B', '🧾', L('НДС', 'დღგ') + ' ' + t.vat_rate + '%', vatPay, (neg ? L('к уплате нет — переплата', 'გადასახდელი არ არის — ზედმეტობა') + '<br>' : '') + L('из выручки', 'ამონაგებიდან') + ' ' + money(t.revenue_tetri) + ' × 18/118 − ' + L('зачёт', 'ჩათვლა') + ' ' + money(t.vat_in_tetri + (t.vat_in_power_tetri || 0))) : ''}
+          ${tile('#8E5CC2', '🏛', L('Подоходный 20%', 'საშემოსავლო 20%'), t.income_tax_tetri, '20% ' + L('от', '') + ' ' + money(t.salary_gross_tetri - (t.pension_deductible ? t.pension_emp_tetri : 0)) + (t.pension_deductible ? '<br>(' + money(t.salary_gross_tetri) + ' − ' + L('пенсия', 'საპენსიო') + ')' : ''))}
+          ${tile('#2A78D6', '🧓', L('Пенсия', 'საპენსიო'), t.pension_tetri, t.pension_rate + '% ' + L('от', '') + ' ' + money(t.salary_gross_tetri) + '<br>' + L('начислено', 'დარიცხული'))}
         </div>
         ${t.vat_payer ? `<div style="background:#FBF5EA;border-radius:16px;padding:6px 14px 10px">
           <div style="font-size:13px;font-weight:800;color:#6B5A4A;padding-top:6px">${L('Как считается НДС', 'როგორ ითვლება დღგ')}</div>
-          ${ln('+', L('18% с выручки', '18% ამონაგებიდან'), L('выручка', 'ამონაგები') + ' ' + money(t.revenue_tetri), money(t.vat_out_tetri), '#F8D9D3')}
-          ${ln('−', L('Зачёт: закупки продуктов', 'ჩათვლა: პროდუქტის შესყიდვები'), L('по накладным на', 'ზედნადებებით') + ' ' + money(t.purchases_tetri), (t.vat_in_tetri ? '−' : '') + money(t.vat_in_tetri), '#DDEFD9')}
+          ${ln('+', L('НДС в выручке', 'დღგ ამონაგებში'), money(t.revenue_tetri) + ' × 18/118 (' + L('цены с НДС', 'ფასები დღგ-ით') + ')', money(t.vat_out_tetri), '#F8D9D3')}
+          ${ln('−', L('Зачёт: закупки продуктов', 'ჩათვლა: პროდუქტის შესყიდვები'), L('закупки', 'შესყიდვები') + ' ' + money(t.purchases_tetri) + ' × 18/118', (t.vat_in_tetri ? '−' : '') + money(t.vat_in_tetri), '#DDEFD9')}
           ${t.vat_in_power_tetri ? ln('−', L('Зачёт: свет', 'ჩათვლა: დენი'), '', '−' + money(t.vat_in_power_tetri), '#DDEFD9') : ''}
           <div style="display:flex;align-items:center;gap:10px;padding:10px 0 2px"><span style="width:26px;height:26px;flex:none;border-radius:999px;background:#2A1D13;color:#F5B82E;font-weight:900;display:flex;align-items:center;justify-content:center">=</span>
             <b style="flex:1;font-size:15px">${neg ? L('Переплата — уйдёт в зачёт следующего месяца', 'ზედმეტობა — გადავა შემდეგი თვის ჩათვლაში') : L('НДС к уплате', 'გადასახდელი დღგ')}</b>
