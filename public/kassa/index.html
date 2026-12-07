@@ -1797,8 +1797,7 @@ function viewStaff() {
       return `<tr class="${p.active ? '' : 'mut'}"><td><b class="plink" data-a="pplEdit2" data-id="${p.id}">${esc(p.name)}</b>${p.active ? '' : ' <span class="pos-pill mid">' + L('не работает', 'აღარ მუშაობს') + '</span>'}</td><td>${esc(p.position || '')}</td><td class="n">${isOwner() || !p.owner ? rate(p) : '—'}</td><td class="n">${G ? Object.values(G.days[p.id] || {}).filter((v) => v === 'W').length || '—' : '—'}</td><td class="n">${x ? `<span class="pos-pill" style="background:${x[3]};color:${x[2]}">${x[1]}</span>` : '—'}</td></tr>`; }).join('')}</table>
     <div class="note">${L('Нажмите на имя — изменить данные и ставку. Расчёт зарплаты (дни, премии, авансы) — в разделе «Зарплаты». Дни из графика (Р) идут туда как отработанные, если у человека нет смен в кассе.', 'დააჭირეთ სახელს — მონაცემების და განაკვეთის შეცვლა. ხელფასის გაანგარიშება — „ხელფასებში“. გრაფიკის სამუშაო დღეები (მ) იქ ნამუშევრად ითვლება, თუ სალაროში ცვლა არ აქვს.')}</div></div>`;
   return `<div class="row between"><h1>${L('Сотрудники и график', 'თანამშრომლები და გრაფიკი')}</h1>${isBoss() ? `<button class="b by" data-a="stNew">+ ${L('Вход в кассу (PIN)', 'სალაროში შესვლა (PIN)')}</button>` : ''}</div>
-  ${people}${viewSchedule()}
-  ${staffAccess()}`;
+  ${people}${viewSchedule()}`; // «Сотрудники и доступ» (PIN-коды) — только в Настройках у владельца
 }
 function viewAudit() {
   return `<div class="row between"><h1>${L('Журнал действий', 'მოქმედებების ჟურნალი')}</h1><button class="b bo" data-a="auVerify">${L('Проверить целостность', 'მთლიანობის შემოწმება')}</button></div>

@@ -1470,7 +1470,7 @@ on('POST', '/api/me/pin', 'menu.read', async ({ env, me, body, request }) => {
   return { ok: true };
 });
 async function recovery(env) { return Object.assign({ email: 'vbatumi1@gmail.com', phone: '+995557420004' }, (await secretGet(env, 'recovery')) || {}); }
-on('GET', '/api/owner/security', 'staff.manage', async ({ env }) => {
+on('GET', '/api/owner/security', 'staff.manage', async ({ env, me }) => { ownerOnly(me); // доступы и PIN-коды — только владелец
   const c = await tgConf(env); const r = await recovery(env);
   const s = (await secretGet(env, 'tg')) || {};
   return { tg: { has_token: !!c.token, username: c.username || null, linked: !!c.chat, env: !!env.TG_TOKEN, subs: (s.subs || []).map((x) => ({ chat: x.chat, name: x.name, at: x.at, role: x.role || 'confirm' })) }, recovery: r, mail_ready: !!env.MAIL };
@@ -3072,7 +3072,7 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
 // Владелец управляет всеми входами; администратор (менеджер) — только кассирами и поварами
 function canManage(me, role) { if (me.role === 'owner') return true; if (me.role === 'manager' && ['cashier', 'cook'].includes(role)) return true; fail(403, 'forbidden', 'Администратор может менять только кассиров и поваров'); }
 on('GET', '/api/staff', 'payroll.manage', async ({ env, me }) => db(env).all(`SELECT id, name, role, active, created_at FROM staff WHERE COALESCE(deleted, 0) = 0 ${me.role === 'owner' ? '' : "AND role IN ('cashier','cook')"} ORDER BY active DESC, role, name`));
-on('POST', '/api/staff/:id/pin', 'payroll.manage', async ({ env, me, params, body }) => {
+on('POST', '/api/staff/:id/pin', 'payroll.manage', async ({ env, me, params, body }) => { ownerOnly(me); // доступы и PIN-коды — только владелец
   const id = int(params.id, 'id'); const who = await db(env).one('SELECT role FROM staff WHERE id = ?', id); if (!who) fail(404, 'not_found', 'Нет такого сотрудника'); canManage(me, who.role); pinPolicy(who.role, body.pin);
   const other = await findStaffByPin(env, body.pin);
   if (other && other.id !== id) fail(409, 'pin_taken', 'Такой PIN уже у другого сотрудника');
@@ -3088,7 +3088,7 @@ on('POST', '/api/logout', 'menu.read', async ({ env, me, request }) => {
 });
 
 // Сотрудники — только владелец
-on('POST', '/api/staff', 'payroll.manage', async ({ env, me, body }) => {
+on('POST', '/api/staff', 'payroll.manage', async ({ env, me, body }) => { ownerOnly(me); // доступы и PIN-коды — только владелец
   if (!['owner', 'manager', 'cashier', 'cook'].includes(body.role)) fail(400, 'bad_role', 'Роль: owner, manager, cashier, cook'); canManage(me, body.role);
   pinPolicy(body.role, body.pin);
   if (await findStaffByPin(env, body.pin)) fail(409, 'pin_taken', 'Такой PIN уже у другого сотрудника');
@@ -3098,7 +3098,7 @@ on('POST', '/api/staff', 'payroll.manage', async ({ env, me, body }) => {
   return { id: m.last_row_id };
 });
 
-on('POST', '/api/staff/:id/disable', 'payroll.manage', async ({ env, me, params }) => {
+on('POST', '/api/staff/:id/disable', 'payroll.manage', async ({ env, me, params }) => { ownerOnly(me); // доступы и PIN-коды — только владелец
   const who = await db(env).one('SELECT role FROM staff WHERE id = ?', int(params.id, 'id')); if (!who) fail(404, 'not_found', 'Нет такого сотрудника'); canManage(me, who.role); if (who.role === 'owner') fail(400, 'owner', 'Владельца отключить нельзя');
   await db(env).batch([
     db(env).stmt('UPDATE staff SET active = 0 WHERE id = ?', int(params.id, 'id')),
@@ -3107,11 +3107,11 @@ on('POST', '/api/staff/:id/disable', 'payroll.manage', async ({ env, me, params 
   await audit(env, me.id, 'staff.disable', 'staff', params.id);
   return { ok: true };
 });
-on('POST', '/api/staff/:id/enable', 'payroll.manage', async ({ env, me, params }) => { // снова дать доступ
+on('POST', '/api/staff/:id/enable', 'payroll.manage', async ({ env, me, params }) => { ownerOnly(me); // доступы и PIN-коды — только владелец // снова дать доступ
   const id = int(params.id, 'id'); const who = await db(env).one('SELECT role, deleted FROM staff WHERE id = ?', id); if (!who || who.deleted) fail(404, 'not_found', 'Нет такого сотрудника'); canManage(me, who.role);
   await db(env).run('UPDATE staff SET active = 1 WHERE id = ?', id); await audit(env, me.id, 'staff.enable', 'staff', id); return { ok: true };
 });
-on('PUT', '/api/staff/:id', 'payroll.manage', async ({ env, me, params, body }) => { // имя и роль
+on('PUT', '/api/staff/:id', 'payroll.manage', async ({ env, me, params, body }) => { ownerOnly(me); // доступы и PIN-коды — только владелец // имя и роль
   const id = int(params.id, 'id'); const who = await db(env).one('SELECT role, deleted FROM staff WHERE id = ?', id); if (!who || who.deleted) fail(404, 'not_found', 'Нет такого сотрудника'); canManage(me, who.role);
   const name = String(body.name || '').trim().slice(0, 60); if (name.length < 2) fail(400, 'bad_name', 'Введите имя');
   const role = body.role || who.role; if (!['owner', 'manager', 'cashier', 'cook'].includes(role)) fail(400, 'bad_role', 'Неверная роль'); canManage(me, role);
@@ -3120,7 +3120,7 @@ on('PUT', '/api/staff/:id', 'payroll.manage', async ({ env, me, params, body }) 
   await db(env).batch([db(env).stmt('UPDATE staff SET name = ?, role = ? WHERE id = ?', name, role, id), ...(role !== who.role ? [db(env).stmt('DELETE FROM sessions WHERE staff_id = ?', id)] : [])]);
   await audit(env, me.id, 'staff.edit', 'staff', id, { name, role, was: who.role }); return { ok: true };
 });
-on('DELETE', '/api/staff/:id', 'payroll.manage', async ({ env, me, params }) => { // удалить: доступ закрыт навсегда, из списка убран; в истории заказов имя остаётся
+on('DELETE', '/api/staff/:id', 'payroll.manage', async ({ env, me, params }) => { ownerOnly(me); // доступы и PIN-коды — только владелец // удалить: доступ закрыт навсегда, из списка убран; в истории заказов имя остаётся
   const id = int(params.id, 'id'); const who = await db(env).one('SELECT role FROM staff WHERE id = ?', id); if (!who) fail(404, 'not_found', 'Нет такого сотрудника'); canManage(me, who.role);
   if (who.role === 'owner') fail(400, 'owner', 'Владельца удалить нельзя'); if (id === me.id) fail(400, 'self', 'Себя удалить нельзя');
   await db(env).batch([db(env).stmt('UPDATE staff SET active = 0, deleted = 1, pin_hash = ?, pin_salt = ? WHERE id = ?', 'deleted-' + randomHex(16), randomHex(8), id), db(env).stmt('DELETE FROM sessions WHERE staff_id = ?', id)]);

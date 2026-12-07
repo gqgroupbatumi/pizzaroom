@@ -579,8 +579,9 @@ r = await api('POST', '/api/public/nocheck', { phone: '+995 555 12 34 56', happe
 ok(r.status === 200 && (await api('GET', '/api/complaints', null, manager)).data[0].phone === '+995555123456', 'обращение «не дали чек» с сайта сохранено');
 ok((await api('POST', '/api/public/nocheck', { phone: '12' })).data.error === 'bad_phone', 'без телефона обращение не принимается');
 r = await api('POST', '/api/staff', { name: 'Кассир от менеджера', role: 'cashier', pin: '739215' }, manager);
-ok(r.status === 200 && (await api('POST', '/api/staff', { name: 'Менеджер 2', role: 'manager', pin: '7392' }, manager)).status === 403, 'администратор создаёт кассира, но не менеджера');
-ok((await api('POST', `/api/staff/${r.data.id}/pin`, { pin: '839214' }, manager)).status === 200 && (await api('GET', '/api/staff', null, manager)).data.every((x) => ['cashier', 'cook'].includes(x.role)), 'администратор меняет PIN кассиру и видит только кассиров и поваров');
+ok(r.status === 403 && (await api('POST', '/api/staff', { name: 'Менеджер 2', role: 'manager', pin: '7392' }, manager)).status === 403, 'доступы создаёт только владелец: администратору нельзя даже кассира');
+{ const cs = (await api('GET', '/api/staff', null, manager)).data.find((x) => x.role === 'cashier');
+  ok(cs && (await api('POST', `/api/staff/${cs.id}/pin`, { pin: '839214' }, manager)).status === 403 && (await api('GET', '/api/paygw', null, manager)).status === 403 && (await api('GET', '/api/owner/security', null, manager)).status === 403, 'PIN-коды, доступы и онлайн-оплата — только владелец'); }
 
 console.log('\n15k. Печать на кухню');
 const papi = async (method, path, key) => { const res = await handle(new Request('https://pizzaroom.ge' + path, { method, headers: { 'content-type': 'application/json', ...(key ? { 'x-print-key': key } : {}) }, body: method === 'GET' ? undefined : '{}' }), env); return { status: res.status, data: await res.json() }; };
