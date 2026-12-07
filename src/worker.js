@@ -3175,7 +3175,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm84';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm85';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -3846,6 +3846,16 @@ async function migrate(env) {
       await D.batch([...A.map((a) => D.stmt('INSERT OR IGNORE INTO addons (id, name_ru, name_ka, name_en, ingredient_id, grams, price_tetri, sort, active) VALUES (?,?,?,?,?,?,?,?,1)', ...a)),
         D.stmt(`INSERT INTO settings (key, value) VALUES ('addons_v', '1') ON CONFLICT(key) DO NOTHING`)]);
     }
+  }
+  { // один стакан на все кофе и чай, включая эспрессо: «ყავის ჭიქა · Стакан для кофе»
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'cups1'`).catch(() => null);
+    if (!f) await D.batch([
+      D.stmt(`INSERT OR IGNORE INTO ingredients (id, name, unit) VALUES ('cup_capp', 'ყავის ჭიქა · Стакан для кофе', 'pcs')`),
+      D.stmt(`UPDATE ingredients SET name = 'ყავის ჭიქა · Стакан для кофе', archived = 0 WHERE id = 'cup_capp'`),
+      D.stmt(`UPDATE ingredients SET name = 'ყავის ჭიქის თავსახური · Крышка для стакана' WHERE id = 'cup_lid'`),
+      D.stmt(`UPDATE products SET pack_ing = 'cup_capp', pack_mode = 'always' WHERE pack_ing IN ('cup_esp', 'cup_capp') OR category_id = 'coffee'`),
+      D.stmt(`UPDATE ingredients SET archived = 1 WHERE id = 'cup_esp'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('cups1', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
   }
   { // «тесто» первым в составе каждой пиццы (просьба владельца)
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_dough'`).catch(() => null);
