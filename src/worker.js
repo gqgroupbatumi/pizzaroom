@@ -3240,7 +3240,7 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
       WHERE o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY h`, f, t),
     productCosts(env),
     D.all(`SELECT p.id, p.name_ru, p.name_ka, p.category_id AS cat FROM products p JOIN categories c ON c.id = p.category_id WHERE p.active = 1 AND p.archived = 0 AND c.active = 1 AND c.soon = 0`),
-    D.all('SELECT id, name_ru, name_ka FROM categories ORDER BY sort, id')]);
+    D.all('SELECT id, name_ru, name_ka, name_en FROM categories ORDER BY sort, id')]);
   const [onl, firstRow, sett, byCh, tp, chs] = await Promise.all([
     D.all(`SELECT o.channel, p.method, COUNT(*) AS n, SUM(p.total_tetri) AS rev FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY o.channel, p.method`, f, t),
     D.one(`SELECT MIN(date(datetime(p.created_at, ${TZ}))) AS d FROM sales p JOIN orders o ON o.id = p.order_id WHERE o.is_test = 0`),
@@ -3256,7 +3256,7 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
   const menu = prods.map((p) => { const c = costs[p.id] || {}; const cost = costOf(c); return { id: p.id, name_ru: p.name_ru, name_ka: p.name_ka, cat: p.cat, price: c.base || 0, price_wolt: (tariff[p.id] || {}).wolt || null, price_glovo: (tariff[p.id] || {}).glovo || null, cost, est: !!c.est, profit: (c.base || 0) - cost, margin: c.base ? Math.round(((c.base - cost) / c.base) * 1000) / 10 : 0 }; });
   const sold = new Set(cur.map((x) => x.id));
   return { from: f, to: t, prev_from: pf, prev_to: pt, cur, prev, pnl: { cur: pnlC.totals, prev: pnlP.totals, kpi: pnlC.kpi, kpi_prev: pnlP.kpi, findings: pnlC.findings, expenses: pnlC.expenses },
-    rates, by_ch: byCh, channels: pnlC.channels, channels_prev: pnlP.channels, pay_split: onl, first_day: firstRow && firstRow.d, plat: sett.platforms.map((x) => ({ platform: x.platform, real_rate_pct: x.real_rate_pct, setting_rate_pct: x.setting_rate_pct, invoices: x.invoices.length })),
+    rates, by_ch: byCh, cats, channels: pnlC.channels, channels_prev: pnlP.channels, pay_split: onl, first_day: firstRow && firstRow.d, plat: sett.platforms.map((x) => ({ platform: x.platform, real_rate_pct: x.real_rate_pct, setting_rate_pct: x.setting_rate_pct, invoices: x.invoices.length })),
     combos, weekdays: wd, hours: hr, menu, not_sold: menu.filter((m) => !sold.has(m.id)).map((m) => m.id), cats };
 });
 
