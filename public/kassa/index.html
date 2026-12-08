@@ -1796,7 +1796,8 @@ function ingSorted(list) { return list.map((x) => ({ x, g: ingGroup(x) })).sort(
 // <option>-ы по группам (для обычных списков)
 const ingOptions = (list, sel, lab) => { let last = null, out = ''; for (const { x, g } of ingSorted(list)) { if (g[2] !== last) { if (last !== null) out += '</optgroup>'; out += `<optgroup label="${esc(g[2])}">`; last = g[2]; } out += `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(lab ? lab(x) : x.name)}</option>`; } return out + (last !== null ? '</optgroup>' : ''); };
 // большой выбор продукта: группы, каждый продукт в своей рамке, поиск
-function ingPicker(list, cur, target) { let last = null; const rows = ingSorted(list).map(({ x, g }) => { const head = g[2] !== last ? `<div class="ipk-h" data-g="${g[0]}">${esc(g[2])}</div>` : ''; last = g[2];
+function ingPicker(list, cur, target, supItems) { let last = null; const SI = supItems || []; const srt = ingSorted(list); const top = SI.length ? srt.filter((o) => SI.includes(o.x.id)).map((o) => ({ x: o.x, g: [-1, 0, '🚚 ' + L('Привозит этот поставщик', 'ამ მომწოდებლის საქონელი')] })) : [];
+  const rows = [...top, ...srt].map(({ x, g }) => { const head = g[2] !== last ? `<div class="ipk-h" data-g="${g[0]}">${esc(g[2])}</div>` : ''; last = g[2];
     return head + `<button class="ipk-i${(Array.isArray(cur) ? cur.includes(x.id) : x.id === cur) ? ' on' : ''}" data-a="xPick" data-id="${x.id}" data-g="${g[0]}" data-s="${esc(x.name.toLowerCase())}">${esc(ingShort(x))}<span>${esc(L(x.name.split(' · ')[0], x.name.split(' · ').pop()))}</span></button>`; }).join('');
   return `<div class="ipk"><div class="row" style="gap:8px"><input class="f" id="ipk_q" placeholder="🔎 ${L('поиск: сыр, кола, коробка…', 'ძებნა: ყველი, კოლა…')}" autocomplete="off" style="flex:1">${target ? `<button class="b bw sm" data-a="xPickClose">${L('отмена замены', 'გაუქმება')}</button>` : ''}</div><b style="font-size:14px">${target ? '🔁 ' + L('Выберите продукт для строки', 'აირჩიეთ პროდუქტი ხაზისთვის') : '➕ ' + L('Добавить товар', 'საქონლის დამატება')}</b><div class="ipk-l">${rows}</div></div>`; }
 const addDaysS = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -1832,7 +1833,7 @@ function receiptForm(pre) {
     ${d.spick ? `<div class="ipk"><div class="row between"><b>🚚 ${L('Выберите поставщика', 'აირჩიეთ მომწოდებელი')}</b><button class="b bw sm" data-a="xSupClose">✕</button></div><div class="ipk-l">${(S.A.sups || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<button class="ipk-i${x.name === d.supplier ? ' on' : ''}" data-a="xSupPick" data-n="${esc(x.name)}"><b style="font-size:15px">${esc(x.name)}</b><span>${esc(x.phone || '')}${x.items && x.items.length ? ' · ' + x.items.length + ' ' + L('товаров', 'პროდ.') : ''}</span></button>`).join('')}</div><span class="mut" style="font-size:12px">${L('Нового поставщика просто впишите в поле сверху.', 'ახალი მომწოდებელი ჩაწერეთ ზემოთ.')}</span></div>` : ''}
     ${d.lines.length ? '' : '<!--'}<div class="rchead"><span>${L('Товар', 'საქონელი')}</span><span>${L('Кол-во', 'რაოდ.')}</span><span>${L('Ед.', 'ერთ.')}</span><span>${L('Сумма, ₾', 'თანხა, ₾')}</span><span></span></div>${d.lines.length ? '' : '-->'}
     ${d.lines.length ? d.lines.map(row).join('') : `<div class="mut" style="padding:8px 2px">👇 ${L('Нажмите на товары ниже — они добавятся сюда, останется вписать количество и сумму.', 'დააჭირეთ საქონელს ქვემოთ — დაემატება აქ.')}</div>`}
-    ${ingPicker(ings(), d.pick != null && d.lines[d.pick] ? d.lines[d.pick].ing : d.lines.map((l) => l.ing), d.pick != null && d.lines[d.pick])}
+    ${ingPicker(ings(), d.pick != null && d.lines[d.pick] ? d.lines[d.pick].ing : d.lines.map((l) => l.ing), d.pick != null && d.lines[d.pick], ((S.A.sups || []).find((x) => x.name === d.supplier) || {}).items)}
     ${(() => { const tot = Math.round(d.lines.reduce((s, l) => s + (Number(l.sum) || 0), 0) * 100); const pay = d.pay === 'none' ? 'debt' : (d.pay || 'debt');
       return `<div class="row between" style="border-top:2px solid #E3D3B4;padding-top:10px"><b style="font-size:20px">${L('Итого по накладной', 'სულ ზედნადებით')}: ${money(tot)}</b></div>
       <div><b style="font-size:13px">${L('Оплатили поставщику?', 'მომწოდებელს გადაეხადა?')}</b><div class="ipk-c">${[['debt', '🕓', L('Не оплачено — долг', 'არ არის გადახდილი — ვალი'), L('заплатим позже (консигнация)', 'გადავიხდით მოგვიანებით')], ['bank', '🏦', L('Оплачено по банку', 'გადახდილია ბანკით'), L('перевели сразу', 'გადავრიცხეთ მაშინვე')], ['cash', '💵', L('Оплачено наличными', 'გადახდილია ნაღდით'), L('из кассы — спишется с остатка', 'სალაროდან')]].map(([k, ic, nm, sub]) => `<button class="ipk-i${k === pay ? ' on' : ''}" data-a="xPayPick" data-k="${k}"><b style="font-size:15px">${ic} ${nm}</b><span>${sub}</span></button>`).join('')}</div>
@@ -2329,7 +2330,7 @@ function viewSuppliers() {
   <div class="kpis"><div class="kpi" style="background:#2A1D13;color:#fff"><span style="color:#F2C14E">${L('Всего должны поставщикам', 'სულ მომწოდებლების ვალი')}</span><b>${money(P.total_debt_tetri)}</b></div>
     <div class="kpi"${P.overdue_tetri ? ' style="background:#FFE3E0"' : ''}><span>${L('Просрочено', 'ვადაგადაცილებული')}</span><b${P.overdue_tetri ? ' style="color:var(--redink)"' : ''}>${money(P.overdue_tetri)}</b></div>
     <div class="kpi"><span>${L('Платить в ближайшие 7 дней', 'გადასახდელი 7 დღეში')}</span><b>${money(P.week_tetri)}</b></div></div>
-  <div style="display:flex;flex-direction:column;gap:10px">${act.map((x) => `<div class="card" style="gap:6px${x.overdue ? ';border:2px solid #E0B4AC' : ''}"><div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b style="font-size:16px">${esc(x.name)}</b><div class="mut" style="font-size:12px">${SUPT()[x.terms] || ''}${x.tin ? ' · ' + esc(x.tin) : ''}${x.phone ? ' · ' + esc(x.phone) : ''}</div></div>
+  <div style="display:flex;flex-direction:column;gap:10px">${act.map((x) => `<div class="card" style="gap:6px${x.overdue ? ';border:2px solid #E0B4AC' : ''}"><div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b style="font-size:16px">${esc(x.name)}</b><div class="mut" style="font-size:12px">${SUPT()[x.terms] || ''}${x.tin ? ' · ' + esc(x.tin) : ''}${x.phone ? ' · 📞 ' + esc(x.phone) : ''}</div>${(x.products || []).length ? `<div class="row wrap" style="gap:4px;margin-top:4px">${x.products.map((n) => `<span class="pos-pill" style="background:#F3E9D6;color:#4E342E">${esc(n)}</span>`).join('')}</div>` : ''}</div>
       <b style="font-size:20px;white-space:nowrap${x.debt_tetri > 0 ? ';color:var(--redink)' : ''}">${money(x.debt_tetri)}</b></div>
       <div class="row wrap" style="gap:6px;align-items:center">${st(x)}<span class="mut" style="font-size:12px">${L('поставка', 'მიწოდება')} ${fmtDd(x.last_bill)} · ${L('оплата', 'გადახდა')} ${fmtDd(x.last_pay)}</span></div>
       <div class="row" style="gap:8px"><button class="b by sm" style="flex:1" data-a="supPayF" data-id="${x.id}">💸 ${L('Оплатить', 'გადახდა')}</button><button class="b bw sm" style="flex:1" data-a="supOpen" data-id="${x.id}">${L('История', 'ისტორია')} →</button></div></div>`).join('') || `<div class="card mut">${L('Поставщиков пока нет. Они появятся сами при приходе товара — или добавьте вручную.', 'მომწოდებლები ჯერ არ არის.')}</div>`}</div>
@@ -2823,7 +2824,8 @@ function render() {
     $app.replaceChildren(tpl.content);
     fresh.forEach((e) => { if (!e._src) e._src = e.outerHTML; });
   } else { $app.innerHTML = full; $app.querySelectorAll('[data-keep]').forEach((e) => { e._src = e.outerHTML; }); }
-  if (mref && render._m === mref) for (const [id, k] of Object.entries(keep)) { const e = document.getElementById(id); if (!e) continue; if ('c' in k) e.checked = k.c; else e.value = k.v; }
+  const fresh = render._fresh || []; render._fresh = null;
+  if (mref && render._m === mref) for (const [id, k] of Object.entries(keep)) { if (fresh.includes(id)) continue; const e = document.getElementById(id); if (!e) continue; if ('c' in k) e.checked = k.c; else e.value = k.v; }
   render._m = S.modal;
   wrapWide(); document.querySelectorAll('.tscroll').forEach((e, i) => { if (tsc[i]) { e.scrollLeft = tsc[i][0]; e.scrollTop = tsc[i][1]; const tp = e.previousElementSibling; if (tp && tp.classList.contains('tstop')) tp.scrollLeft = tsc[i][0]; } });
   const on = document.querySelector('.side button.on'); if (on && window.innerWidth <= 820 && S.view === 'admin' && render._t !== S.atab) { render._t = S.atab; on.scrollIntoView({ inline: 'center', block: 'nearest' }); }
@@ -2895,9 +2897,9 @@ document.addEventListener('change', (e) => {
   if (a === 'rUnit') { readProdForm(); m.data.lines[t.dataset.k].unit = t.value; render(); }
   if (a === 'prepUnit' || a === 'prepPc') { const i = m.data; i.name = val('i_name'); i.unit = val('i_unit'); i._parts = i._parts.map((x, k) => ({ c: val('i_pc' + k), q: val('i_pq' + k) })); render(); }
   if (a === 'xSup') { const q = t.value.trim().toLowerCase(); const SL = S.A.sups || []; let sp = SL.find((x) => x.name.toLowerCase() === q);
-    if (!sp && q.length >= 2) { const f = SL.filter((x) => x.name.toLowerCase().includes(q)); if (f.length === 1) { sp = f[0]; t.value = sp.name; } } // пара букв — и поставщик подхвачен m.data.supplier = sp ? sp.name : t.value; m.data.invoice = val('x_inv');
-    if (sp) { m.data.phone = sp.phone || val('x_ph'); const empty = m.data.lines.every((l) => !l.ing);
-      if (empty && sp.items.length) m.data.lines = sp.items.map((id) => S.A.cat.ingredients.find((x) => x.id === id)).filter(Boolean).map((i) => ({ ing: i.id, qty: '', unit: defBuyUnit(i), sum: '' })); render(); } return; }
+    if (!sp && q.length >= 2) { const f = SL.filter((x) => x.name.toLowerCase().includes(q)); if (f.length === 1) { sp = f[0]; t.value = sp.name; } } // пара букв — и поставщик подхвачен
+    m.data.supplier = sp ? sp.name : t.value; m.data.invoice = val('x_inv');
+    if (sp) { m.data.phone = sp.phone || ''; render._fresh = ['x_sup', 'x_ph']; render(); } return; }
   if (a === 'xIngQ') { const q = t.value.trim().toLowerCase(); const all = S.A.cat.ingredients.filter((x) => !isPrep(x) && !x.archived);
     const i = all.find((x) => x.name.toLowerCase() === q) || (q.length >= 2 ? (() => { const f = all.filter((x) => x.name.toLowerCase().includes(q)); return f.length === 1 ? f[0] : null; })() : null);
     m.data.supplier = val('x_sup'); m.data.phone = val('x_ph'); m.data.invoice = val('x_inv');
@@ -3019,14 +3021,14 @@ document.addEventListener('click', (e) => {
     case 'xPayPick': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = d.k; return render(); }
     case 'xSupOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.spick = !dd.spick; return render(); }
     case 'xSupClose': m.data.spick = false; return render();
-    case 'xSupPick': { const dd = m.data; const sp = (S.A.sups || []).find((x) => x.name === d.n); if (!sp) return; dd.invoice = val('x_inv'); dd.supplier = sp.name; dd.phone = sp.phone || val('x_ph'); dd.spick = false;
-      if (dd.lines.every((l) => !l.ing) && sp.items && sp.items.length) dd.lines = sp.items.map((id) => S.A.cat.ingredients.find((x) => x.id === id)).filter(Boolean).map((i) => ({ ing: i.id, qty: '', unit: defBuyUnit(i), sum: '' }));
+    case 'xSupPick': { const dd = m.data; const sp = (S.A.sups || []).find((x) => x.name === d.n); if (!sp) return; dd.invoice = val('x_inv'); dd.supplier = sp.name; dd.phone = sp.phone || val('x_ph'); dd.spick = false; render._fresh = ['x_sup', 'x_ph'];
       return render(); }
     case 'xPickOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); dd.pick = +d.k; render(); setTimeout(() => { const L2 = document.querySelector('.ipk'); if (L2) L2.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 40); return; }
     case 'xPickClose': m.data.pick = null; return render();
     case 'xPick': { const dd = m.data; const i = S.A.cat.ingredients.find((x) => x.id === d.id); dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); let k = dd.pick;
       if (k == null || !dd.lines[k]) { k = dd.lines.findIndex((l) => l.ing === d.id); if (k < 0) { dd.lines.push({ ing: d.id, qty: '', unit: i ? defBuyUnit(i) : 'kg', sum: '' }); k = dd.lines.length - 1; } }
       else { dd.lines[k].ing = d.id; if (i) dd.lines[k].unit = defBuyUnit(i); }
+      if (!dd.supplier && !dd.rs) { const sp = (S.A.sups || []).find((x) => (x.items || []).includes(d.id)); if (sp) { dd.supplier = sp.name; dd.phone = sp.phone || ''; toast('🚚 ' + L('Поставщик', 'მომწოდებელი') + ': ' + sp.name); render._fresh = ['x_sup', 'x_ph']; } }
       dd.pick = null; render(); setTimeout(() => { const n = document.querySelector(`[data-a="xQty"][data-k="${k}"]`); if (n) { n.scrollIntoView({ block: 'center', behavior: 'smooth' }); n.focus(); } }, 40); return; }
     case 'cashSpend': return cashSpendForm();
     case 'csCat': { const n = val('cs_amt'), t = val('cs_note'); S.modal.data.cat = d.k; render(); const a1 = document.getElementById('cs_amt'), a2 = document.getElementById('cs_note'); if (a1) a1.value = n; if (a2) a2.value = t; return; }

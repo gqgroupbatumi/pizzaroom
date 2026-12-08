@@ -928,7 +928,7 @@ on('POST', '/api/rsge/waybills/:id/done', 'stock.receipt', async ({ env, me, par
   for (const m of (body.maps || []).slice(0, 200)) if (m && m.name && m.ing) st.push(db(env).stmt('INSERT INTO rs_map (tin, name, ingredient_id, unit) VALUES (?,?,?,?) ON CONFLICT(tin, name) DO UPDATE SET ingredient_id = excluded.ingredient_id, unit = excluded.unit', tin, String(m.name).trim().toLowerCase().slice(0, 200), String(m.ing), String(m.unit || '')));
   await db(env).batch(st); return { ok: true };
 });
-on('GET', '/api/suppliers', 'stock.receipt', async ({ env }) => (await db(env).all('SELECT id, name, phone, items, n, last_at FROM suppliers ORDER BY n DESC, name')).map((x) => Object.assign(x, { items: JSON.parse(x.items || '[]') })));
+on('GET', '/api/suppliers', 'stock.receipt', async ({ env }) => (await db(env).all('SELECT id, name, phone, items, products, n, last_at FROM suppliers ORDER BY n DESC, name')).map((x) => Object.assign(x, { items: JSON.parse(x.items || '[]'), products: JSON.parse(x.products || '[]') })));
 on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
   const lines = body.lines || [{ ingredient_id: body.ingredient_id, qty: body.qty, cost_per_1000_tetri: body.cost_per_1000_tetri }];
   if (!lines.length) fail(400, 'empty', 'Добавьте хотя бы одну строку');
@@ -2468,6 +2468,59 @@ on('POST', '/api/recurring', 'settings.edit', async ({ env, me, body }) => {
   await audit(env, me.id, 'recurring.save', 'recurring', id, { name, amt });
   return { id };
 });
+// список поставщиков владельца и что они привозят (импорт 08.12.2026)
+const SUP_IMPORT = [
+  ['შპს ლაქტალის ჯორჯია', '591223052', ['პეპერონი', 'ფეტა', 'დორბლუ', 'მასკარპონე', 'ნაღები', 'პარმეზანი']],
+  ['შპს ევროპროდუქტი', '595628293', ['ლორი', 'სალიამი', 'ჩორიზო']],
+  ['შპს ქართული სადისტრიბუციო-მარკეტინგული კომპანია', '593080840, 558601581', ['ნივრის სოუსი', 'კეტჩუპი', 'სტაროპრამენი', 'ლოვენბრაუ']],
+  ['შპს ევროტრეიდი 800', '591861919', ['მოცარელა']],
+  ['შპს სურსათი.ჯი', '577909116', ['პომიდორი', 'ხახვი წითელი', 'შამპინიონი', 'პიტნა', 'რუკოლა', 'უკროპი']],
+  ['შპს ნთკ 2016', '595902321', ['სეზამი', 'ორეგანო', 'შავი წიწაკა']],
+  ['შპს ენგადი', '595101997', ['კიტრის მწნილი', 'ბუღა', 'წყალი ბახმარო']],
+  ['შპს ჯეო-კოოპ', '595077829', ['ზეთისხილი მწვანე', 'რძე', 'ზეითუნის ზეთი']],
+  ['შპს კინგ ჯგუფი', '574050919', ['ანანასი (კონსერვი)']],
+  ['შპს თურსა', '', ['ჯალაპენო', 'ბარბექიუს სოუსი']],
+  ['შპს მეგაკო თრეიდი', '598594464', ['თინუსი', 'მწვანე ჩაი', 'შავი ჩაი', 'ჩაი კენკრით']],
+  ['შპს გლობალ ფუდს', '514652323', ['პომიდორის კონსერვი']],
+  ['შპს ევრო ინვესტი', '557747340', ['ჩედარი']],
+  ['შპს კასკო 2015', '595141779', ['ქათმის ფილე']],
+  ['შპს იგრიკა', '577073397', ['ორაგული']],
+  ['შპს ნიკორა-2014', '557240405', ['საქონლის ფარში']],
+  ['შპს ევერესტი 2010', '591005837', ['ბეკონი']],
+  ['შპს აჭარა', '557444422', ['ფქვილი', 'დროჟი', 'შაქარი', 'მარილი']],
+  ['შპს კომპანია ორბიტა', '577327357', ['ბურგერის სოუსი']],
+  ['სს კოკა-კოლა ბოთლერს ჯორჯია', '514946600', ['ცივი ჩაი ატამი', 'ცივი ჩაი ლიმონი', 'ცივი ჩაი მანგო-ანანასი', 'ცივი ჩაი ტყის კენკრა', 'კაპი ვაშლი', 'კაპი ანანასი', 'კაპი ალუბალი', 'კაპი ფორთოხალი', 'კაპი ტყის კენკრა', 'კაპი ატამი', 'კოკა-კოლა კლასიკი', 'კოკა-კოლა ზერო', 'წყალი მთის', 'ფანტა', 'სპრაიტი']],
+  ['შპს კანტი', '591716235', ['ლუდი ესტრეა გალისია', 'ლაიმონ ფრეში']],
+  ['სს იბერია რეფრეშმენტსი', '599693369', ['პეპსი კლასიკი', 'პეპსი უშაქრო']],
+  ['ანდრეი საველიეუ', '591075566', ['კვასი ლიდსკი']],
+  ['შპს ბლექ სი თრეიდ გრუფ', '557222210', ['ლუდი ჰაინეკენი']],
+  ['სს გუდვილი', '', ['ყავა ლავაზა']],
+  ['შპს იდეალ', '', ['კაპუჩინოს ჭიქა', 'კაპუჩინოს თავსახური']],
+  ['შპს ნიუპაკი', '', ['პიცის ყუთი']],
+  ['შპს ზუგო', '599282873', ['ბრენდირებული პარკი']],
+  ['შპს საილ გლობალ თრეიდ', '', ['სველი ხელსახოცი ბრენდირებული']]];
+// какой наш продукт (склад) соответствует строке из списка поставщика
+const SUP_ALIAS = { 'ცივი ჩაი': 'fuse', 'წყალი მთის': 'მთის წყალი', 'ესტრეა': 'estrella', 'გალისია': 'galicia', 'კლასიკი': '', 'უშაქრო': 'ზერო', 'ფრეში': 'ფრეშ', 'დორბლუ': 'დორბლუ', 'ფილე': 'ფილე', 'ჩაი კენკრით': 'ჩაი კენკრ', 'ლავაზა': 'ყავა', 'კაპუჩინოს ჭიქა': 'ჭიქა', 'კაპუჩინოს თავსახური': 'თავსახ', 'პიცის ყუთი': 'ყუთი', 'ბრენდირებული პარკი': 'ბრენდირებული პარკი', 'სველი ხელსახოცი ბრენდირებული': 'სველი ხელსახოცი', 'წყალი ბახმარო': 'ბახმარო' };
+const SUP_HINT = { 'ყავა ლავაზა': /^coffee|ყავა მარცვ/i, 'კაპუჩინოს ჭიქა': /^cup_capp|ყავის ჭიქა ·/i, 'კაპუჩინოს თავსახური': /^cup_lid|თავსახ/i, 'პიცის ყუთი': /^box\b|^box$|ყუთი პიც/i, 'პომიდორის კონსერვი': /^tomato_can|პომიდვრის სოუსი \(ნაყიდი|томатн/i, 'პიტნა': /^basil|პიტნა/i };
+const SUP_GENERIC = ['სოუსი', 'ჩაი', 'წყალი', 'ლუდი', 'ყავა', 'ჭიქა'];
+function supMatch(prod, ings) {
+  ings = ings.filter((i) => !/საკუთარი|\(свой|\(своя|своя\)|свой\)/i.test(i.name));
+  const h = SUP_HINT[prod.trim()]; if (h) return ings.filter((i) => h.test(i.id) || h.test(i.name)).map((i) => i.id);
+  let p = ' ' + prod.toLowerCase() + ' '; for (const [a, b] of Object.entries(SUP_ALIAS)) p = p.replace(a, b);
+  const tok = (s) => s.toLowerCase().replace(/[()\[\],.·]/g, ' ').split(/\s+/).filter((w) => w.length >= 3 && !/^\d/.test(w) && !['ლ', 'ქილა', 'შპს'].includes(w));
+  const stem = (w) => w.slice(0, Math.max(3, Math.min(w.length - 1, 5)));
+  const P = tok(p); if (!P.length) return [];
+  const ingT = ings.map((i) => ({ i, t: tok(i.name) }));
+  const has = (T, w) => T.some((x) => x.startsWith(stem(w)) || w.startsWith(stem(x)));
+  const eff = P.filter((w) => ingT.some((x) => has(x.t, w))); if (!eff.length) return [];
+  if (eff.length < P.length && eff.every((w) => SUP_GENERIC.includes(w))) return [];
+  const zero = /ზერო|zero|უშაქრო/; const wantZero = zero.test(p);
+  const cand = ingT.filter((x) => eff.every((w) => has(x.t, w)) && (wantZero || !zero.test(x.i.name.toLowerCase())));
+  if (!cand.length) return [];
+  const best = Math.min(...cand.map((x) => x.t.length)); // самое точное название
+  return cand.filter((x) => eff.length >= 2 || x.t.length <= best + 3).map((x) => x.i.id);
+}
+
 // ───────── Поставщики: кому мы должны (консигнация), оплаты, график ─────────
 // Приход товара → долг поставщику. Оплата (банк / касса) → долг уменьшается. График: раз в неделю / 2 недели / месяц / по договорённости.
 const SUP_TERMS = { week: 7, '2weeks': 14, month: 30, flex: null };
@@ -2491,7 +2544,7 @@ async function supSummary(env) {
     const lastPay = pays.length ? pays[pays.length - 1].date : null, lastBill = bills.length ? bills[bills.length - 1].date : null;
     const per = SUP_TERMS[x.terms || 'flex'] ?? null; let next = null;
     if (debt > 0 && per && oldest) { const base = lastPay && lastPay > oldest ? lastPay : oldest; next = addDays(base, per); }
-    return { id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
+    return { id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, products: (() => { try { return JSON.parse(x.products || '[]'); } catch (e) { return []; } })(), items: (() => { try { return JSON.parse(x.items || '[]'); } catch (e) { return []; } })(), billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
       last_bill: lastBill, last_pay: lastPay, oldest_unpaid: debt > 0 ? oldest : null, next_due: next, overdue: !!(next && next < today), days_left: next ? dayDiff(today, next) - 1 : null, docs: my.length };
   }).sort((a, b) => b.debt_tetri - a.debt_tetri || (b.last_bill || '').localeCompare(a.last_bill || ''));
   const debt = list.reduce((a, x) => a + Math.max(0, x.debt_tetri), 0);
@@ -3602,7 +3655,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm105';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm106';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4514,6 +4567,24 @@ async function migrate(env) {
     await D.run(`CREATE TABLE IF NOT EXISTS bank_imports (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT (datetime('now')), staff_id INTEGER, file TEXT, rows INTEGER, added INTEGER, period_from TEXT, period_to TEXT, account TEXT)`);
     await D.run('ALTER TABLE expenses ADD COLUMN bank_tx_id INTEGER').catch(() => {});
     await D.run('ALTER TABLE platform_invoices ADD COLUMN paid_tx INTEGER').catch(() => {});
+  }
+  { // 08.12.2026: поставщики из таблицы владельца (პროდუქტიდისტრიბუცია.xlsx) — старая база поставщиков заменена (кроме тех, по кому уже есть долги/оплаты)
+    await D.run('ALTER TABLE suppliers ADD COLUMN products TEXT').catch(() => {});
+    if (!(await D.one(`SELECT value FROM settings WHERE key = 'sup_import_v1'`))) {
+      const ings = await D.all('SELECT id, name FROM ingredients WHERE COALESCE(archived, 0) = 0');
+      const used = new Set((await D.all('SELECT DISTINCT supplier_id FROM sup_docs WHERE deleted = 0')).map((r) => r.supplier_id));
+      const old = await D.all('SELECT id, name FROM suppliers'); const keepIds = []; let removed = 0;
+      for (const o of old) { const isNew = SUP_IMPORT.some(([n]) => normName(n) === normName(o.name)); if (used.has(o.id) || isNew) keepIds.push(o.id); else { await D.run('DELETE FROM suppliers WHERE id = ?', o.id); removed++; } }
+      const rep = [];
+      for (const [name, phone, prods] of SUP_IMPORT) {
+        const ids = [...new Set(prods.flatMap((p) => supMatch(p, ings)))]; rep.push({ name, matched: ids.length, of: prods.length });
+        const ex = (await D.all('SELECT id, name FROM suppliers')).find((x) => normName(x.name) === normName(name));
+        if (ex) await D.run('UPDATE suppliers SET name = ?, phone = ?, items = ?, products = ? WHERE id = ?', name, phone || null, JSON.stringify(ids), JSON.stringify(prods), ex.id);
+        else await D.run('INSERT INTO suppliers (name, phone, items, products, n, terms) VALUES (?,?,?,?,0,?)', name, phone || null, JSON.stringify(ids), JSON.stringify(prods), 'flex');
+      }
+      await audit(env, null, 'supplier.import', 'supplier', null, { removed, kept_with_docs: keepIds.length, imported: SUP_IMPORT.length, rep }).catch(() => {});
+      await D.run(`INSERT INTO settings (key, value) VALUES ('sup_import_v1', ?) ON CONFLICT(key) DO NOTHING`, JSON.stringify({ removed, imported: SUP_IMPORT.length }));
+    }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
