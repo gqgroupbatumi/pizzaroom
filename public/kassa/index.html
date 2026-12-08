@@ -111,6 +111,7 @@ h2{margin:0;font-size:15px;font-weight:800}
 .side button.on{background:var(--y);color:var(--ink)}
 .side .seg button{color:var(--ink)}.side .seg button.on{color:var(--card)}
 .main{overflow:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.main>*{flex-shrink:0} /* блоки не сжимаются по высоте (иначе карточки с overflow:hidden обрезались) */
 .main h1{margin:0;font-size:28px;font-weight:900}
 .card{background:#fff;border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
