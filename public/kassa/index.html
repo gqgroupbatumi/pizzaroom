@@ -111,6 +111,8 @@ h2{margin:0;font-size:15px;font-weight:800}
 .side button.on{background:var(--y);color:var(--ink)}
 .side .seg button{color:var(--ink)}.side .seg button.on{color:var(--card)}
 .main{overflow:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
+.ipk-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:6px}
+.ipk-c .ipk-i{min-height:58px}
 .ipk{margin-top:10px;border:2px solid #E0B43C;border-radius:16px;background:#FFFCF6;padding:10px;display:flex;flex-direction:column;gap:8px}
 .ipk-l{max-height:52vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;padding:2px}
 .ipk-h{grid-column:1/-1;font-weight:800;font-size:13px;color:#6B4E2E;padding:8px 2px 0;border-bottom:2px solid #EADCC2}
@@ -1781,11 +1783,11 @@ function receiptForm(pre) {
       <input class="f" type="number" min="0" step="any" inputmode="decimal" placeholder="${L('кол-во', 'რაოდ.')}" data-a="xQty" data-k="${k}" value="${l.qty}"><select class="f" data-a="xUnit" data-k="${k}">${units.map((u) => `<option value="${u[0]}" ${u[0] === l.unit ? 'selected' : ''}>${L(u[2], u[3])}</option>`).join('')}</select>
       <input class="f" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${L('сумма ₾', 'თანხა ₾')}" data-a="xSum" data-k="${k}" value="${l.sum}"><button class="b bw sm" data-a="xDel" data-k="${k}">×</button></div>`; };
   S.modal = { type: 'form', wide: true, data: d, html: () => `<h3>${L('Приход товара по накладной', 'საქონლის მიღება ზედნადებით')}</h3>
-    <datalist id="supList">${(S.A.sups || []).map((x) => `<option value="${esc(x.name)}">${esc(x.phone || '')}</option>`).join('')}</datalist>
-    <div class="g3"><label class="l">${L('Поставщик', 'მომწოდებელი')}<input class="f" id="x_sup" list="supList" data-a="xSup" autocomplete="off" placeholder="${L('выберите или впишите нового', 'აირჩიეთ ან ჩაწერეთ ახალი')}" value="${esc(d.supplier)}"></label>
+    <div class="g3"><label class="l">${L('Поставщик', 'მომწოდებელი')}<span class="row" style="gap:6px"><input class="f" id="x_sup" data-a="xSup" autocomplete="off" style="flex:1" placeholder="${L('выберите или впишите нового', 'აირჩიეთ ან ჩაწერეთ ახალი')}" value="${esc(d.supplier)}">${(S.A.sups || []).length ? `<button class="b bw" data-a="xSupOpen" style="white-space:nowrap">▾ ${L('Список', 'სია')}</button>` : ''}</span></label>
       <label class="l">${L('Телефон поставщика', 'მომწოდებლის ტელეფონი')}<input class="f" id="x_ph" type="tel" inputmode="tel" placeholder="5XX XX XX XX" value="${esc(d.phone)}"></label>
       <label class="l">${L('№ накладной', 'ზედნადების №')}<input class="f" id="x_inv" value="${esc(d.invoice)}"></label></div>
-    <label class="l">${L('Оплата поставщику', 'მომწოდებელთან ანგარიშსწორება')}<select class="f" id="x_pay">${[['debt', L('В долг (консигнация) — заплатим позже', 'ვალად (კონსიგნაცია) — გადავიხდით მოგვიანებით')], ['bank', L('Оплачено сразу по банку', 'გადახდილია ბანკით')], ['cash', L('Оплачено сразу наличными из кассы', 'გადახდილია ნაღდით სალაროდან')], ['none', L('Не учитывать в долгах', 'ვალებში არ აღირიცხოს')]].map(([k, n]) => `<option value="${k}" ${k === (d.pay || 'debt') ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+    ${d.spick ? `<div class="ipk"><div class="row between"><b>🚚 ${L('Выберите поставщика', 'აირჩიეთ მომწოდებელი')}</b><button class="b bw sm" data-a="xSupClose">✕</button></div><div class="ipk-l">${(S.A.sups || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<button class="ipk-i${x.name === d.supplier ? ' on' : ''}" data-a="xSupPick" data-n="${esc(x.name)}"><b style="font-size:15px">${esc(x.name)}</b><span>${esc(x.phone || '')}${x.items && x.items.length ? ' · ' + x.items.length + ' ' + L('товаров', 'პროდ.') : ''}</span></button>`).join('')}</div><span class="mut" style="font-size:12px">${L('Нового поставщика просто впишите в поле сверху.', 'ახალი მომწოდებელი ჩაწერეთ ზემოთ.')}</span></div>` : ''}
+    <div class="l"><b style="font-size:13px">${L('Оплата поставщику', 'მომწოდებელთან ანგარიშსწორება')}</b><div class="ipk-c">${[['debt', '🕓', L('В долг (консигнация)', 'ვალად (კონსიგნაცია)'), L('заплатим позже', 'გადავიხდით მოგვიანებით')], ['bank', '🏦', L('Оплачено по банку', 'გადახდილია ბანკით'), L('сразу, переводом', 'მაშინვე, გადარიცხვით')], ['cash', '💵', L('Оплачено наличными', 'გადახდილია ნაღდით'), L('из кассы', 'სალაროდან')], ['none', '—', L('Не учитывать в долгах', 'ვალებში არ აღირიცხოს'), L('без записи поставщику', 'მომწოდებელთან ჩანაწერის გარეშე')]].map(([k, ic, n, sub]) => `<button class="ipk-i${k === (d.pay || 'debt') ? ' on' : ''}" data-a="xPayPick" data-k="${k}"><b style="font-size:15px">${ic} ${n}</b><span>${sub}</span></button>`).join('')}</div></div>
     ${(S.A.sups || []).length ? '' : `<div class="mut" style="font-size:12px">${L('Поставщики запоминаются сами: в следующий раз достаточно набрать первые буквы — телефон и его обычные товары подставятся.', 'მომწოდებლები თავად ინახება: შემდეგ ჯერზე საკმარისია პირველი ასოები.')}</div>`}
     <div class="mut">${L('Товар · количество · единица · сумма по накладной за эту строку', 'საქონელი · რაოდენობა · ერთეული · ამ ხაზის თანხა')}</div>${d.lines.map(row).join('')}${d.pick != null && d.lines[d.pick] ? ingPicker(ings(), d.lines[d.pick].ing) : ''}
     <button class="b bw sm" style="align-self:flex-start" data-a="xAdd">+ ${L('Строка', 'ხაზი')}</button>
@@ -2969,6 +2971,12 @@ document.addEventListener('click', (e) => {
       const body = { kind: md.kind, ref: ref || null, new_supplier: md.kind === 'supplier' && !ref ? (t.partner || '') : undefined, month: val('bk_month') || undefined, add_expense: chk('bk_addexp'), vat: chk('bk_vat'), remember: chk('bk_rem') };
       if (md.kind === 'supplier' && !ref && !t.partner) return toast(L('Выберите поставщика', 'აირჩიეთ მომწოდებელი'));
       return run(async () => { const r = await api('POST', `/api/bank/${md.id}/set`, body); S.modal = null; S.A.bank = await api('GET', '/api/bank'); toast(L('Сохранено', 'შენახულია') + (r.same ? ' · ' + L('ещё разложено таких же', 'კიდევ დალაგდა') + ': ' + r.same : '')); }); }
+    case 'xPayPick': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = d.k; return render(); }
+    case 'xSupOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.spick = !dd.spick; return render(); }
+    case 'xSupClose': m.data.spick = false; return render();
+    case 'xSupPick': { const dd = m.data; const sp = (S.A.sups || []).find((x) => x.name === d.n); if (!sp) return; dd.invoice = val('x_inv'); dd.supplier = sp.name; dd.phone = sp.phone || val('x_ph'); dd.spick = false;
+      if (dd.lines.every((l) => !l.ing) && sp.items && sp.items.length) dd.lines = sp.items.map((id) => S.A.cat.ingredients.find((x) => x.id === id)).filter(Boolean).map((i) => ({ ing: i.id, qty: '', unit: defBuyUnit(i), sum: '' }));
+      return render(); }
     case 'xPickOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = val('x_pay') || dd.pay; dd.pick = +d.k; render();
       setTimeout(() => { const q = document.getElementById('ipk_q'); const L2 = document.querySelector('.ipk'); if (L2) L2.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); if (q && matchMedia('(hover:hover)').matches) q.focus(); }, 40); return; }
     case 'xPickClose': m.data.pick = null; return render();
@@ -3218,7 +3226,7 @@ document.addEventListener('click', (e) => {
       receiptForm({ supplier: w.seller, phone: '', invoice: w.number, lines, rs: { id: w.id, tin: w.tin, number: w.number, seller: w.seller } }); });
     case 'xAdd': m.data.supplier = val('x_sup'); m.data.pay = val('x_pay') || m.data.pay; m.data.phone = val('x_ph'); m.data.invoice = val('x_inv'); m.data.lines.push({ ing: '', qty: '', unit: 'kg', sum: '' }); return render();
     case 'xDel': m.data.supplier = val('x_sup'); m.data.pay = val('x_pay') || m.data.pay; m.data.phone = val('x_ph'); m.data.invoice = val('x_inv'); m.data.lines.splice(Number(d.k), 1); if (!m.data.lines.length) m.data.lines.push({ ing: '', qty: '', unit: 'kg', sum: '' }); return render();
-    case 'xSave': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = val('x_pay') || 'debt';
+    case 'xSave': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = dd.pay || 'debt';
       const lines = dd.lines.filter((l) => l.ing && Number(l.qty) > 0).map((l) => ({ ingredient_id: l.ing, qty: Math.round(Number(l.qty) * fac(S.A.cat.ingredients.find((x) => x.id === l.ing), l.unit)), total_tetri: Math.round((Number(l.sum) || 0) * 100) }));
       if (!lines.length) return toast(L('Заполните хотя бы одну строку', 'შეავსეთ ერთი ხაზი მაინც'));
       if (dd.rs && dd.lines.some((l) => l.rs && !l.ing) && !confirm(L('Не у всех строк RS.ge выбран наш продукт — они не попадут на склад. Продолжить?', 'ყველა ხაზს არ აქვს არჩეული პროდუქტი. გავაგრძელოთ?'))) return;
