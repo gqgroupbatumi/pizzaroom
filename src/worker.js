@@ -3412,8 +3412,9 @@ on('GET', '/api/shifts', 'shifts.view', async ({ env }) => db(env).all(`SELECT s
   FROM shifts sh JOIN staff s ON s.id = sh.staff_id ORDER BY sh.id DESC LIMIT 60`));
 
 // Склад: остатки со стоимостью и история
-on('GET', '/api/stock/moves', 'stock.view', async ({ env, url }) => db(env).all(`SELECT m.*, i.name, i.unit, s.name AS staff_name FROM stock_moves m JOIN ingredients i ON i.id = m.ingredient_id
-  LEFT JOIN staff s ON s.id = m.staff_id ORDER BY m.id DESC LIMIT ?`, Math.min(300, Number(url.searchParams.get('limit')) || 100)));
+on('GET', '/api/stock/moves', 'stock.view', async ({ env, url }) => { const k = url.searchParams.get('kind'); const lim = Math.min(300, Number(url.searchParams.get('limit')) || 100);
+  return db(env).all(`SELECT m.*, i.name, i.unit, s.name AS staff_name FROM stock_moves m JOIN ingredients i ON i.id = m.ingredient_id
+  LEFT JOIN staff s ON s.id = m.staff_id ${k ? 'WHERE m.kind = ?' : ''} ORDER BY m.id DESC LIMIT ?`, ...(k ? [k, lim] : [lim])); });
 
 // ───────── Аналитика с себестоимостью и прибылью ─────────
 const TZ = "'+4 hours'";
