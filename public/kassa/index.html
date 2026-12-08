@@ -931,7 +931,7 @@ async function openAdmin(tab) {
     if (tab === 'frev') S.A.frev = await api('GET', '/api/pnl?' + pq());
     if (tab === 'taxes') { S.A.tax = await api('GET', '/api/taxes' + (S.A.taxM ? '?month=' + S.A.taxM : '')); S.A.purch = await api('GET', '/api/purchases?month=' + S.A.tax.file.month).catch(() => null); }
     if (tab === 'bank') S.A.bank = await api('GET', '/api/bank');
-    if (tab === 'suppliers' || tab === 'ssup') { S.A.sup = await api('GET', '/api/sup'); if (S.A.supOne) S.A.supOne = await api('GET', '/api/sup/' + S.A.supOne.sup.id).catch(() => null); }
+    if (tab === 'suppliers' || tab === 'ssup') { S.A.sup = await api('GET', '/api/sup?from=' + opF().from + '&to=' + opF().to); if (S.A.supOne) S.A.supOne = await api('GET', '/api/sup/' + S.A.supOne.sup.id).catch(() => null); }
     if (tab === 'payroll') { S.A.payR = null; if (S.A.pmode === 'range' || S.A.pmode === 'year') S.A.payR = await api('GET', `/api/payroll/range?from=${S.A.pmode === 'year' ? S.A.pyear + '-01' : S.A.pfrom.slice(0, 7)}&to=${S.A.pmode === 'year' ? (S.A.pyear === S.A.month.slice(0, 4) ? S.A.month : S.A.pyear + '-12') : S.A.pto.slice(0, 7)}`);
       [S.A.pay, S.A.staffList] = await Promise.all([api('GET', '/api/payroll?month=' + S.A.month), isOwner() ? api('GET', '/api/staff') : Promise.resolve([])]); }
     if (tab === 'combos') { [S.A.combos, S.A.cat] = await Promise.all([api('GET', '/api/combos'), api('GET', '/api/catalog')]); S.A.party = null; }
@@ -940,6 +940,7 @@ async function openAdmin(tab) {
     if (tab === 'menu' || tab === 'recipes' || tab === 'ingredients' || tab === 'preps' || tab === 'printmenu' || tab === 'tvmenu') S.A.cat = await api('GET', '/api/catalog');
     if (tab === 'menu' || tab === 'addons') S.A.addons = await api('GET', '/api/addons').catch(() => null);
     if (tab === 'addons') S.A.cat = await api('GET', '/api/catalog');
+    if (['sreceipt', 'swrite', 'sinv', 'ssup', 'suppliers'].includes(tab) && S.A.opTab !== tab) { opF().q = ''; S.A.opTab = tab; }
     if (tab === 'sreceipt' || tab === 'swrite' || tab === 'sinv') { S.A.cat = await api('GET', '/api/catalog'); await opMoves(); }
     if (tab === 'stock') { S.A.cat = await api('GET', '/api/catalog'); S.A.moves = await api('GET', '/api/stock/moves?limit=60'); S.A.fc = await api('GET', '/api/stock/forecast'); }
     if (tab === 'shifts') { [S.A.shifts, S.A.staffRep, S.A.compl] = await Promise.all([api('GET', '/api/shifts'), api('GET', '/api/reports/staff'), api('GET', '/api/complaints').catch(() => [])]); }
@@ -1762,7 +1763,15 @@ function viewStock() {
 }
 
 const OPK = { sreceipt: 'receipt', swrite: 'writeoff', sinv: 'inventory' };
-async function opMoves() { const k = OPK[S.atab]; if (k) S.A.opMoves = await api('GET', '/api/stock/moves?limit=150&kind=' + k); }
+async function opMoves() { const k = OPK[S.atab]; if (!k) return; const F = opF(); S.A.opMoves = await api('GET', `/api/stock/moves?limit=3000&kind=${k}&from=${F.from}&to=${F.to}`); }
+async function opfReloadInner(k) { if (k === 'op') await opMoves(); if (k === 'sup') { S.A.sup = await api('GET', '/api/sup?from=' + opF().from + '&to=' + opF().to); if (S.A.supOne) S.A.supOne = await api('GET', '/api/sup/' + S.A.supOne.sup.id); } }
+const opfReload = (k) => run(() => opfReloadInner(k));
+const opF = () => S.A.opF || (S.A.opF = { from: addDaysS(todayS(), -30), to: todayS(), q: '' });
+// общая панель: период (с–по + быстрые кнопки) и поиск — для разделов склада и поставщиков
+function filterBar(act, ph) { const F = opF();
+  return `<div class="card" style="gap:8px;padding:12px 14px"><div class="row wrap" style="gap:8px;align-items:flex-end"><label class="l">${L('С', 'დან')}<input class="f" type="date" id="opf_from" value="${F.from}"></label><label class="l">${L('По', 'მდე')}<input class="f" type="date" id="opf_to" value="${F.to}"></label><button class="b bd" data-a="opfGo" data-k="${act}">${L('Показать', 'ჩვენება')}</button>
+    ${[['today', L('Сегодня', 'დღეს')], ['w', L('7 дней', '7 დღე')], ['m', L('Этот месяц', 'ეს თვე')], ['pm', L('Прошлый месяц', 'წინა თვე')], ['all', L('За всё время', 'სულ')]].map(([k, n]) => `<button class="b bw sm" data-a="opfPre" data-p="${k}" data-k="${act}">${n}</button>`).join('')}</div>
+    <input class="f" id="opq" placeholder="🔍 ${ph}" value="${esc(F.q || '')}" autocomplete="off" style="font-size:16px"></div>`; }
 // Приём товара / Списание / Инвентаризация — по отдельной вкладке: большая кнопка действия и история только этого вида
 function viewStockOp(kind) {
   const C = S.A.cat; if (!C) return '…';
@@ -1772,9 +1781,11 @@ function viewStockOp(kind) {
     : kind === 'writeoff' ? big('woNew', '🗑', L('Списать товар', 'საქონლის ჩამოწერა'), L('испортилось, брак, просрочка', 'გაფუჭდა, წუნი, ვადა გაუვიდა'), '#FBE3DF')
     : big('invNew', '📋', L('Провести инвентаризацию', 'ინვენტარიზაციის ჩატარება'), L('пересчитать фактические остатки', 'ფაქტიური ნაშთის დათვლა'), '#E3ECF7');
   const mv = (S.A.opMoves || []).filter((m) => m.kind === kind);
+  const qq = (opF().q || '').trim().toLowerCase(); const vis = mv.filter((m) => !qq || (m.name + ' ' + (m.reason || '') + ' ' + (m.staff_name || '') + ' ' + (m.supplier || '')).toLowerCase().includes(qq));
   return `<h1>${T[0]} ${T[1]}</h1><div class="stk-acts">${acts}</div>
-  <div class="card"><b>${L('История', 'ისტორია')}: ${T[1].toLowerCase()}</b><div style="overflow:auto"><table><tr><th>${L('Когда', 'როდის')}</th><th>${L('Товар', 'საქონელი')}</th><th class="n">${L('Кол-во', 'რაოდ.')}</th><th class="n">₾</th><th>${L('Кто / причина', 'ვინ / მიზეზი')}</th></tr>
-  ${mv.map((m) => `<tr><td style="white-space:nowrap">${esc(m.created_at.slice(8, 10) + '.' + m.created_at.slice(5, 7) + ' ' + m.created_at.slice(11, 16))}</td><td><b>${esc(ingShort({ name: m.name }))}</b></td><td class="n">${m.delta > 0 ? '+' : ''}${fmtQty(m.delta, m.unit)}</td><td class="n">${money(m.cost_tetri)}</td><td class="mut">${esc(m.staff_name || '')} ${m.reason ? '· ' + esc(m.reason) : ''}</td></tr>`).join('') || `<tr><td colspan="5" class="mut">${L('Пока пусто', 'ჯერ ცარიელია')}</td></tr>`}</table></div></div>`;
+  ${filterBar('op', L('Поиск: товар, поставщик, кто', 'ძებნა: საქონელი, მომწოდებელი'))}
+  <div class="card"><div class="row between wrap"><b>${L('История', 'ისტორია')}: ${T[1].toLowerCase()}</b><span><span class="mut">${L('записей', 'ჩანაწერი')}: <b id="op_n">${vis.length}</b> · ${L('на сумму', 'თანხა')}:</span> <b id="op_sum">${money(vis.reduce((a, m) => a + (m.cost_tetri || 0), 0))}</b></span></div><div style="overflow:auto"><table><tr><th>${L('Когда', 'როდის')}</th><th>${L('Товар', 'საქონელი')}</th><th class="n">${L('Кол-во', 'რაოდ.')}</th><th class="n">₾</th><th>${L('Кто / причина', 'ვინ / მიზეზი')}</th></tr>
+  ${mv.map((m) => `<tr data-s="${esc((m.name + ' ' + (m.reason || '') + ' ' + (m.staff_name || '') + ' ' + (m.supplier || '')).toLowerCase())}" data-c="${m.cost_tetri || 0}" style="${vis.includes(m) ? '' : 'display:none'}"><td style="white-space:nowrap">${esc(m.created_at.slice(8, 10) + '.' + m.created_at.slice(5, 7) + ' ' + m.created_at.slice(11, 16))}</td><td><b>${esc(ingShort({ name: m.name }))}</b></td><td class="n">${m.delta > 0 ? '+' : ''}${fmtQty(m.delta, m.unit)}</td><td class="n">${money(m.cost_tetri)}</td><td class="mut">${esc(m.staff_name || '')} ${m.reason ? '· ' + esc(m.reason) : ''}</td></tr>`).join('') || `<tr><td colspan="5" class="mut">${L('Пока пусто', 'ჯერ ცარიელია')}</td></tr>`}</table></div></div>`;
 }
 
 /* Порядок продуктов во всех списках: сначала главное для пиццы (моцарелла, пепперони…), дальше по группам; напитки — по брендам */
@@ -2333,9 +2344,11 @@ function viewSuppliers() {
   <div class="kpis"><div class="kpi" style="background:#2A1D13;color:#fff"><span style="color:#F2C14E">${L('Всего должны поставщикам', 'სულ მომწოდებლების ვალი')}</span><b>${money(P.total_debt_tetri)}</b></div>
     <div class="kpi"${P.overdue_tetri ? ' style="background:#FFE3E0"' : ''}><span>${L('Просрочено', 'ვადაგადაცილებული')}</span><b${P.overdue_tetri ? ' style="color:var(--redink)"' : ''}>${money(P.overdue_tetri)}</b></div>
     <div class="kpi"><span>${L('Платить в ближайшие 7 дней', 'გადასახდელი 7 დღეში')}</span><b>${money(P.week_tetri)}</b></div></div>
-  <div style="display:flex;flex-direction:column;gap:10px">${act.map((x) => `<div class="card" style="gap:6px${x.overdue ? ';border:2px solid #E0B4AC' : ''}"><div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b style="font-size:16px">${esc(x.name)}</b><div class="mut" style="font-size:12px">${SUPT()[x.terms] || ''}${x.tin ? ' · ' + esc(x.tin) : ''}${x.phone ? ' · 📞 ' + esc(x.phone) : ''} · ${x.vat === false ? '<b style="color:#7A5200">' + L('без НДС', 'დღგ-ს გარეშე') + '</b>' : L('с НДС', 'დღგ-ით')}</div>${(x.products || []).length ? `<div class="row wrap" style="gap:4px;margin-top:4px">${x.products.map((n) => `<span class="pos-pill" style="background:#F3E9D6;color:#4E342E">${esc(n)}</span>`).join('')}</div>` : ''}</div>
+  ${filterBar('sup', L('Поиск: поставщик, товар, телефон', 'ძებნა: მომწოდებელი, საქონელი, ტელეფონი'))}
+  <div class="mut" style="font-size:13px">${L('За период', 'პერიოდში')} ${fmtDd(opF().from)} — ${fmtDd(opF().to)}: ${L('поставлено', 'მოწოდებულია')} <b>${money(P.period_billed_tetri || 0)}</b> · ${L('оплачено', 'გადახდილია')} <b>${money(P.period_paid_tetri || 0)}</b></div>
+  <div style="display:flex;flex-direction:column;gap:10px">${act.map((x) => `<div class="card" data-s="${esc((x.name + ' ' + (x.phone || '') + ' ' + (x.tin || '') + ' ' + (x.products || []).join(' ')).toLowerCase())}" style="gap:6px${x.overdue ? ';border:2px solid #E0B4AC' : ''}${(opF().q || '').trim() && !(x.name + ' ' + (x.phone || '') + ' ' + (x.products || []).join(' ')).toLowerCase().includes(opF().q.trim().toLowerCase()) ? ';display:none' : ''}"><div class="row between" style="align-items:flex-start;gap:10px"><div style="min-width:0"><b style="font-size:16px">${esc(x.name)}</b><div class="mut" style="font-size:12px">${SUPT()[x.terms] || ''}${x.tin ? ' · ' + esc(x.tin) : ''}${x.phone ? ' · 📞 ' + esc(x.phone) : ''} · ${x.vat === false ? '<b style="color:#7A5200">' + L('без НДС', 'დღგ-ს გარეშე') + '</b>' : L('с НДС', 'დღგ-ით')}</div>${(x.products || []).length ? `<div class="row wrap" style="gap:4px;margin-top:4px">${x.products.map((n) => `<span class="pos-pill" style="background:#F3E9D6;color:#4E342E">${esc(n)}</span>`).join('')}</div>` : ''}</div>
       <b style="font-size:20px;white-space:nowrap${x.debt_tetri > 0 ? ';color:var(--redink)' : ''}">${money(x.debt_tetri)}</b></div>
-      <div class="row wrap" style="gap:6px;align-items:center">${st(x)}<span class="mut" style="font-size:12px">${L('поставка', 'მიწოდება')} ${fmtDd(x.last_bill)} · ${L('оплата', 'გადახდა')} ${fmtDd(x.last_pay)}</span></div>
+      <div class="row wrap" style="gap:6px;align-items:center">${st(x)}<span class="mut" style="font-size:12px">${L('поставка', 'მიწოდება')} ${fmtDd(x.last_bill)} · ${L('оплата', 'გადახდა')} ${fmtDd(x.last_pay)}${x.period_billed_tetri || x.period_paid_tetri ? ' · ' + L('за период', 'პერიოდში') + ': +' + money(x.period_billed_tetri) + ' / −' + money(x.period_paid_tetri) : ''}</span></div>
       <div class="row" style="gap:8px"><button class="b by sm" style="flex:1" data-a="supPayF" data-id="${x.id}">💸 ${L('Оплатить', 'გადახდა')}</button><button class="b bw sm" style="flex:1" data-a="supOpen" data-id="${x.id}">${L('История', 'ისტორია')} →</button></div></div>`).join('') || `<div class="card mut">${L('Поставщиков пока нет. Они появятся сами при приходе товара — или добавьте вручную.', 'მომწოდებლები ჯერ არ არის.')}</div>`}</div>
   <div class="note">${L('Как это работает: приход товара на склад (по накладной или RS.ge) — долг поставщику растёт. Оплата по банку подтягивается сама из выписки (вкладка «Банк»), наличными — кнопкой «Оплатить» (деньги спишутся из кассы). За день до срока владельцу придёт напоминание в Telegram. Старые долги, которые были до программы, внесите через «История» → «📦 Поставка / долг» (галочка «начальный долг»).', 'საქონლის მიღება — ვალი იზრდება. ბანკით გადახდა ამონაწერიდან ავტომატურად, ნაღდით — ღილაკით „გადახდა“.')}</div>`;
 }
@@ -2346,8 +2359,9 @@ function viewSupplierOne() {
   <div class="row wrap" style="gap:8px"><button class="b by" style="flex:1 1 140px" data-a="supPayF" data-id="${x.id}">💸 ${L('Оплатить', 'გადახდა')}</button><button class="b bw" style="flex:1 1 140px" data-a="supBillF" data-id="${x.id}">📦 ${L('Поставка / долг', 'მიწოდება / ვალი')}</button><button class="b bw" style="flex:1 1 140px" data-a="supEdit" data-id="${x.id}">✎ ${L('Данные', 'მონაცემები')}</button></div>
   <div class="kpis"><div class="kpi" style="background:#2A1D13;color:#fff"><span style="color:#F2C14E">${L('Долг сейчас', 'ვალი ახლა')}</span><b>${money(x.debt_tetri)}</b></div><div class="kpi"><span>${L('Всего поставок', 'სულ მიწოდება')}</span><b>${money(x.billed_tetri)}</b></div><div class="kpi"><span>${L('Всего оплачено', 'სულ გადახდილი')}</span><b>${money(x.paid_tetri)}</b></div>
     <div class="kpi"><span>${L('Следующая оплата', 'შემდეგი გადახდა')}</span><b${x.overdue ? ' style="color:var(--redink)"' : ''}>${x.next_due ? fmtDd(x.next_due) : '—'}</b><span class="mut" style="font-size:12px">${SUPT()[x.terms]}${x.oldest_unpaid ? ' · ' + L('не оплачено с', 'გადაუხდელია') + ' ' + fmtDd(x.oldest_unpaid) : ''}</span></div></div>
-  <div class="card" style="gap:0"><b style="margin-bottom:6px">${L('История', 'ისტორია')}</b>
-    ${R.docs.map((d) => { const bill = d.kind === 'bill'; const row = `<div style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:22px">${bill ? '📦' : '💸'}</span>
+  ${filterBar('sup', L('Поиск: № накладной, комментарий', 'ძებნა: ზედნადების №, კომენტარი'))}
+  <div class="card" style="gap:0"><b style="margin-bottom:6px">${L('История за период', 'ისტორია პერიოდში')} ${fmtDd(opF().from)} — ${fmtDd(opF().to)}</b>
+    ${R.docs.map((d) => { const bill = d.kind === 'bill'; const F = opF(); const inR = d.date >= F.from && d.date <= F.to; const row = !inR ? '' : `<div data-s="${esc(((d.invoice || '') + ' ' + (d.note || '') + ' ' + d.date).toLowerCase())}" data-c="${d.amount_tetri}" style="display:flex;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)"><span style="font-size:22px">${bill ? '📦' : '💸'}</span>
       <div style="flex:1;min-width:0"><b>${bill ? L('Поставка', 'მიწოდება') : L('Оплата', 'გადახდა') + ' · ' + (MT[d.method] || '')}</b> <span class="mut" style="font-size:12px">${fmtDd(d.date)}${d.invoice ? ' · №' + esc(d.invoice) : ''}</span><div class="mut" style="font-size:12px">${esc([SRC[d.source] || '', d.note || ''].filter(Boolean).join(' · '))} · ${L('долг после', 'ვალი')}: ${money(bal)}</div></div>
       <b style="white-space:nowrap;color:${bill ? 'var(--redink)' : 'var(--green)'}">${bill ? '+' : '−'}${money(d.amount_tetri)}</b>${d.bank_tx_id ? '<span title="из выписки">🏦</span>' : `<button class="b bw sm" data-a="supDocDel" data-id="${d.id}">✕</button>`}</div>`; bal += bill ? -d.amount_tetri : d.amount_tetri; return row; }).join('') || `<span class="mut">${L('Пока пусто', 'ჯერ ცარიელია')}</span>`}</div>`;
 }
@@ -2878,6 +2892,9 @@ function quickFilter(t) { const q = t.value.trim().toLowerCase(); const tb = t.c
   tb.querySelectorAll('tr[data-s]').forEach((r) => { all++; const on = !q || r.dataset.s.includes(q); r.style.display = on ? '' : 'none'; if (on) n++; });
   const c = document.getElementById(t.id + '_n'); if (c) c.textContent = q ? n + ' / ' + all : ''; const x = t.parentElement.querySelector('button'); if (x) x.style.visibility = q ? '' : 'hidden'; }
 document.addEventListener('input', (e) => {
+  if (e.target.id === 'opq') { const q = e.target.value.trim().toLowerCase(); opF().q = e.target.value; let n = 0, sum = 0;
+    document.querySelectorAll('.main [data-s]').forEach((r) => { const on = !q || r.dataset.s.includes(q); r.style.display = on ? '' : 'none'; if (on) { n++; sum += Number(r.dataset.c || 0); } });
+    const a1 = document.getElementById('op_n'), a2 = document.getElementById('op_sum'); if (a1) a1.textContent = n; if (a2) a2.textContent = money(sum); return; }
   if (e.target.id === 'ipk_q') { const q = e.target.value.trim().toLowerCase(); const box = e.target.closest('.ipk'); const vis = new Set();
     box.querySelectorAll('.ipk-i').forEach((b) => { const on = !q || b.dataset.s.includes(q) || b.textContent.toLowerCase().includes(q); b.style.display = on ? '' : 'none'; if (on) vis.add(b.dataset.g); });
     box.querySelectorAll('.ipk-h').forEach((h) => { h.style.display = vis.has(h.dataset.g) ? '' : 'none'; }); return; }
@@ -3036,6 +3053,9 @@ document.addEventListener('click', (e) => {
     case 'xSupPick': { const dd = m.data; const sp = (S.A.sups || []).find((x) => x.name === d.n); if (!sp) return; dd.invoice = val('x_inv'); dd.supplier = sp.name; dd.phone = sp.phone || val('x_ph'); dd.spick = false; render._fresh = ['x_sup', 'x_ph']; for (const l of dd.lines) l.vat = sp.vat !== 0;
       return render(); }
     case 'xVat': { const l = m.data.lines[+d.k]; if (!l) return; m.data.supplier = val('x_sup'); m.data.invoice = val('x_inv'); l.vat = l.vat === false ? true : false; return render(); }
+    case 'opfGo': { const F = opF(); const f = val('opf_from'), t = val('opf_to'); if (!f || !t || f > t) return toast(L('Проверьте даты', 'შეამოწმეთ თარიღები')); F.from = f; F.to = t; return opfReload(d.k); }
+    case 'opfPre': { const F = opF(); const td = todayS(), mo = td.slice(0, 8) + '01';
+      const R = { today: [td, td], w: [addDaysS(td, -6), td], m: [mo, td], pm: [(() => { const y = +td.slice(0, 4), mm = +td.slice(5, 7); return mm === 1 ? `${y - 1}-12-01` : `${y}-${String(mm - 1).padStart(2, '0')}-01`; })(), addDaysS(mo, -1)], all: ['2020-01-01', td] }[d.p]; F.from = R[0]; F.to = R[1]; return opfReload(d.k); }
     case 'xPickOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); dd.pick = +d.k; render(); setTimeout(() => { const L2 = document.querySelector('.ipk'); if (L2) L2.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 40); return; }
     case 'xPickClose': m.data.pick = null; return render();
     case 'xPick': { const dd = m.data; const i = S.A.cat.ingredients.find((x) => x.id === d.id); dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); let k = dd.pick;

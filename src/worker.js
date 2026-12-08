@@ -2534,7 +2534,7 @@ async function supId(env, name, extra = {}) { // найти поставщика
   if (extra.tin && !s.tin) await D.run('UPDATE suppliers SET tin = ? WHERE id = ?', extra.tin, s.id);
   return s.id;
 }
-async function supSummary(env) {
+async function supSummary(env, pf, pt) {
   const D = db(env); const today = tbDate();
   const [sups, docs] = await Promise.all([D.all('SELECT * FROM suppliers ORDER BY name'), D.all(`SELECT id, supplier_id, kind, date, amount_tetri FROM sup_docs WHERE deleted = 0 ORDER BY date, id`)]);
   const list = sups.map((x) => {
@@ -2544,13 +2544,14 @@ async function supSummary(env) {
     const lastPay = pays.length ? pays[pays.length - 1].date : null, lastBill = bills.length ? bills[bills.length - 1].date : null;
     const per = SUP_TERMS[x.terms || 'flex'] ?? null; let next = null;
     if (debt > 0 && per && oldest) { const base = lastPay && lastPay > oldest ? lastPay : oldest; next = addDays(base, per); }
-    return { id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, vat: x.vat !== 0, products: (() => { try { return JSON.parse(x.products || '[]'); } catch (e) { return []; } })(), items: (() => { try { return JSON.parse(x.items || '[]'); } catch (e) { return []; } })(), billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
+    const inP = (dd) => pf && pt && dd.date >= pf && dd.date <= pt; const pBill = bills.filter(inP).reduce((a, d) => a + d.amount_tetri, 0), pPay = pays.filter(inP).reduce((a, d) => a + d.amount_tetri, 0);
+    return { period_billed_tetri: pBill, period_paid_tetri: pPay, id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, vat: x.vat !== 0, products: (() => { try { return JSON.parse(x.products || '[]'); } catch (e) { return []; } })(), items: (() => { try { return JSON.parse(x.items || '[]'); } catch (e) { return []; } })(), billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
       last_bill: lastBill, last_pay: lastPay, oldest_unpaid: debt > 0 ? oldest : null, next_due: next, overdue: !!(next && next < today), days_left: next ? dayDiff(today, next) - 1 : null, docs: my.length };
   }).sort((a, b) => b.debt_tetri - a.debt_tetri || (b.last_bill || '').localeCompare(a.last_bill || ''));
   const debt = list.reduce((a, x) => a + Math.max(0, x.debt_tetri), 0);
   return { list, total_debt_tetri: debt, overdue_tetri: list.filter((x) => x.overdue).reduce((a, x) => a + x.debt_tetri, 0), week_tetri: list.filter((x) => x.next_due && x.days_left != null && x.days_left <= 7).reduce((a, x) => a + x.debt_tetri, 0) };
 }
-on('GET', '/api/sup', 'payroll.manage', async ({ env }) => supSummary(env));
+on('GET', '/api/sup', 'payroll.manage', async ({ env, url }) => { const d = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : null; const r = await supSummary(env, d(url.searchParams.get('from')), d(url.searchParams.get('to'))); r.period_billed_tetri = r.list.reduce((a, x) => a + x.period_billed_tetri, 0); r.period_paid_tetri = r.list.reduce((a, x) => a + x.period_paid_tetri, 0); return r; });
 on('GET', '/api/sup/:id', 'payroll.manage', async ({ env, params }) => {
   const id = int(params.id, 'id'); const s = (await supSummary(env)).list.find((x) => x.id === id); if (!s) fail(404, 'not_found', 'Поставщик не найден');
   const docs = await db(env).all(`SELECT d.*, st.name AS staff_name FROM sup_docs d LEFT JOIN staff st ON st.id = d.staff_id WHERE d.supplier_id = ? AND d.deleted = 0 ORDER BY d.date DESC, d.id DESC LIMIT 300`, id);
@@ -3479,9 +3480,11 @@ on('GET', '/api/shifts', 'shifts.view', async ({ env }) => db(env).all(`SELECT s
   FROM shifts sh JOIN staff s ON s.id = sh.staff_id ORDER BY sh.id DESC LIMIT 60`));
 
 // Склад: остатки со стоимостью и история
-on('GET', '/api/stock/moves', 'stock.view', async ({ env, url }) => { const k = url.searchParams.get('kind'); const lim = Math.min(300, Number(url.searchParams.get('limit')) || 100);
+on('GET', '/api/stock/moves', 'stock.view', async ({ env, url }) => { const q = url.searchParams; const k = q.get('kind'); const lim = Math.min(3000, Number(q.get('limit')) || 100);
+  const d = (x) => /^\d{4}-\d{2}-\d{2}$/.test(x || '') ? x : null; const f = d(q.get('from')), t = d(q.get('to'));
+  const W = [], A = []; if (k) { W.push('m.kind = ?'); A.push(k); } if (f && t) { W.push(`date(datetime(m.created_at, '+4 hours')) BETWEEN ? AND ?`); A.push(f, t); }
   return db(env).all(`SELECT m.*, i.name, i.unit, s.name AS staff_name FROM stock_moves m JOIN ingredients i ON i.id = m.ingredient_id
-  LEFT JOIN staff s ON s.id = m.staff_id ${k ? 'WHERE m.kind = ?' : ''} ORDER BY m.id DESC LIMIT ?`, ...(k ? [k, lim] : [lim])); });
+  LEFT JOIN staff s ON s.id = m.staff_id ${W.length ? 'WHERE ' + W.join(' AND ') : ''} ORDER BY m.id DESC LIMIT ?`, ...A, lim); });
 
 // ───────── Аналитика с себестоимостью и прибылью ─────────
 const TZ = "'+4 hours'";
