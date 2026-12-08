@@ -672,7 +672,7 @@ await api('POST', `/api/print/kitchen/${po}/again`, {}, cash2); // как был
   ok(kz && kz.later === true && kz.start_at, 'на экране кухни он в полосе «ко времени — пока не готовить»', kz);
   DB.exec(`UPDATE orders SET want_at = datetime('now', '+15 minutes') WHERE id = ${sid}`);
   const tz = (await papi('GET', '/api/print/kitchen', pk)).data.find((x) => x.id === sid);
-  ok(tz && tz.lines.some((l) => /^⏰ \d\d:\d\d-ისთვის$/.test(l.t || '') && l.s >= 30) && tz.lines.some((l) => /НЕ ОПЛАЧЕН/.test(l.t || '')), 'за 20 минут до времени бланк печатается: крупно «⏰ ко времени» и статус оплаты', tz && tz.lines.map((l) => l.t)); 
+  ok(tz && tz.lines.some((l) => /^⏰ \d\d:\d\d-ისთვის$/.test(l.t || '') && l.s >= 30) && tz.lines.some((l) => /^გადაუხდელი$/.test(l.t || '')), 'за 20 минут до времени бланк печатается: крупно «⏰ ко времени» и статус оплаты', tz && tz.lines.map((l) => l.t)); 
   ok((await api('GET', '/api/kitchen', null, cash2)).data.find((x) => x.id === sid).later === false, 'и на экране кухни он переходит в «готовить»'); await papi('POST', `/api/print/kitchen/${sid}/done`, pk); }
 await api('POST', '/api/print/test', {}, manager);
 pj = (await papi('GET', '/api/print/kitchen', pk)).data;
@@ -695,7 +695,8 @@ r = await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'm
 await api('POST', `/api/orders/${tpo}/pay`, { method: 'cash' }, cash2);
 await api('POST', '/api/cash/move', { kind: 'bank', amount_tetri: 100 }, manager);
 const tk2 = (await papi('GET', '/api/print/kitchen', pk)).data.find((x) => x.id === tpo);
-ok(tk2 && tk2.lines.some((l) => /ТЕСТ/.test(l.t || '')), 'на кухонном бланке видно «ТЕСТ»');
+ok(tk2 && tk2.lines.some((l) => /ტესტი/.test(l.t || '')), 'на кухонном бланке видно «ტესტი»');
+ok(tk2 && !tk2.lines.some((l) => /[А-Яа-яЁё]/.test(l.t || '')), 'на кухонном бланке нет русского текста', tk2 && tk2.lines.map((l) => l.t));
 ok((await api('GET', '/api/print/status', null, cash2)).data.test === true, 'касса и кухня знают, что идёт тест');
 ok(DB.db.prepare("SELECT qty FROM stock_levels WHERE id = 'mozz'").get().qty < stockBefore, 'тестовая продажа списала моцареллу');
 r = await api('GET', '/api/test', null, ownT);
