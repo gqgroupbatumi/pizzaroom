@@ -2565,6 +2565,7 @@ on('POST', '/api/sup/save', 'payroll.manage', async ({ env, me, body }) => {
   const dup = (await D.all('SELECT id, name FROM suppliers')).find((x) => x.id !== id && normName(x.name) === normName(name)); if (dup) fail(400, 'dup', 'Такой поставщик уже есть: ' + dup.name);
   if (id) await D.run('UPDATE suppliers SET name = ?, phone = ?, tin = ?, iban = ?, terms = ?, note = ?, active = ? WHERE id = ?', name, phone, tin, iban, terms, note, body.active === false ? 0 : 1, id);
   else id = (await D.run('INSERT INTO suppliers (name, phone, tin, iban, terms, note, items, n) VALUES (?,?,?,?,?,?,?,0)', name, phone, tin, iban, terms, note, '[]')).last_row_id;
+  if (Array.isArray(body.items)) { const all = new Set((await D.all('SELECT id FROM ingredients')).map((x) => x.id)); await D.run('UPDATE suppliers SET items = ? WHERE id = ?', JSON.stringify([...new Set(body.items.filter((x) => all.has(x)))].slice(0, 80)), id); }
   await audit(env, me.id, 'supplier.save', 'supplier', id, { name, terms, tin }); return { id };
 });
 async function supPay(env, me, sid, amt, date, method, note, extra = {}) { // оплата поставщику; наличными — сразу из кассы
