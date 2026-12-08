@@ -111,15 +111,18 @@ h2{margin:0;font-size:15px;font-weight:800}
 .side button.on{background:var(--y);color:var(--ink)}
 .side .seg button{color:var(--ink)}.side .seg button.on{color:var(--card)}
 .main{overflow:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
-.ipk-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-top:6px}
-.ipk-c .ipk-i{min-height:58px}
-.ipk{margin-top:10px;border:2px solid #E0B43C;border-radius:16px;background:#FFFCF6;padding:10px;display:flex;flex-direction:column;gap:8px}
-.ipk-l{max-height:52vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;padding:2px}
-.ipk-h{grid-column:1/-1;font-weight:800;font-size:13px;color:#6B4E2E;padding:8px 2px 0;border-bottom:2px solid #EADCC2}
-.ipk-i{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:#fff;border:1.5px solid #D9C9AC;border-radius:12px;padding:9px 11px;font:inherit;font-weight:700;font-size:14px;color:#2A1D13;cursor:pointer;min-height:48px}
-.ipk-i span{font-weight:500;font-size:11px;color:#8A7660}
-.ipk-i:hover{border-color:#2A1D13;background:#FFF6DC}.ipk-i.on{border-color:#2A1D13;background:#F2C14E}
-.ipk-f{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;cursor:pointer;font-weight:700;background:#fff}.ipk-f.empty{color:#8A7660;font-weight:500}.ipk-f b{font-size:12px;color:#8A7660}
+.ipk-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:6px}
+.ipk-c .ipk-i{min-height:64px}
+.ipk{margin-top:10px;border:3px solid #E0B43C;border-radius:18px;background:#FFFCF6;padding:12px;display:flex;flex-direction:column;gap:10px}
+.ipk-l{max-height:56vh;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;padding:2px}
+.ipk-h{grid-column:1/-1;font-weight:900;font-size:15px;color:#fff;background:#6B4E2E;border-radius:10px;padding:7px 12px;margin-top:6px}
+.ipk-i{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:#fff;border:2.5px solid #A8916B;border-radius:14px;padding:11px 13px;font:inherit;font-weight:800;font-size:16px;color:#2A1D13;cursor:pointer;min-height:58px}
+.ipk-i span{font-weight:600;font-size:12px;color:#7A6650}
+.ipk-i:hover{border-color:#2A1D13;background:#FFF6DC}.ipk-i.on{border-color:#2A1D13;border-width:3px;background:#F2C14E}
+.ipk-f{display:flex;justify-content:space-between;align-items:center;gap:6px;text-align:left;cursor:pointer;font-weight:800!important;font-size:16px;background:#fff;border:2.5px solid #A8916B!important}.ipk-f.empty{color:#8A7660}.ipk-f b{font-size:13px;color:#8A7660}
+.mbox .f{font-size:15px;border:2px solid #C9B28A}.adm .mbox .f{border:2px solid #C9B28A}.mbox .f:focus{border-color:#D6A11E}
+.mbox .l{font-size:13px;font-weight:700}
+.mbox input.f,.mbox select.f,.mbox button.f{height:48px}
 .main>*{flex-shrink:0} /* блоки не сжимаются по высоте (иначе карточки с overflow:hidden обрезались) */
 .main h1{margin:0;font-size:28px;font-weight:900}
 .card{background:#fff;border-radius:18px;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
