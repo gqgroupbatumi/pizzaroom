@@ -113,6 +113,8 @@ h2{margin:0;font-size:15px;font-weight:800}
 .main{overflow:auto;padding:22px 26px;display:flex;flex-direction:column;gap:16px}
 .stk-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
 .stk-big{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;border:3px solid #2A1D13;border-radius:20px;padding:18px 20px;font:inherit;cursor:pointer;background:#fff;color:#2A1D13;min-height:130px}.stk-big b{font-size:20px;font-weight:900}.stk-big>span:last-child{font-size:13px;color:#6B5A4A}.stk-big:hover{filter:brightness(.97)}
+.rcname{display:flex;flex-direction:column;justify-content:center;border:2.5px solid #A8916B;border-radius:12px;padding:4px 12px;background:#FFF8E6;cursor:pointer;min-height:48px}.rcname b{font-size:16px}.rcname span{font-size:11px;color:#8A7660}
+.ipk-f.on{border-color:#D6A11E!important;background:#FFF3C4}
 .rchead{display:grid;grid-template-columns:minmax(0,1fr) 100px 80px 110px 40px;gap:8px;font-size:12px;font-weight:800;color:#6B4E2E;padding:0 2px}@media (max-width:600px){.rchead{display:none}}
 .ipk-c{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:6px}
 .ipk-c .ipk-i{min-height:64px}
@@ -1793,25 +1795,43 @@ function ingSorted(list) { return list.map((x) => ({ x, g: ingGroup(x) })).sort(
 // <option>-ы по группам (для обычных списков)
 const ingOptions = (list, sel, lab) => { let last = null, out = ''; for (const { x, g } of ingSorted(list)) { if (g[2] !== last) { if (last !== null) out += '</optgroup>'; out += `<optgroup label="${esc(g[2])}">`; last = g[2]; } out += `<option value="${x.id}" ${x.id === sel ? 'selected' : ''}>${esc(lab ? lab(x) : x.name)}</option>`; } return out + (last !== null ? '</optgroup>' : ''); };
 // большой выбор продукта: группы, каждый продукт в своей рамке, поиск
-function ingPicker(list, cur) { let last = null; const rows = ingSorted(list).map(({ x, g }) => { const head = g[2] !== last ? `<div class="ipk-h" data-g="${g[0]}">${esc(g[2])}</div>` : ''; last = g[2];
-    return head + `<button class="ipk-i${x.id === cur ? ' on' : ''}" data-a="xPick" data-id="${x.id}" data-g="${g[0]}" data-s="${esc(x.name.toLowerCase())}">${esc(ingShort(x))}<span>${esc(L(x.name.split(' · ')[0], x.name.split(' · ').pop()))}</span></button>`; }).join('');
-  return `<div class="ipk"><div class="row" style="gap:8px"><input class="f" id="ipk_q" placeholder="🔎 ${L('поиск: сыр, кола, коробка…', 'ძებნა: ყველი, კოლა…')}" autocomplete="off" style="flex:1"><button class="b bw sm" data-a="xPickClose">✕</button></div><div class="ipk-l">${rows}</div></div>`; }
+function ingPicker(list, cur, target) { let last = null; const rows = ingSorted(list).map(({ x, g }) => { const head = g[2] !== last ? `<div class="ipk-h" data-g="${g[0]}">${esc(g[2])}</div>` : ''; last = g[2];
+    return head + `<button class="ipk-i${(Array.isArray(cur) ? cur.includes(x.id) : x.id === cur) ? ' on' : ''}" data-a="xPick" data-id="${x.id}" data-g="${g[0]}" data-s="${esc(x.name.toLowerCase())}">${esc(ingShort(x))}<span>${esc(L(x.name.split(' · ')[0], x.name.split(' · ').pop()))}</span></button>`; }).join('');
+  return `<div class="ipk"><div class="row" style="gap:8px"><input class="f" id="ipk_q" placeholder="🔎 ${L('поиск: сыр, кола, коробка…', 'ძებნა: ყველი, კოლა…')}" autocomplete="off" style="flex:1">${target ? `<button class="b bw sm" data-a="xPickClose">${L('отмена замены', 'გაუქმება')}</button>` : ''}</div><b style="font-size:14px">${target ? '🔁 ' + L('Выберите продукт для строки', 'აირჩიეთ პროდუქტი ხაზისთვის') : '➕ ' + L('Добавить товар', 'საქონლის დამატება')}</b><div class="ipk-l">${rows}</div></div>`; }
+const addDaysS = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+// входящие накладные RS.ge за выбранный период; принятые отмечены и повторно не принимаются
+async function rsShow(st) {
+  const list = await api('GET', `/api/rsge/waybills?from=${st.from}&to=${st.to}`); st.list = list;
+  S.modal = { type: 'form', wide: true, data: st, html: () => { const D = S.modal.data; const L2 = D.onlyNew ? D.list.filter((w) => !w.done) : D.list; const nDone = D.list.filter((w) => w.done).length;
+    const fd = (x) => x.slice(8, 10) + '.' + x.slice(5, 7) + '.' + x.slice(0, 4);
+    return `<h3>🧾 ${L('Накладные RS.ge', 'ზედნადებები RS.ge')}</h3>
+    <div class="row wrap" style="gap:8px;align-items:flex-end"><label class="l">${L('С', 'დან')}<input class="f" type="date" id="rs_from" value="${D.from}"></label><label class="l">${L('По', 'მდე')}<input class="f" type="date" id="rs_to" value="${D.to}"></label><button class="b bd" data-a="rsGoDates">${L('Показать', 'ჩვენება')}</button></div>
+    <div class="row wrap" style="gap:6px">${[['today', L('Сегодня', 'დღეს')], ['y', L('Вчера', 'გუშინ')], ['w', L('7 дней', '7 დღე')], ['m', L('Этот месяц', 'ეს თვე')], ['pm', L('Прошлый месяц', 'წინა თვე')]].map(([k, n]) => `<button class="b bw sm" data-a="rsPreset" data-k="${k}">${n}</button>`).join('')}</div>
+    <div class="row between wrap" style="gap:8px;border-top:2px solid #E3D3B4;padding-top:10px"><b>${fd(D.from)} — ${fd(D.to)}: ${D.list.length} ${L('накл.', 'ზედნ.')} · ${L('не принято', 'მისაღები')} <span style="color:var(--redink)">${D.list.length - nDone}</span> · ${L('уже принято', 'უკვე მიღებული')} ${nDone}</b>
+      <button class="b ${D.onlyNew ? 'bd' : 'bw'} sm" data-a="rsNew">${D.onlyNew ? '✓ ' : ''}${L('Только непринятые', 'მხოლოდ მისაღები')}</button></div>
+    ${L2.length ? `<div style="display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow:auto">${L2.map((w) => `<div class="ipk-i" style="flex-direction:row;align-items:center;justify-content:space-between;width:100%;cursor:default${w.done ? ';opacity:.6' : ''}"><div><b style="font-size:16px">${esc(w.seller)}</b><span style="display:block">${esc(w.date)} · № ${esc(w.number)} · ${esc(w.tin)}</span></div>
+      <div class="row" style="gap:10px"><b style="font-size:17px;white-space:nowrap">${money(Math.round(w.amount * 100))}</b>${w.done ? `<span class="pos-pill good">✓ ${L('принята', 'მიღებულია')}</span>` : `<button class="b by" data-a="rsOpen" data-id="${esc(w.id)}">${L('Принять', 'მიღება')}</button>`}</div></div>`).join('')}</div>`
+      : `<div class="mut">${D.onlyNew && nDone ? '✅ ' + L('Все накладные за этот период уже приняты', 'ამ პერიოდის ყველა ზედნადები მიღებულია') : L('За этот период входящих накладных нет', 'ამ პერიოდში ზედნადები არ არის')}</div>`}
+    <button class="b bo" data-a="mClose">${L('Закрыть', 'დახურვა')}</button>`; } };
+  render();
+}
+
 function receiptForm(pre) {
-  const C = S.A.cat; const d = pre || { supplier: '', phone: '', invoice: '', lines: [{ ing: '', qty: '', unit: 'kg', sum: '' }] };
+  const C = S.A.cat; const d = pre || { supplier: '', phone: '', invoice: '', lines: [] };
   api('GET', '/api/suppliers').then((x) => { S.A.sups = x; if (S.modal && S.modal.data === d) render(); }).catch(() => {});
   const ings = () => C.ingredients.filter((x) => !isPrep(x) && !x.archived);
   const row = (l, k) => { const i = C.ingredients.find((x) => x.id === l.ing); const units = ingUnits(i);
-    return `${l.rs ? `<div style="font-size:12px;margin:8px 0 2px;color:#6B4E2E">📄 RS.ge: <b>${esc(l.rs)}</b> — ${esc(l.rsq)}${l.ing ? '' : ` <span style="color:#C0392B;font-weight:800">← ${L('выберите наш продукт', 'აირჩიეთ ჩვენი პროდუქტი')}</span>`}</div>` : ''}<div class="rcrow"><button class="f ipk-f${i ? '' : ' empty'}" data-a="xPickOpen" data-k="${k}">${i ? esc(ingShort(i)) : '🔎 ' + L('выберите продукт', 'აირჩიეთ პროდუქტი')}<b>▾</b></button>
+    return `${l.rs ? `<div style="font-size:12px;margin:8px 0 2px;color:#6B4E2E">📄 RS.ge: <b>${esc(l.rs)}</b> — ${esc(l.rsq)}${l.ing ? '' : ` <span style="color:#C0392B;font-weight:800">← ${L('выберите наш продукт', 'აირჩიეთ ჩვენი პროდუქტი')}</span>`}</div>` : ''}<div class="rcrow">${i ? `<div class="rcname" data-a="xPickOpen" data-k="${k}" title="${L('заменить', 'შეცვლა')}"><b>${esc(ingShort(i))}</b><span>${esc(L(i.name.split(' · ')[0], i.name.split(' · ').pop()))}</span></div>` : `<button class="f ipk-f empty${d.pick === k ? ' on' : ''}" data-a="xPickOpen" data-k="${k}">👇 ${L('выберите наш продукт ниже', 'აირჩიეთ ჩვენი პროდუქტი ქვემოთ')}</button>`}
       <input class="f" type="number" min="0" step="any" inputmode="decimal" placeholder="${L('кол-во', 'რაოდ.')}" data-a="xQty" data-k="${k}" value="${l.qty}"><select class="f" data-a="xUnit" data-k="${k}">${units.map((u) => `<option value="${u[0]}" ${u[0] === l.unit ? 'selected' : ''}>${L(u[2], u[3])}</option>`).join('')}</select>
       <input class="f" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${L('сумма ₾', 'თანხა ₾')}" data-a="xSum" data-k="${k}" value="${l.sum}"><button class="b bw sm" data-a="xDel" data-k="${k}">×</button></div>`; };
   S.modal = { type: 'form', wide: true, data: d, html: () => `<h3>${L('Приход товара по накладной', 'საქონლის მიღება ზედნადებით')}</h3>
-    <div class="g3"><label class="l">${L('Поставщик', 'მომწოდებელი')}<span class="row" style="gap:6px"><input class="f" id="x_sup" data-a="xSup" autocomplete="off" style="flex:1" placeholder="${L('выберите или впишите нового', 'აირჩიეთ ან ჩაწერეთ ახალი')}" value="${esc(d.supplier)}">${(S.A.sups || []).length ? `<button class="b bw" data-a="xSupOpen" style="white-space:nowrap">▾ ${L('Список', 'სია')}</button>` : ''}</span></label>
-      <label class="l">${L('Телефон поставщика', 'მომწოდებლის ტელეფონი')}<input class="f" id="x_ph" type="tel" inputmode="tel" placeholder="5XX XX XX XX" value="${esc(d.phone)}"></label>
+    <div class="g2"><label class="l">${L('Поставщик', 'მომწოდებელი')}<span class="row" style="gap:6px"><input class="f" id="x_sup" data-a="xSup" autocomplete="off" style="flex:1" placeholder="${L('выберите или впишите нового', 'აირჩიეთ ან ჩაწერეთ ახალი')}" value="${esc(d.supplier)}">${(S.A.sups || []).length ? `<button class="b bw" data-a="xSupOpen" style="white-space:nowrap">▾ ${L('Список', 'სია')}</button>` : ''}</span></label>
+<input type="hidden" id="x_ph" value="${esc(d.phone || '')}">
       <label class="l">${L('№ накладной', 'ზედნადების №')}<input class="f" id="x_inv" value="${esc(d.invoice)}"></label></div>
     ${d.spick ? `<div class="ipk"><div class="row between"><b>🚚 ${L('Выберите поставщика', 'აირჩიეთ მომწოდებელი')}</b><button class="b bw sm" data-a="xSupClose">✕</button></div><div class="ipk-l">${(S.A.sups || []).slice().sort((a, b) => a.name.localeCompare(b.name)).map((x) => `<button class="ipk-i${x.name === d.supplier ? ' on' : ''}" data-a="xSupPick" data-n="${esc(x.name)}"><b style="font-size:15px">${esc(x.name)}</b><span>${esc(x.phone || '')}${x.items && x.items.length ? ' · ' + x.items.length + ' ' + L('товаров', 'პროდ.') : ''}</span></button>`).join('')}</div><span class="mut" style="font-size:12px">${L('Нового поставщика просто впишите в поле сверху.', 'ახალი მომწოდებელი ჩაწერეთ ზემოთ.')}</span></div>` : ''}
-    <div class="rchead"><span>${L('Товар', 'საქონელი')}</span><span>${L('Кол-во', 'რაოდ.')}</span><span>${L('Ед.', 'ერთ.')}</span><span>${L('Сумма, ₾', 'თანხა, ₾')}</span><span></span></div>
-    ${d.lines.map(row).join('')}${d.pick != null && d.lines[d.pick] ? ingPicker(ings(), d.lines[d.pick].ing) : ''}
-    <button class="b bw sm" style="align-self:flex-start" data-a="xAdd">+ ${L('Строка', 'ხაზი')}</button>
+    ${d.lines.length ? '' : '<!--'}<div class="rchead"><span>${L('Товар', 'საქონელი')}</span><span>${L('Кол-во', 'რაოდ.')}</span><span>${L('Ед.', 'ერთ.')}</span><span>${L('Сумма, ₾', 'თანხა, ₾')}</span><span></span></div>${d.lines.length ? '' : '-->'}
+    ${d.lines.length ? d.lines.map(row).join('') : `<div class="mut" style="padding:8px 2px">👇 ${L('Нажмите на товары ниже — они добавятся сюда, останется вписать количество и сумму.', 'დააჭირეთ საქონელს ქვემოთ — დაემატება აქ.')}</div>`}
+    ${ingPicker(ings(), d.pick != null && d.lines[d.pick] ? d.lines[d.pick].ing : d.lines.map((l) => l.ing), d.pick != null && d.lines[d.pick])}
     ${(() => { const tot = Math.round(d.lines.reduce((s, l) => s + (Number(l.sum) || 0), 0) * 100); const pay = d.pay === 'none' ? 'debt' : (d.pay || 'debt');
       return `<div class="row between" style="border-top:2px solid #E3D3B4;padding-top:10px"><b style="font-size:20px">${L('Итого по накладной', 'სულ ზედნადებით')}: ${money(tot)}</b></div>
       <div><b style="font-size:13px">${L('Оплатили поставщику?', 'მომწოდებელს გადაეხადა?')}</b><div class="ipk-c">${[['debt', '🕓', L('Не оплачено — долг', 'არ არის გადახდილი — ვალი'), L('заплатим позже (консигнация)', 'გადავიხდით მოგვიანებით')], ['bank', '🏦', L('Оплачено по банку', 'გადახდილია ბანკით'), L('перевели сразу', 'გადავრიცხეთ მაშინვე')], ['cash', '💵', L('Оплачено наличными', 'გადახდილია ნაღდით'), L('из кассы — спишется с остатка', 'სალაროდან')]].map(([k, ic, nm, sub]) => `<button class="ipk-i${k === pay ? ' on' : ''}" data-a="xPayPick" data-k="${k}"><b style="font-size:15px">${ic} ${nm}</b><span>${sub}</span></button>`).join('')}</div>
@@ -3001,11 +3021,12 @@ document.addEventListener('click', (e) => {
     case 'xSupPick': { const dd = m.data; const sp = (S.A.sups || []).find((x) => x.name === d.n); if (!sp) return; dd.invoice = val('x_inv'); dd.supplier = sp.name; dd.phone = sp.phone || val('x_ph'); dd.spick = false;
       if (dd.lines.every((l) => !l.ing) && sp.items && sp.items.length) dd.lines = sp.items.map((id) => S.A.cat.ingredients.find((x) => x.id === id)).filter(Boolean).map((i) => ({ ing: i.id, qty: '', unit: defBuyUnit(i), sum: '' }));
       return render(); }
-    case 'xPickOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = val('x_pay') || dd.pay; dd.pick = +d.k; render();
-      setTimeout(() => { const q = document.getElementById('ipk_q'); const L2 = document.querySelector('.ipk'); if (L2) L2.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); if (q && matchMedia('(hover:hover)').matches) q.focus(); }, 40); return; }
+    case 'xPickOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); dd.pick = +d.k; render(); setTimeout(() => { const L2 = document.querySelector('.ipk'); if (L2) L2.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 40); return; }
     case 'xPickClose': m.data.pick = null; return render();
-    case 'xPick': { const dd = m.data, k = dd.pick; if (k == null || !dd.lines[k]) return; const i = S.A.cat.ingredients.find((x) => x.id === d.id); dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = val('x_pay') || dd.pay;
-      dd.lines[k].ing = d.id; if (i) dd.lines[k].unit = defBuyUnit(i); dd.pick = null; render(); setTimeout(() => { const n = document.querySelector(`[data-a="xQty"][data-k="${k}"]`); if (n) n.focus(); }, 40); return; }
+    case 'xPick': { const dd = m.data; const i = S.A.cat.ingredients.find((x) => x.id === d.id); dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); let k = dd.pick;
+      if (k == null || !dd.lines[k]) { k = dd.lines.findIndex((l) => l.ing === d.id); if (k < 0) { dd.lines.push({ ing: d.id, qty: '', unit: i ? defBuyUnit(i) : 'kg', sum: '' }); k = dd.lines.length - 1; } }
+      else { dd.lines[k].ing = d.id; if (i) dd.lines[k].unit = defBuyUnit(i); }
+      dd.pick = null; render(); setTimeout(() => { const n = document.querySelector(`[data-a="xQty"][data-k="${k}"]`); if (n) { n.scrollIntoView({ block: 'center', behavior: 'smooth' }); n.focus(); } }, 40); return; }
     case 'cashSpend': return cashSpendForm();
     case 'csCat': { const n = val('cs_amt'), t = val('cs_note'); S.modal.data.cat = d.k; render(); const a1 = document.getElementById('cs_amt'), a2 = document.getElementById('cs_note'); if (a1) a1.value = n; if (a2) a2.value = t; return; }
     case 'csGo': { const amt = Math.round(Number(String(val('cs_amt')).replace(',', '.')) * 100), note = val('cs_note').trim(), cat = S.modal.data.cat;
@@ -3237,19 +3258,19 @@ document.addEventListener('click', (e) => {
     case 'rcpNew': return receiptForm();
     case 'rsList': return run(async () => { const st = await api('GET', '/api/rsge');
       if (!st.configured) { S.modal = { type: 'form', html: () => `<h3>📥 RS.ge</h3><div class="note">${L('RS.ge ещё не подключён. Владелец: Настройки → «RS.ge — накладные» → логин и пароль сервисного пользователя.', 'RS.ge ჯერ არ არის დაკავშირებული. მფლობელი: პარამეტრები → „RS.ge“.')}</div><button class="b bo" data-a="mClose">OK</button>` }; return render(); }
-      const list = await api('GET', '/api/rsge/waybills');
-      S.modal = { type: 'form', wide: true, html: () => `<h3>📥 ${L('Входящие накладные RS.ge — 30 дней', 'შემოსული ზედნადებები RS.ge — 30 დღე')}</h3>
-        ${list.length ? `<div style="overflow:auto;max-height:60vh"><table><tr><th>${L('Дата', 'თარიღი')}</th><th>${L('Поставщик', 'მომწოდებელი')}</th><th>№</th><th class="n">${L('Сумма', 'თანხა')}</th><th></th></tr>
-        ${list.map((w) => `<tr style="${w.done ? 'opacity:.55' : ''}"><td>${esc(w.date)}</td><td><b>${esc(w.seller)}</b><div class="mut" style="font-size:12px">${esc(w.tin)}</div></td><td>${esc(w.number)}</td><td class="n">${money(Math.round(w.amount * 100))}</td>
-          <td>${w.done ? `<span class="pos-pill good">✓ ${L('принята', 'მიღებულია')}</span>` : `<button class="b by sm" data-a="rsOpen" data-id="${esc(w.id)}">${L('Принять', 'მიღება')}</button>`}</td></tr>`).join('')}</table></div>` : `<div class="mut">${L('За 30 дней входящих накладных нет', '30 დღეში ზედნადები არ არის')}</div>`}
-        <button class="b bo" data-a="mClose">${L('Закрыть', 'დახურვა')}</button>` }; render(); });
+      const td = todayS(); return rsShow({ from: addDaysS(td, -30), to: td, onlyNew: true }); });
+    case 'rsPreset': { const td = todayS(); const md = m.data; const mo = td.slice(0, 8) + '01';
+      const R = { today: [td, td], y: [addDaysS(td, -1), addDaysS(td, -1)], w: [addDaysS(td, -6), td], m: [mo, td], pm: [(() => { const y = +td.slice(0, 4), mm = +td.slice(5, 7); return mm === 1 ? `${y - 1}-12-01` : `${y}-${String(mm - 1).padStart(2, '0')}-01`; })(), addDaysS(mo, -1)] }[d.k];
+      return run(() => rsShow(Object.assign(md, { from: R[0], to: R[1] }))); }
+    case 'rsGoDates': { const md = m.data; const f = val('rs_from'), t = val('rs_to'); if (!f || !t || f > t) return toast(L('Проверьте даты', 'შეამოწმეთ თარიღები')); return run(() => rsShow(Object.assign(md, { from: f, to: t }))); }
+    case 'rsNew': m.data.onlyNew = !m.data.onlyNew; return render();
     case 'rsOpen': return run(async () => { const w = await api('GET', '/api/rsge/waybills/' + encodeURIComponent(d.id)); const C = S.A.cat || (S.A.cat = await api('GET', '/api/catalog'));
       const lines = w.goods.map((g) => { const i = C.ingredients.find((x) => x.id === g.ing); const units = ingUnits(i);
         const unit = (g.unit && units.some((u) => u[0] === g.unit)) ? g.unit : (i && g.unit_guess && units.some((u) => u[0] === g.unit_guess)) ? g.unit_guess : (i ? defBuyUnit(i) : (g.unit_guess || 'kg'));
         return { ing: i ? i.id : '', qty: String(g.qty), unit, sum: String(g.amount), rs: g.name, rsq: g.qty + ' ' + (g.unit_name || '') + ' × ' + g.price + ' ₾' }; });
       receiptForm({ supplier: w.seller, phone: '', invoice: w.number, lines, rs: { id: w.id, tin: w.tin, number: w.number, seller: w.seller } }); });
     case 'xAdd': m.data.supplier = val('x_sup'); m.data.pay = val('x_pay') || m.data.pay; m.data.phone = val('x_ph'); m.data.invoice = val('x_inv'); m.data.lines.push({ ing: '', qty: '', unit: 'kg', sum: '' }); return render();
-    case 'xDel': m.data.supplier = val('x_sup'); m.data.pay = val('x_pay') || m.data.pay; m.data.phone = val('x_ph'); m.data.invoice = val('x_inv'); m.data.lines.splice(Number(d.k), 1); if (!m.data.lines.length) m.data.lines.push({ ing: '', qty: '', unit: 'kg', sum: '' }); return render();
+    case 'xDel': m.data.supplier = val('x_sup'); m.data.pay = val('x_pay') || m.data.pay; m.data.phone = val('x_ph'); m.data.invoice = val('x_inv'); m.data.lines.splice(Number(d.k), 1); m.data.pick = null; return render();
     case 'xSave': { const dd = m.data; dd.supplier = val('x_sup'); dd.phone = val('x_ph'); dd.invoice = val('x_inv'); dd.pay = dd.pay || 'debt';
       const lines = dd.lines.filter((l) => l.ing && Number(l.qty) > 0).map((l) => ({ ingredient_id: l.ing, qty: Math.round(Number(l.qty) * fac(S.A.cat.ingredients.find((x) => x.id === l.ing), l.unit)), total_tetri: Math.round((Number(l.sum) || 0) * 100) }));
       if (!lines.length) return toast(L('Заполните хотя бы одну строку', 'შეავსეთ ერთი ხაზი მაინც'));
