@@ -1182,6 +1182,13 @@ console.log('\nПоставщики (долги) и банк (выписка)');
   ok(doc && doc.with_vat_tetri === 11800 && doc.no_vat_tetri === 500 && doc.vat_tetri === 1800 && P.no_vat_tetri - before.no_vat_tetri === 500, 'приход: строка без НДС не идёт в зачёт НДС, накладная видна бухгалтеру', doc);
   const T = (await api('GET', '/api/taxes?month=' + mo, null, manager)).data; const tm = T.file.month === mo ? T.file : T.current;
   ok(tm && tm.purchases_no_vat_tetri >= 500 && tm.vat_in_tetri === Math.round(tm.purchases_with_vat_tetri * 18 / 118), 'налоги: зачёт НДС только по закупкам с НДС', tm && [tm.purchases_with_vat_tetri, tm.purchases_no_vat_tetri, tm.vat_in_tetri]); }
+{ // временно закрыто: сайт показывает извинение, заказы не принимаются
+  ok((await api('GET', '/api/public/settings')).data.closed == null, 'на тестовой базе сайт открыт');
+  const c1 = await api('POST', '/api/site/closed', { on: true }, ownX); const st = (await api('GET', '/api/public/settings')).data;
+  const o = await api('POST', '/api/public/order', { name: 'Тест', phone: '555123456', mode: 'pickup', items: [{ id: 'margherita', qty: 1 }], el: 9000 });
+  ok(c1.status === 200 && st.closed && st.closed.on && o.status === 409 && o.data.error === 'temp_closed', 'временно закрыто: заказ с сайта не принимается', [st.closed, o.data]);
+  ok((await api('POST', '/api/site/closed', { on: true }, cash2)).status === 403, 'кассир не может закрыть сайт');
+  await api('POST', '/api/site/closed', { on: false }, ownX); ok((await api('GET', '/api/public/settings')).data.closed == null, 'сайт снова открыт'); }
 console.log('\nАннулирование оплаченного заказа');
 { const t = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
   const r0 = (await api('GET', `/api/reports/insights?from=${t}&to=${t}`, null, ownX)).data.pnl.cur.revenue_tetri;

@@ -1073,11 +1073,22 @@ on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
   await audit(env, me.id, 'settings.change', 'settings', Object.keys(body).join(','), body);
   return getSettings(env);
 });
+// «Временно закрыто» (поломка печи и т.п.): сайт показывает извинение, заказы не принимаются, пока владелец не откроет
+on('GET', '/api/site/closed', 'settings.edit', async ({ env }) => { const r = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`); try { return r ? JSON.parse(r.value) : { on: false }; } catch (e) { return { on: false }; } });
+on('POST', '/api/site/closed', 'settings.edit', async ({ env, me, body }) => {
+  if (!['owner', 'admin', 'manager'].includes(me.role)) fail(403, 'forbidden', 'Только владелец или администратор');
+  const v = { on: !!body.on, since: body.on ? new Date().toISOString() : null };
+  await db(env).run(`INSERT INTO settings (key, value) VALUES ('site_closed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(v));
+  await audit(env, me.id, body.on ? 'site.closed' : 'site.reopened', 'settings', 'site_closed', v);
+  await notify(env, body.on ? `⛔ Сайт: пиццерия временно закрыта (${me.name}). Заказы с сайта не принимаются.` : `✅ Сайт снова принимает заказы (${me.name}).`);
+  return v;
+});
 on('GET', '/api/public/settings', null, async ({ env }) => {
   const S = await getSettings(env); const p = await activePromo(env, 'site');
   const ap = await db(env).one(`SELECT value FROM settings WHERE key = 'site_apps'`);
   const gw = await payGw(env); const co = S.company || {};
-  return { season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null, embed: !!(gw.on && gw.bank === 'flitt' && gw.embed) }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
+  const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let closed = null; try { closed = tc ? JSON.parse(tc.value) : null; } catch (e) {} if (closed && !closed.on) closed = null;
+  return { closed, season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null, embed: !!(gw.on && gw.bank === 'flitt' && gw.embed) }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
 });
 
 // ссылки на приложение на сайте (приложение принимает только доставку — когда её нет, ссылки прячем)
@@ -3301,6 +3312,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   if (online) { const gw = await payGw(env); if (!gw.on || !gwReady(gw)) fail(409, 'no_online', 'Онлайн-оплата сейчас недоступна — выберите оплату при получении'); }
   const delivery0 = body.mode === 'delivery';
   const want = body.at ? wantAt(S, body.at, delivery0) : null;
+  { const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let c = null; try { c = tc ? JSON.parse(tc.value) : null; } catch (e) {} if (c && c.on) fail(409, 'temp_closed', 'Пиццерия временно закрыта по техническим причинам. Приносим извинения — скоро снова откроемся!'); }
   if (!want && !isOpenNow(S.info.open, S.info.close)) fail(409, 'closed', `Сейчас закрыто. Работаем ${S.info.open}–${S.info.close}`);
   const name = String(body.name || '').trim().slice(0, 60); if (!name) fail(400, 'no_name', 'Введите имя');
   const phone = String(body.phone || '').replace(/[^\d+]/g, ''); const digits = phone.replace(/\D/g, '').replace(/^995/, '');
@@ -3672,7 +3684,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm107';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm108';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4608,6 +4620,10 @@ async function migrate(env) {
     await D.run('ALTER TABLE suppliers ADD COLUMN vat INTEGER NOT NULL DEFAULT 1').catch(() => {});
     if (!(await D.one(`SELECT value FROM settings WHERE key = 'sup_vat_v1'`))) { for (const x of await D.all('SELECT id, name FROM suppliers')) if (/სურსათი/.test(x.name)) await D.run('UPDATE suppliers SET vat = 0 WHERE id = ?', x.id);
       await D.run(`INSERT INTO settings (key, value) VALUES ('sup_vat_v1', '1') ON CONFLICT(key) DO NOTHING`); }
+  }
+  if (!(await D.one(`SELECT value FROM settings WHERE key = 'site_closed_v1'`))) { // 08.12.2026 18:09 — владелец: печь сломалась, закрыть сайт до его команды (только рабочая база, не тестовая)
+    if ((await D.one('SELECT COUNT(*) AS n FROM orders')).n > 50) await D.run(`INSERT INTO settings (key, value) VALUES ('site_closed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify({ on: true, since: new Date().toISOString() }));
+    await D.run(`INSERT INTO settings (key, value) VALUES ('site_closed_v1', '1') ON CONFLICT(key) DO NOTHING`);
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);

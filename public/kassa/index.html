@@ -912,6 +912,7 @@ function subNav() { const g = subOf(S.atab); if (!g) return ''; const ok = new M
   return `<div class="seg subnav">${vis.map((k) => `<button class="${S.atab === k ? 'on' : ''}" data-a="tab" data-k="${k}">${SNAME()[k]}</button>`).join('')}</div>`; }
 const tbTime = (ts) => { if (!ts) return ''; const d = new Date(String(ts).replace(' ', 'T') + (/Z|\+/.test(ts) ? '' : 'Z')); return isNaN(d) ? String(ts) : new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 16).replace('T', ' '); };
 async function openAdmin(tab) {
+  if ((tab === 'dash' || tab === 'settings') && isBoss()) api('GET', '/api/site/closed?t=' + Date.now()).then((x) => { S.A.siteClosed = x; if (S.atab === tab && !S.modal) render(); }).catch(() => {});
   if (APP !== 'all') return;
   if (tab === 'margin' || tab === 'finance') tab = 'analytics';
   if (tab === 'advice') tab = 'dash'; // советник пока убран из админки
@@ -1218,7 +1219,7 @@ function viewDash() {
   const catIt = Object.entries(cat).sort((a, b) => b[1] - a[1]).map(([k, v], i) => ({ l: CN[k] || CATN[k] || L('Другое', 'სხვა'), v, c: PAL[i % PAL.length] }));
   const catTot = catIt.reduce((a, x) => a + x.v, 0);
   const pie = `<div class="card"><h3 style="margin:0 0 6px;text-align:center">${L('Категории', 'კატეგორიები')}</h3><div class="vis" style="justify-content:center">${donutT(catIt, money(catTot), L('продажи', 'გაყიდვები'))}<div style="display:flex;flex-direction:column;gap:6px;min-width:170px">${catIt.map((x) => `<div class="row" style="gap:8px"><i style="width:12px;height:12px;border-radius:3px;background:${x.c}"></i><span style="flex:1">${esc(x.l)}</span><b>${money(x.v)}</b> <span class="mut">${shareP(x.v, catTot)}%</span></div>`).join('')}</div></div></div>`;
-  return `<h1 style="margin-bottom:0">${L('Главная', 'მთავარი')}</h1>${periodBar()}
+  return `<h1 style="margin-bottom:0">${L('Главная', 'მთავარი')}</h1>${S.A.siteClosed && S.A.siteClosed.on ? closedCard() : ''}${periodBar()}
   <div class="dtiles">${tile('linear-gradient(135deg,#29B6F6,#0288D1)', money(rev), L('Продажи', 'გაყიდვები'), 'analytics', 'sales')}${tile('linear-gradient(135deg,#66BB6A,#2E7D32)', money(n ? Math.round(rev / n) : 0), L('Средний чек', 'საშუალო ჩეკი'), null, 'avg')}
     ${tile('linear-gradient(135deg,#3949AB,#1A237E)', n, L('Чеков', 'ჩეკები'), 'asales', 'orders')}${tile('linear-gradient(135deg,#FFA726,#EF6C00)', money(pm.cash || 0), L('Наличные', 'ნაღდი'), 'cash', 'cash')}
     ${tile('linear-gradient(135deg,#4DD0C4,#00897B)', money(pm.card || 0), L('Карта (терминал)', 'ბარათი (ტერმინალი)'), null, 'onlinepay')}${tile('linear-gradient(135deg,#B388FF,#6A1B9A)', money(pm.online || 0), L('Онлайн на сайте', 'ონლაინ საიტზე'), 'onlinepay', 'onlinepay')}${tile('linear-gradient(135deg,#33B8F0,#007DB8)', money(chRev('wolt')), 'Wolt', 'settle', 'settle')}${tile('linear-gradient(135deg,#FFD15C,#F2A900)', money(chRev('glovo')), 'Glovo', 'sglovo', 'settle')}${isBoss() && S.A.supD ? tile(S.A.supD.overdue_tetri ? 'linear-gradient(135deg,#EF5350,#B71C1C)' : 'linear-gradient(135deg,#8D6E63,#4E342E)', money(S.A.supD.total_debt_tetri), L('Должны поставщикам', 'მომწოდებლების ვალი') + (S.A.supD.overdue_tetri ? ' · ' + L('просрочено', 'ვადაგადაც.') + ' ' + money(S.A.supD.overdue_tetri) : ''), 'ssup', 'stock') : ''}</div>
@@ -1930,6 +1931,13 @@ function viewCourier() { const dp = S.A.dp;
   <div class="card" style="border-left:5px solid ${dp ? '#C0392B' : '#2F6B3A'}"><div class="row between wrap" style="gap:10px"><b style="font-size:17px">🛵 ${L('Доставка сейчас', 'მიტანა ახლა')}: ${dp ? `<span class="pos-pill bad">⏸ ${L('на паузе', 'შეჩერებულია')}</span>` : `<span class="pos-pill good">✓ ${L('работает', 'მუშაობს')}</span>`}</b>
     ${dp ? `<button class="b by" data-a="dpOn">▶ ${L('Включить доставку', 'მიტანის ჩართვა')}</button>` : `<button class="b bd" data-a="dpOff">⏸ ${L('Поставить доставку на паузу', 'მიტანის შეჩერება')}</button>`}</div>
     <span class="mut" style="font-size:13px">${dp ? L('Причина', 'მიზეზი') + ': ' + esc(dp.reason === 'other' && dp.note ? dp.note : DPR()[dp.reason]) + ' · ' + (dp.until_local ? L('включится сама в', 'თავად ჩაირთვება') + ' ' + dp.until_local : L('пока не включите', 'სანამ არ ჩართავთ')) + '. ' : ''}${L('Нет курьеров, плохая погода, слишком много заказов — поставьте паузу: сайт покажет красивое объявление и будет принимать только самовывоз. Из Telegram: /delivery_off и /delivery_on.', 'კურიერი არ არის, ცუდი ამინდია, ბევრი შეკვეთაა — შეაჩერეთ: საიტი აჩვენებს განცხადებას და მიიღებს მხოლოდ გატანას. Telegram-იდან: /delivery_off და /delivery_on.')}</span></div>`; }
+// ⛔ «Пиццерия временно закрыта» — одна кнопка для владельца/администратора (сайт показывает извинение, заказы не принимаются)
+function closedCard() { const c = S.A.siteClosed; if (!isBoss() || !c) return '';
+  return c.on ? `<div class="card" style="background:#FFEBEE;border:3px solid #B71C1C;gap:8px"><b style="font-size:18px;color:#B71C1C">⛔ ${L('Сайт: пиццерия ВРЕМЕННО ЗАКРЫТА', 'საიტი: პიცერია დროებით დახურულია')}</b>
+    <span>${L('Клиенты видят извинение «закрыто по техническим причинам», заказы с сайта не принимаются.', 'კლიენტები ხედავენ ბოდიშს, შეკვეთები არ მიიღება.')}${c.since ? ' ' + L('С', '') + ' ' + new Date(c.since).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}</span>
+    <button class="b" style="background:#2E7D32;color:#fff;font-size:17px;height:52px" data-a="siteOpen">✅ ${L('Открыть сайт — снова принимать заказы', 'საიტის გახსნა — შეკვეთების მიღება')}</button></div>`
+    : `<div class="row" style="justify-content:flex-end"><button class="b bw sm" style="border:2px solid #B71C1C;color:#B71C1C" data-a="siteClose">⛔ ${L('Временно закрыть сайт (поломка и т.п.)', 'საიტის დროებით დახურვა')}</button></div>`; }
+
 function viewSettings() {
   const st = S.settings; const d = st.delivery; const ch = Object.fromEntries((st.channels || []).map((c) => [c.id, c.commission_bp]));
   const base = (bp) => (bp / 1.18 / 100).toFixed(2).replace(/\.?0+$/, '');
@@ -1939,7 +1947,7 @@ function viewSettings() {
   const nyOn = !(st.site && st.site.ny === false);
   const LK = [['/kassa/', L('Админка (владелец, менеджер)', 'ადმინკა (მფლობელი, მენეჯერი)')], ['/pos/', L('Касса (кассир)', 'სალარო (მოლარე)')], ['/kitchen/', L('Кухня (повар)', 'სამზარეულო (მზარეული)')]];
   const rsc = S.A.rs || {};
-  return `<h1>${L('Настройки', 'პარამეტრები')}</h1>
+  return `<h1>${L('Настройки', 'პარამეტრები')}</h1>${closedCard()}
   <div class="card"><b>📥 ${L('RS.ge — входящие накладные на склад', 'RS.ge — შემოსული ზედნადებები')}</b> ${rsc.configured ? `<span class="pos-pill good">✓ ${L('подключено', 'დაკავშირებულია')} · ${esc(rsc.user || '')}</span>` : `<span class="pos-pill mid">${L('не подключено', 'არ არის დაკავშირებული')}</span>`}
     <div class="mut" style="font-size:13px;margin:4px 0">${L('Нужен «сервисный пользователь» RS.ge (eservices.rs.ge → Настройки → Сервисные пользователи). Логин вида имя:445521016. Пароль хранится на сервере и никому не показывается.', 'საჭიროა RS.ge სერვისის მომხმარებელი. პაროლი ინახება სერვერზე და არავის ეჩვენება.')}</div>
     <div class="row wrap" style="gap:8px"><input class="f" id="rs_su" placeholder="${L('логин:ИНН', 'მომხმარებელი:სკ')}" autocomplete="off" style="flex:1;min-width:180px"><input class="f" id="rs_sp" type="password" placeholder="${L('пароль', 'პაროლი')}" autocomplete="new-password" style="flex:1;min-width:150px">
@@ -3056,6 +3064,10 @@ document.addEventListener('click', (e) => {
     case 'opfGo': { const F = opF(); const f = val('opf_from'), t = val('opf_to'); if (!f || !t || f > t) return toast(L('Проверьте даты', 'შეამოწმეთ თარიღები')); F.from = f; F.to = t; return opfReload(d.k); }
     case 'opfPre': { const F = opF(); const td = todayS(), mo = td.slice(0, 8) + '01';
       const R = { today: [td, td], w: [addDaysS(td, -6), td], m: [mo, td], pm: [(() => { const y = +td.slice(0, 4), mm = +td.slice(5, 7); return mm === 1 ? `${y - 1}-12-01` : `${y}-${String(mm - 1).padStart(2, '0')}-01`; })(), addDaysS(mo, -1)], all: ['2020-01-01', td] }[d.p]; F.from = R[0]; F.to = R[1]; return opfReload(d.k); }
+    case 'siteClose': if (!armed(b) || !confirm(L('Закрыть сайт? Клиенты увидят извинение, заказы с сайта приниматься не будут, пока вы не откроете.', 'დავხუროთ საიტი?'))) return;
+      return run(async () => { S.A.siteClosed = await api('POST', '/api/site/closed', { on: true }); toast('⛔ ' + L('Сайт закрыт', 'საიტი დახურულია')); });
+    case 'siteOpen': if (!confirm(L('Открыть сайт и снова принимать заказы?', 'გავხსნათ საიტი?'))) return;
+      return run(async () => { S.A.siteClosed = await api('POST', '/api/site/closed', { on: false }); toast('✅ ' + L('Сайт открыт — заказы принимаются', 'საიტი გახსნილია')); });
     case 'xPickOpen': { const dd = m.data; dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); dd.pick = +d.k; render(); setTimeout(() => { const L2 = document.querySelector('.ipk'); if (L2) L2.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 40); return; }
     case 'xPickClose': m.data.pick = null; return render();
     case 'xPick': { const dd = m.data; const i = S.A.cat.ingredients.find((x) => x.id === d.id); dd.supplier = val('x_sup'); dd.invoice = val('x_inv'); let k = dd.pick;

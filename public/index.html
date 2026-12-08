@@ -872,7 +872,7 @@ window.PRData = {
       });
       var stop = {}; cat.products.forEach(function (p) { if (!p.in_stock) stop[p.id] = true; });
       var pr = st.promo || {};
-      window.__PR_SETTINGS = st; window.__PR_DP = st.dpause || null;
+      window.__PR_SETTINGS = st; window.__PR_DP = st.dpause || null; window.PR_CLOSED = !!(st.closed && st.closed.on); if (window.PR_CLOSED) setTimeout(window.PR_SHOW_CLOSED, 0);
       document.documentElement.classList.toggle('pr-noapps', !st.apps);
       window.__PR_ADMIN = { theme: 'sand', font: 'montserrat', online: st.online || { on: false }, company: st.company || {}, stop: stop, phone: st.info.phone, wa: st.info.wa, open: st.info.open, close: st.info.close, delivery: st.delivery,
         promo: { on: !!pr.on, pct: Number(pr.pct) || 0, scope: 'list', ids: cat.products.filter(function (p) { return (pr.cats || []).indexOf(p.category_id) >= 0 || (pr.cats || []).indexOf(p.id) >= 0; }).map(function (p) { return p.id; }),
@@ -1478,7 +1478,7 @@ class Component extends DCLogic {
     const etaD = outMs ? new Date(outMs + trav * 60000) : wantMs ? new Date(wantMs) : new Date((T0 || Date.now()) + TT * 60000);
     const etaClock = String(etaD.getHours()).padStart(2, '0') + ':' + String(etaD.getMinutes()).padStart(2, '0');
     const finished = !!LV && (LV.status === 'delivered' || LV.status === 'cancelled');
-    const blocked = (!isOpen && !(this.state.at && WSL.some((x) => x.v === this.state.at))) || offline;
+    const blocked = (!isOpen && !(this.state.at && WSL.some((x) => x.v === this.state.at))) || offline || !!window.PR_CLOSED;
     const LX = { ru: { closedAt: 'Сейчас закрыто · работаем ежедневно', closedLong: 'Сейчас закрыто. Работаем ежедневно %. Корзину можно собрать заранее — заказ отправите, когда откроемся.', closedShort: 'закрыто до', clear: 'Очистить корзину', clearQ: 'Очистить корзину?' }, en: { closedAt: 'Closed now · open daily', closedLong: 'Closed right now. We are open daily %. You can fill your cart in advance and send the order once we open.', closedShort: 'closed till', clear: 'Clear cart', clearQ: 'Clear the cart?' }, ka: { closedAt: 'ახლა დაკეტილია · ვმუშაობთ ყოველდღე', closedLong: 'ახლა დაკეტილი ვართ. ვმუშაობთ ყოველდღე %. კალათის შევსება შეგიძლიათ წინასწარ — შეკვეთას გაგზავნით, როცა გავიხსნებით.', closedShort: 'დაკეტილია', clear: 'კალათის გასუფთავება', clearQ: 'გავასუფთაოთ კალათა?' } }[lang] || {};
     let showBar = false, barLeft = '', barRight = '', barAction = () => {}, barDisabled = false, barStyle = 'background: #2A1D13; color: #FBF5EA;', barPill = 'background: #FDC134; color: #2A1D13;';
     if ((scr === 'home' || scr === 'menu' || scr === 'map') && count > 0) { showBar = true; barLeft = L.cart + ' · ' + count; barRight = fmt(subtotal) + ' →'; barAction = () => go('cart'); }
@@ -1614,5 +1614,29 @@ class Component extends DCLogic {
 })();
 </script>
 <script src="/ny.js" defer></script>
+<script>
+// Временно закрыто (техническая причина): баннер сверху + окно с извинением; заказы не отправляются
+window.PR_SHOW_CLOSED = function () {
+  var l = window.__PR_LANG || (location.pathname.indexOf('/ru') === 0 ? 'ru' : location.pathname.indexOf('/en') === 0 ? 'en' : 'ka');
+  var TX = {
+    ka: { b: 'დროებით დახურულია ტექნიკური მიზეზების გამო', h: 'ბოდიშს გიხდით', p: 'ტექნიკური მიზეზების გამო Pizza Room დროებით დახურულია და შეკვეთებს ვერ ვიღებთ. უკვე ვმუშაობთ, რომ რაც შეიძლება მალე ისევ ცხელი პიცით გაგიმასპინძლდეთ.', s: 'მადლობა გაგებისთვის — მალე შევხვდებით!', ok: 'გასაგებია' },
+    ru: { b: 'Временно закрыто по техническим причинам', h: 'Приносим извинения', p: 'По техническим причинам Pizza Room временно закрыта и не принимает заказы. Мы уже работаем над тем, чтобы как можно скорее снова порадовать вас горячей пиццей.', s: 'Спасибо за понимание — до скорой встречи!', ok: 'Понятно' },
+    en: { b: 'Temporarily closed for technical reasons', h: 'We apologise', p: 'Due to technical reasons Pizza Room is temporarily closed and is not taking orders. We are already working to reopen as soon as possible and serve you hot pizza again.', s: 'Thank you for your understanding — see you soon!', ok: 'Got it' } };
+  var t = TX[l] || TX.ka;
+  if (!document.getElementById('pr-closed-css')) { var cs = document.createElement('style'); cs.id = 'pr-closed-css'; cs.textContent = '.pr-test,.pr-tm,.ny-toast{display:none!important}'; document.head.appendChild(cs); }
+  if (!document.getElementById('pr-closed-bar')) { var b = document.createElement('div'); b.id = 'pr-closed-bar'; b.textContent = '⛔ ' + t.b;
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483600;background:#B71C1C;color:#fff;font:800 14px/1.3 Montserrat,Inter,"Noto Sans Georgian",sans-serif;text-align:center;padding:9px 12px;box-shadow:0 2px 10px rgba(0,0,0,.25);cursor:pointer';
+    b.onclick = window.PR_SHOW_CLOSED; document.body.appendChild(b); document.body.style.paddingTop = '38px'; }
+  if (document.getElementById('pr-closed-dlg')) return;
+  var w = document.createElement('div'); w.id = 'pr-closed-dlg';
+  w.style.cssText = 'position:fixed;inset:0;z-index:2147483601;background:rgba(30,20,10,.62);display:flex;align-items:center;justify-content:center;padding:18px';
+  w.innerHTML = '<div style="max-width:440px;width:100%;background:#FBF5EA;border-radius:24px;padding:28px 24px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.35);font-family:Montserrat,Inter,\'Noto Sans Georgian\',sans-serif;color:#2A1D13">'
+    + '<div style="font-size:54px;line-height:1">🍕</div><h2 style="margin:12px 0 10px;font-size:24px;font-weight:900">' + t.h + '</h2>'
+    + '<p style="margin:0 0 10px;font-size:15px;line-height:1.55;color:#4E3B2A">' + t.p + '</p><p style="margin:0 0 20px;font-size:15px;font-weight:800">' + t.s + '</p>'
+    + '<button style="border:0;border-radius:14px;background:#2A1D13;color:#FDC134;font:800 16px Montserrat,Inter,sans-serif;padding:14px 26px;cursor:pointer">' + t.ok + '</button></div>';
+  w.querySelector('button').onclick = function () { w.remove(); }; w.onclick = function (e) { if (e.target === w) w.remove(); };
+  document.body.appendChild(w);
+};
+</script>
 </body>
 </html>
