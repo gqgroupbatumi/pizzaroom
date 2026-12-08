@@ -1174,6 +1174,14 @@ console.log('\nПоставщики (долги) и банк (выписка)');
   const revS = (sum.rows || []).reduce((a, x) => a + (x.gross_tetri || 0), 0);
   const ins = (await api('GET', `/api/reports/insights?from=${addD(td, -40)}&to=${td}`, null, manager)).data;
   ok(revS > 0 && revS === P.revenue_tetri, 'выручка в «Прибыли» сходится с «Продажами»', [revS, P.revenue_tetri]); }
+{ // НДС по строкам прихода: местные овощи без НДС не идут в зачёт
+  const mo = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 7);
+  const before = (await api('GET', '/api/purchases?month=' + mo, null, manager)).data;
+  await api('POST', '/api/stock/receipt', { supplier: 'შპს სურსათი.ჯი', invoice: 'V-1', lines: [{ ingredient_id: 'mozz', qty: 1000, total_tetri: 11800, vat: true }, { ingredient_id: 'tomato', qty: 1000, total_tetri: 500, vat: false }] }, manager);
+  const P = (await api('GET', '/api/purchases?month=' + mo, null, manager)).data; const doc = P.docs.find((x) => x.invoice === 'V-1');
+  ok(doc && doc.with_vat_tetri === 11800 && doc.no_vat_tetri === 500 && doc.vat_tetri === 1800 && P.no_vat_tetri - before.no_vat_tetri === 500, 'приход: строка без НДС не идёт в зачёт НДС, накладная видна бухгалтеру', doc);
+  const T = (await api('GET', '/api/taxes?month=' + mo, null, manager)).data; const tm = T.file.month === mo ? T.file : T.current;
+  ok(tm && tm.purchases_no_vat_tetri >= 500 && tm.vat_in_tetri === Math.round(tm.purchases_with_vat_tetri * 18 / 118), 'налоги: зачёт НДС только по закупкам с НДС', tm && [tm.purchases_with_vat_tetri, tm.purchases_no_vat_tetri, tm.vat_in_tetri]); }
 console.log('\nАннулирование оплаченного заказа');
 { const t = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
   const r0 = (await api('GET', `/api/reports/insights?from=${t}&to=${t}`, null, ownX)).data.pnl.cur.revenue_tetri;

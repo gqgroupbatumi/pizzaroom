@@ -928,7 +928,7 @@ on('POST', '/api/rsge/waybills/:id/done', 'stock.receipt', async ({ env, me, par
   for (const m of (body.maps || []).slice(0, 200)) if (m && m.name && m.ing) st.push(db(env).stmt('INSERT INTO rs_map (tin, name, ingredient_id, unit) VALUES (?,?,?,?) ON CONFLICT(tin, name) DO UPDATE SET ingredient_id = excluded.ingredient_id, unit = excluded.unit', tin, String(m.name).trim().toLowerCase().slice(0, 200), String(m.ing), String(m.unit || '')));
   await db(env).batch(st); return { ok: true };
 });
-on('GET', '/api/suppliers', 'stock.receipt', async ({ env }) => (await db(env).all('SELECT id, name, phone, items, products, n, last_at FROM suppliers ORDER BY n DESC, name')).map((x) => Object.assign(x, { items: JSON.parse(x.items || '[]'), products: JSON.parse(x.products || '[]') })));
+on('GET', '/api/suppliers', 'stock.receipt', async ({ env }) => (await db(env).all('SELECT id, name, phone, items, products, vat, n, last_at FROM suppliers ORDER BY n DESC, name')).map((x) => Object.assign(x, { items: JSON.parse(x.items || '[]'), products: JSON.parse(x.products || '[]') })));
 on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
   const lines = body.lines || [{ ingredient_id: body.ingredient_id, qty: body.qty, cost_per_1000_tetri: body.cost_per_1000_tetri }];
   if (!lines.length) fail(400, 'empty', 'Добавьте хотя бы одну строку');
@@ -943,7 +943,7 @@ on('POST', '/api/stock/receipt', 'stock.receipt', async ({ env, me, body }) => {
     if (lineCost < 0) fail(400, 'bad_cost', 'Сумма не может быть отрицательной');
     const have = Math.max(0, ing.qty);
     const newCost = have + qty > 0 ? Math.round((have * ing.cost_per_1000_tetri / 1000 + lineCost) * 1000 / (have + qty)) : ing.cost_per_1000_tetri;
-    stmts.push(db(env).stmt('INSERT INTO stock_moves (ingredient_id, delta, kind, reason, staff_id, cost_tetri) VALUES (?,?,?,?,?,?)', ing.id, qty, 'receipt', [supplier, invoice].filter(Boolean).join(' · ') || null, me.id, lineCost));
+    stmts.push(db(env).stmt('INSERT INTO stock_moves (ingredient_id, delta, kind, reason, staff_id, cost_tetri, vat, supplier, invoice) VALUES (?,?,?,?,?,?,?,?,?)', ing.id, qty, 'receipt', [supplier, invoice].filter(Boolean).join(' · ') || null, me.id, lineCost, l.vat === false || l.vat === 0 ? 0 : 1, supplier, invoice));
     stmts.push(db(env).stmt('UPDATE ingredients SET cost_per_1000_tetri = ? WHERE id = ?', newCost, ing.id));
     total += lineCost; out.push({ ingredient_id: ing.id, name: ing.name, qty, cost_tetri: lineCost, old_cost_per_1000: ing.cost_per_1000_tetri, new_cost_per_1000: newCost });
   }
@@ -2544,7 +2544,7 @@ async function supSummary(env) {
     const lastPay = pays.length ? pays[pays.length - 1].date : null, lastBill = bills.length ? bills[bills.length - 1].date : null;
     const per = SUP_TERMS[x.terms || 'flex'] ?? null; let next = null;
     if (debt > 0 && per && oldest) { const base = lastPay && lastPay > oldest ? lastPay : oldest; next = addDays(base, per); }
-    return { id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, products: (() => { try { return JSON.parse(x.products || '[]'); } catch (e) { return []; } })(), items: (() => { try { return JSON.parse(x.items || '[]'); } catch (e) { return []; } })(), billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
+    return { id: x.id, name: x.name, phone: x.phone, tin: x.tin, iban: x.iban, terms: x.terms || 'flex', note: x.note, active: x.active !== 0, vat: x.vat !== 0, products: (() => { try { return JSON.parse(x.products || '[]'); } catch (e) { return []; } })(), items: (() => { try { return JSON.parse(x.items || '[]'); } catch (e) { return []; } })(), billed_tetri: billed, paid_tetri: paid, debt_tetri: debt,
       last_bill: lastBill, last_pay: lastPay, oldest_unpaid: debt > 0 ? oldest : null, next_due: next, overdue: !!(next && next < today), days_left: next ? dayDiff(today, next) - 1 : null, docs: my.length };
   }).sort((a, b) => b.debt_tetri - a.debt_tetri || (b.last_bill || '').localeCompare(a.last_bill || ''));
   const debt = list.reduce((a, x) => a + Math.max(0, x.debt_tetri), 0);
@@ -2565,6 +2565,7 @@ on('POST', '/api/sup/save', 'payroll.manage', async ({ env, me, body }) => {
   const dup = (await D.all('SELECT id, name FROM suppliers')).find((x) => x.id !== id && normName(x.name) === normName(name)); if (dup) fail(400, 'dup', 'Такой поставщик уже есть: ' + dup.name);
   if (id) await D.run('UPDATE suppliers SET name = ?, phone = ?, tin = ?, iban = ?, terms = ?, note = ?, active = ? WHERE id = ?', name, phone, tin, iban, terms, note, body.active === false ? 0 : 1, id);
   else id = (await D.run('INSERT INTO suppliers (name, phone, tin, iban, terms, note, items, n) VALUES (?,?,?,?,?,?,?,0)', name, phone, tin, iban, terms, note, '[]')).last_row_id;
+  if (body.vat != null) await D.run('UPDATE suppliers SET vat = ? WHERE id = ?', body.vat ? 1 : 0, id);
   if (Array.isArray(body.items)) { const all = new Set((await D.all('SELECT id FROM ingredients')).map((x) => x.id)); await D.run('UPDATE suppliers SET items = ? WHERE id = ?', JSON.stringify([...new Set(body.items.filter((x) => all.has(x)))].slice(0, 80)), id); }
   await audit(env, me.id, 'supplier.save', 'supplier', id, { name, terms, tin }); return { id };
 });
@@ -2770,7 +2771,7 @@ async function pnlRange(env, from, to, opts = {}) {
   const mealsP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'writeoff' AND o.meal IS NOT NULL AND COALESCE(o.is_test, 0) = 0 AND ${DT('sm.created_at')} BETWEEN ? AND ?`, from, to);
   // аннулированные после оплаты заказы: из выручки ушли, но продукты на них уже потрачены — это потери, как списание
   const voidP = D.one(`SELECT COALESCE(SUM(sm.cost_tetri),0) AS c FROM stock_moves sm JOIN voids v ON v.order_id = sm.order_id JOIN orders o ON o.id = sm.order_id WHERE sm.kind = 'sale' AND COALESCE(o.is_test, 0) = 0 AND ${DT('v.created_at')} BETWEEN ? AND ?`, from, to).catch(() => ({ c: 0 }));
-  const buyP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c FROM stock_moves WHERE kind = 'receipt' AND delta > 0 AND ${DT('created_at')} BETWEEN ? AND ?`, from, to); // закупки продуктов (приход на склад)
+  const buyP = D.one(`SELECT COALESCE(SUM(cost_tetri),0) AS c, COALESCE(SUM(CASE WHEN COALESCE(vat, 1) = 1 THEN cost_tetri ELSE 0 END),0) AS cv FROM stock_moves WHERE kind = 'receipt' AND delta > 0 AND ${DT('created_at')} BETWEEN ? AND ?`, from, to); // закупки: всего и с НДС (местные овощи и т.п. бывают без НДС) // закупки продуктов (приход на склад)
   const exP = D.all(`SELECT category, SUM(amount_tetri) AS gross, SUM(CASE WHEN vat_included = 1 THEN amount_tetri ELSE 0 END) AS with_vat FROM expenses WHERE deleted = 0 AND recurring_id IS NULL AND date BETWEEN ? AND ? AND date >= ? GROUP BY category`, from, to, startDay);
   // ежемесячные (аренда и т.п.) делим по дням месяца — иначе 1-го числа вся аренда падает на один день
   const recP = D.all(`SELECT category, amount_tetri, vat_included, substr(date,1,7) AS mo FROM expenses WHERE deleted = 0 AND recurring_id IS NOT NULL AND substr(date,1,7) BETWEEN substr(?,1,7) AND substr(?,1,7)`, from, to);
@@ -2800,8 +2801,8 @@ async function pnlRange(env, from, to, opts = {}) {
       contribution_tetri: c.total_tetri - vat - cogs - fees, avg_check_tetri: c.orders ? Math.round(c.total_tetri / c.orders) : 0 };
   });
   const sum = (k) => channels.reduce((a, c) => a + c[k], 0);
-  const meals = noVat((await mealsP).c); const inv = noVat((await invP).c); const voidCost = noVat((await voidP).c); const waste = Math.max(0, noVat(wasteRow.c) - meals) + voidCost; const buy = (await buyP).c; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
-  const buyVat = buy && T.vatPayer ? Math.round(buy * vatK) : 0; const prodNet = null; // прибыль считаем по проданному: себестоимость проданных пицц и напитков по рецептам (+ списания), а не по закупкам — закупка идёт на склад
+  const meals = noVat((await mealsP).c); const inv = noVat((await invP).c); const voidCost = noVat((await voidP).c); const waste = Math.max(0, noVat(wasteRow.c) - meals) + voidCost; const buyR = await buyP; const buy = buyR.c; const buyWithVat = buyR.cv; // если закупки за период внесены — продукты считаем по закупкам (списания уже внутри), иначе по рецептам
+  const buyVat = buyWithVat && T.vatPayer ? Math.round(buyWithVat * vatK) : 0; const prodNet = null; // прибыль считаем по проданному: себестоимость проданных пицц и напитков по рецептам (+ списания), а не по закупкам — закупка идёт на склад
   // зарплаты: месячные начисления пропорционально дням периода в каждом месяце
   const prT = { gross: 0, net: 0, income_tax: 0, pension_emp: 0, pension_er: 0, employer_cost: 0, to_pay: 0, advances: 0, pool: 0 };
   for (const [i, mo] of months.entries()) {
@@ -2835,7 +2836,7 @@ async function pnlRange(env, from, to, opts = {}) {
   if (ebit < 0) { const be = breakevenNet ? (breakevenNet / (1 - vatK) / 100 / fullDays).toFixed(0) : '—'; F.push(['bad', `Период в минусе на ${(ebit / -100).toFixed(2)} ₾. Для безубыточности нужно ≈${be} ₾ продаж в день.`, `პერიოდი მინუსშია ${(ebit / -100).toFixed(2)} ₾-ით. უზარალობისთვის საჭიროა ≈${be} ₾ გაყიდვა დღეში.`, 'loss']); }
   const partial = to > today && from <= today;
   return { from, to, days_in_period: days, vat_payer: !!T.vatPayer, channels, totals: { orders: sum('orders'), revenue_tetri: rev, vat_tetri: sum('vat_tetri'), net_revenue_tetri: netRev, cogs_tetri: cogs, waste_tetri: waste, meals_tetri: meals, inventory_tetri: inv,
-      purchases_tetri: buy, purchases_vat_in_tetri: buyVat, products_mode: 'recipes', void_cost_tetri: voidCost,
+      purchases_tetri: buy, purchases_with_vat_tetri: buyWithVat, purchases_vat_in_tetri: buyVat, products_mode: 'recipes', void_cost_tetri: voidCost,
       cogs_gross_tetri: Math.max(cogs, cogsGross), vat_in_cogs_tetri: Math.max(0, cogsGross - cogs), vat_in_exp_tetri: expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
       vat_payable_tetri: sum('vat_tetri') - Math.max(0, cogsGross - cogs) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0), vat_budget_tetri: sum('vat_tetri') - (buy && T.vatPayer ? Math.round(buy * vatK) : 0) - expenses.reduce((a, e) => a + (e.vat_in_tetri || 0), 0),
       platform_fees_tetri: fees, bank_fees_tetri: bankFees, bank_fees: BF, fees_wolt_tetri: (channels.find((c) => c.channel === 'wolt') || {}).platform_fees_tetri || 0, fees_glovo_tetri: (channels.find((c) => c.channel === 'glovo') || {}).platform_fees_tetri || 0, gross_profit_tetri: gross, labor_tetri: labor, expenses_tetri: expNet, profit_tetri: ebit, pizzas, avg_check_tetri: sum('orders') ? Math.round(rev / sum('orders')) : 0,
@@ -2851,17 +2852,29 @@ async function taxMonth(env, month) {
   const S = await getSettings(env); const T = S.tax; const vatK = T.vatPayer ? T.vat / (100 + T.vat) : 0;
   const md = String(monthDays(month)).padStart(2, '0'); const today = tbDate();
   const [P, PR] = await Promise.all([pnlRange(env, `${month}-01`, `${month}-${md}`), payroll(env, month).catch(() => null)]); const t = P.totals, pr = PR ? PR.totals : (P.payroll || {});
-  const vatOut = t.vat_tetri || 0, buy = t.purchases_tetri || 0, vatIn = T.vatPayer ? Math.round(buy * vatK) : 0, vatPow = t.vat_in_exp_tetri || 0;
+  const vatOut = t.vat_tetri || 0, buy = t.purchases_tetri || 0, buyV = t.purchases_with_vat_tetri != null ? t.purchases_with_vat_tetri : buy, vatIn = T.vatPayer ? Math.round(buyV * vatK) : 0, vatPow = t.vat_in_exp_tetri || 0;
   const vatDue = vatOut - vatIn - vatPow;
   const income = Math.round(pr.income_tax || 0), pension = Math.round((pr.pension_emp || 0) + (pr.pension_er || 0));
   const due = taxDue(month); const total = Math.max(0, vatDue) + income + pension;
   return { month, due_date: due, days_left: dayDiff(today, due) - 1, closed: `${month}-${md}` < today, vat_payer: !!T.vatPayer, vat_rate: T.vat,
-    revenue_tetri: t.revenue_tetri || 0, vat_out_tetri: vatOut, purchases_tetri: buy, vat_in_tetri: vatIn, vat_in_power_tetri: vatPow, vat_due_tetri: vatDue, vat_by_sold_tetri: t.vat_payable_tetri,
+    revenue_tetri: t.revenue_tetri || 0, vat_out_tetri: vatOut, purchases_tetri: buy, purchases_with_vat_tetri: buyV, purchases_no_vat_tetri: buy - buyV, vat_in_tetri: vatIn, vat_in_power_tetri: vatPow, vat_due_tetri: vatDue, vat_by_sold_tetri: t.vat_payable_tetri,
     salary_gross_tetri: Math.round(pr.gross || 0), income_tax_tetri: income, pension_emp_tetri: Math.round(pr.pension_emp || 0), pension_er_tetri: Math.round(pr.pension_er || 0), pension_tetri: pension,
     pension_deductible: T.pensionDeductible !== false, income_rate: T.income, pension_rate: T.pensionEmp, net_tetri: Math.round(pr.net || 0),
     people: PR ? PR.people.filter((x) => x.gross > 0).map((x) => ({ name: x.name, position: x.position, gross: x.gross, pension: x.pension_emp + (x.pension_er || 0), income_tax: x.income_tax, net: x.net })) : [],
     total_tetri: total, profit_tax_note: true, paid: await db(env).all(`SELECT date, -amount_tetri AS amount_tetri, partner, descr FROM bank_tx WHERE kind = 'tax' AND month = ? ORDER BY date`, month).catch(() => []) };
 }
+// закупки за месяц для бухгалтера: каждая накладная — поставщик, №, дата, сумма с НДС / без НДС, НДС к зачёту
+on('GET', '/api/purchases', 'payroll.manage', async ({ env, url }) => {
+  const mo = monthOf(url.searchParams.get('month') || tbDate()); const S = await getSettings(env); const vatK = S.tax && S.tax.vatPayer ? S.tax.vat / (100 + S.tax.vat) : 0;
+  const rows = await db(env).all(`SELECT m.id, date(datetime(m.created_at, '+4 hours')) AS d, m.supplier, m.invoice, m.reason, COALESCE(m.vat, 1) AS vat, m.cost_tetri, m.delta, i.name, i.unit FROM stock_moves m JOIN ingredients i ON i.id = m.ingredient_id
+    WHERE m.kind = 'receipt' AND m.delta > 0 AND strftime('%Y-%m', datetime(m.created_at, '+4 hours')) = ? ORDER BY m.created_at, m.id`, mo);
+  const docs = {}; for (const r of rows) { const sup = r.supplier || (r.reason || '').split(' · ')[0] || '—'; const inv = r.invoice || ((r.reason || '').split(' · ')[1] || '');
+    const k = r.d + '|' + sup + '|' + inv; const d = docs[k] || (docs[k] = { date: r.d, supplier: sup, invoice: inv, with_vat_tetri: 0, no_vat_tetri: 0, lines: [] });
+    if (r.vat) d.with_vat_tetri += r.cost_tetri; else d.no_vat_tetri += r.cost_tetri; d.lines.push({ name: r.name, qty: r.delta, unit: r.unit, cost_tetri: r.cost_tetri, vat: !!r.vat }); }
+  const list = Object.values(docs).map((d) => Object.assign(d, { total_tetri: d.with_vat_tetri + d.no_vat_tetri, vat_tetri: Math.round(d.with_vat_tetri * vatK) }));
+  const T = (k) => list.reduce((a, d) => a + d[k], 0);
+  return { month: mo, docs: list, total_tetri: T('total_tetri'), with_vat_tetri: T('with_vat_tetri'), no_vat_tetri: T('no_vat_tetri'), vat_tetri: Math.round(T('with_vat_tetri') * vatK) };
+});
 on('GET', '/api/taxes', 'payroll.manage', async ({ env, url }) => {
   const today = tbDate(); const cur = today.slice(0, 7); const [cy, cm] = cur.split('-').map(Number); const prev = cm === 1 ? `${cy - 1}-12` : `${cy}-${String(cm - 1).padStart(2, '0')}`;
   const m = url.searchParams.get('month'); const month = m && /^\d{4}-\d{2}$/.test(m) ? m : prev;
@@ -3656,7 +3669,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm106';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm107';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4586,6 +4599,12 @@ async function migrate(env) {
       await audit(env, null, 'supplier.import', 'supplier', null, { removed, kept_with_docs: keepIds.length, imported: SUP_IMPORT.length, rep }).catch(() => {});
       await D.run(`INSERT INTO settings (key, value) VALUES ('sup_import_v1', ?) ON CONFLICT(key) DO NOTHING`, JSON.stringify({ removed, imported: SUP_IMPORT.length }));
     }
+  }
+  { // 08.12.2026: НДС по строкам прихода (местные овощи — без НДС), поставщик/накладная в движениях; у поставщика — «цены с НДС» по умолчанию
+    for (const c of ['vat INTEGER', 'supplier TEXT', 'invoice TEXT']) await D.run('ALTER TABLE stock_moves ADD COLUMN ' + c).catch(() => {});
+    await D.run('ALTER TABLE suppliers ADD COLUMN vat INTEGER NOT NULL DEFAULT 1').catch(() => {});
+    if (!(await D.one(`SELECT value FROM settings WHERE key = 'sup_vat_v1'`))) { for (const x of await D.all('SELECT id, name FROM suppliers')) if (/სურსათი/.test(x.name)) await D.run('UPDATE suppliers SET vat = 0 WHERE id = ?', x.id);
+      await D.run(`INSERT INTO settings (key, value) VALUES ('sup_vat_v1', '1') ON CONFLICT(key) DO NOTHING`); }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
