@@ -58,7 +58,7 @@ a{color:#392719}a:hover{color:#5C4632}
 #boot{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#E3CDA8}#boot img{height:90px;animation:pr 1.2s ease-in-out infinite alternate}@keyframes pr{from{opacity:.5}to{opacity:1}}
 .pr-map{width:100%;height:100%;min-height:300px}
 .pr-map{background:#E6CC9C!important}
-.pr-map .leaflet-tile-pane{filter:url(#prduo)}
+.pr-map.leaflet-container{background:#7A5C40}.pr-map .leaflet-tile-pane{opacity:0;transition:opacity .4s;filter:grayscale(1) brightness(.55) contrast(7) sepia(1) saturate(2.6) hue-rotate(-9deg)}.pr-map.pr-map-ok.leaflet-container{background:#FFC88A}.pr-map.pr-map-ok .leaflet-tile-pane{opacity:.55}
 .pr-map .leaflet-control-attribution{font-size:9px;background:rgba(42,29,19,.7);color:#E6CC9C}.pr-map .leaflet-control-attribution a{color:#FFC32B}
 .pr-pin{display:flex;flex-direction:column;align-items:center}
 .pr-pin .pr-pin-in{width:46px;height:46px;border-radius:999px;background:#FFC32B;border:3px solid #392719;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(42,29,19,.35);overflow:hidden}
@@ -74,7 +74,7 @@ a{color:#392719}a:hover{color:#5C4632}
 .pr-map{border-radius:22px}
 .pr-me div{animation:prpulse 1.6s ease-out infinite}
 @keyframes prpulse{0%{box-shadow:0 0 0 0 rgba(47,107,58,.45)}100%{box-shadow:0 0 0 16px rgba(47,107,58,0)}}
-.leaflet-control-zoom a{background:#FBF5EA!important;color:#392719!important;border-color:#E3D3B6!important}
+.leaflet-control-zoom{border:2px solid #FFC32B!important;border-radius:12px!important;overflow:hidden;box-shadow:none!important}.leaflet-control-zoom a{background:#392719!important;color:#FFC32B!important;border-color:rgba(255,195,43,.4)!important;width:40px!important;height:40px!important;line-height:40px!important;font-size:22px!important}
 /* ── главный блок с логотипом ── */
 .pr-hero-card{height:300px;background:radial-gradient(120% 90% at 85% 60%,#3a322b 0%,#221c17 70%)!important}
 .pr-hero-pizza{position:absolute;right:-70px;top:50%;transform:translateY(-50%);width:300px;height:300px;object-fit:cover;border-radius:50%;box-shadow:0 20px 50px rgba(0,0,0,.55);-webkit-mask-image:radial-gradient(circle,#000 66%,transparent 70%);mask-image:radial-gradient(circle,#000 66%,transparent 70%)}
@@ -1015,7 +1015,7 @@ window.PRMap = {
         if (!m) {
           var el = document.createElement('div'); el.className = 'pr-map';
           var map = L.map(el, { zoomControl: true, attributionControl: true, scrollWheelZoom: false }).setView(self.PIZZA, 14);
-          window.PR_DUO(el); L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(map);
+          window.PR_DUO(el); var tl = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }); var okMap = function () { el.classList.add('pr-map-ok'); }; tl.on('load', okMap); tl.on('tileload', okMap); tl.addTo(map);
           L.marker(self.PIZZA, { icon: self.pizzaIcon(), zIndexOffset: 1000 }).addTo(map);
           m = self.maps[kind] = { el: el, map: map, layer: L.layerGroup().addTo(map), key: '' };
         }
