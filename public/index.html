@@ -42,7 +42,7 @@ function send(){if(!Q.length)return;var b=JSON.stringify({vid:v,isNew:isNew,ref:
 window.PR_EV=function(k,key){if(/[?&]admin=/.test(location.search))return;Q.push([k,key||null]);clearTimeout(t);t=setTimeout(send,k==='order'?0:4000);};
 addEventListener('pagehide',send);document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')send();});}catch(e){}})();</script>
 <script>window.__PR_SEO=(function(){var T={"ka": {"t": "პიცა ბათუმში მიტანით — Pizza Room · Пицца в Батуми · Pizza Batumi", "d": "Pizza Room — ცხელი იტალიური პიცა ბათუმში 2017 წლიდან. შეუკვეთეთ ონლაინ: მიტანა ბათუმში 35–40 წუთში ან წაღება Batumi Mall-დან. Пицца в Батуми с доставкой. Pizza delivery Batumi.", "u": "https://pizzaroom.ge/", "o": "ka_GE"}, "ru": {"t": "Пицца в Батуми с доставкой — Pizza Room, Batumi Mall", "d": "Pizza Room — горячая итальянская пицца в Батуми с 2017 года. Закажите онлайн: доставка пиццы по Батуми за 35–40 минут или самовывоз из Batumi Mall. Пицца 33 см от 25 ₾, комбо, напитки.", "u": "https://pizzaroom.ge/ru/", "o": "ru_RU"}, "en": {"t": "Pizza delivery in Batumi — Pizza Room, Batumi Mall", "d": "Pizza Room — hot Italian pizza in Batumi since 2017. Order online: pizza delivery across Batumi in 35–40 minutes or pick up at Batumi Mall. 33 cm pizza from 25 GEL, combos, drinks.", "u": "https://pizzaroom.ge/en/", "o": "en_US"}},last="";function set(id,attr,v){var e=document.getElementById(id);if(e)e.setAttribute(attr,v);}return function(l){if(!T[l]||l===last)return;last=l;var x=T[l];document.documentElement.lang=l;document.title=x.t;var m=document.querySelector('meta[name="description"]');if(m)m.setAttribute("content",x.d);};})();</script>
-<meta name="theme-color" content="#E3CDA8">
+<meta name="theme-color" content="#2D1E16">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/icon-v2-192.png">
 <link rel="preload" as="image" href="/img/hero-square-720.webp">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -985,7 +985,7 @@ window.PRData = {
       var pr = st.promo || {};
       window.__PR_SETTINGS = st; window.__PR_DP = st.dpause || null; window.PR_CLOSED = !!(st.closed && st.closed.on); if (window.PR_CLOSED) setTimeout(window.PR_SHOW_CLOSED, 0);
       document.documentElement.classList.toggle('pr-noapps', !st.apps);
-      window.__PR_ADMIN = { theme: 'sand', font: 'montserrat', online: st.online || { on: false }, company: st.company || {}, stop: stop, phone: st.info.phone, wa: st.info.wa, open: st.info.open, close: st.info.close, delivery: st.delivery,
+      window.__PR_ADMIN = { theme: 'choco', font: 'montserrat', online: st.online || { on: false }, company: st.company || {}, stop: stop, phone: st.info.phone, wa: st.info.wa, open: st.info.open, close: st.info.close, delivery: st.delivery,
         promo: { on: !!pr.on, pct: Number(pr.pct) || 0, scope: 'list', ids: cat.products.filter(function (p) { return (pr.cats || []).indexOf(p.category_id) >= 0 || (pr.cats || []).indexOf(p.id) >= 0; }).map(function (p) { return p.id; }),
           holiday: 'custom', from: pr.from ? pr.from.slice(8, 10) + '.' + pr.from.slice(5, 7) : '', to: pr.to ? pr.to.slice(8, 10) + '.' + pr.to.slice(5, 7) : '', strip: false, popup: pr.banner !== false, title_ru: pr.title_ru, title_en: pr.title_en, title_ka: pr.title_ka } };
     });
@@ -1424,7 +1424,7 @@ class Component extends DCLogic {
   flash(text) { clearTimeout(this._t); this.setState({ toast: text }); this._t = setTimeout(() => this.setState({ toast: '' }), 1400); }
   renderVals() {
     const THEMES = { brown: ['#EADBC2','#DCC7A5','#D9C4A2','#F5EBD8','#EFE2CB'], cream: ['#FBF6EC','#EFE4D0','#E6DAC4','#FFFFFF','#F5EDDD'], white: ['#FFFFFF','#F1ECE4','#EAE3D8','#FFFFFF','#F7F3EC'], sand: ['#E3CDA8','#D4BA8E','#CDB289','#F3E6CB','#EBDAB9'], warm: ['#EFE5D3','#E2D5BD','#DDD0B8','#EFE5D3','#EFE5D3'], choco: ['#EFE5D3','#E2D5BD','#DDD0B8','#2D1E16','#EFE5D3'], butter: ['#FFF3D1','#F7E2A6','#F0DDA8','#FFFAE8','#FBEBBD'], caramel: ['#D9B98C','#C9A574','#C4A06E','#E8CFA8','#E0C399'] };
-    const thKey = ((k) => (THEMES[k] ? k : 'brown'))((() => { try { return new URLSearchParams(location.search).get('theme'); } catch (e) { return ''; } })() || ((this.state.admin || {}).theme) || 'sand'); const th = THEMES[thKey];
+    const thKey = ((k) => (THEMES[k] ? k : 'brown'))((() => { try { return new URLSearchParams(location.search).get('theme'); } catch (e) { return ''; } })() || ((this.state.admin || {}).theme) || 'choco'); const th = THEMES[thKey];
     const FONTS = { montserrat: "'Montserrat'", inter: "'Inter Tight'", rubik: "'Rubik'", nunito: "'Nunito'" };
     const TH = { key: thKey, hd: thKey === 'choco' ? 'dark' : 'light', logo: thKey === 'choco' ? '/logo-light.png' : '/img/logo-dark.png', bg: th[0], pill: th[1], line: th[2], head: th[3], nav: th[4], hf: FONTS[((this.state.admin || {}).font) || 'montserrat'] || FONTS.montserrat };
     const lang = this.state.lang || this.props.lang || 'ru';
