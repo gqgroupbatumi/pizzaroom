@@ -338,6 +338,11 @@ document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&
 setTimeout(function(){if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;var bar=document.querySelector('.pr-bar button>span:last-child');pop(bar,[{transform:'scale(1)'},{transform:'scale(1.14)'},{transform:'scale(1)'}]);
 if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var i=0;i<all.length;i++)if(all[i].getAttribute('aria-label')===nm){var st=all[i].parentNode.querySelector('.pr-step');pop(st,[{transform:'scale(.86)',opacity:.4},{transform:'scale(1)',opacity:1}]);break}}},60)},true)})();</script>
 <style id="pr-v3">
+.pr-xtra{display:flex;flex-direction:column;gap:8px;padding-top:4px}.pr-xtra-r{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pr-xtra button{border:0;cursor:pointer;background:#F8F2E6;border-radius:16px;padding:8px 10px 8px 8px;display:flex;align-items:center;gap:8px;text-align:left;min-width:0;font-family:Inter,'Noto Sans Georgian',sans-serif;color:#392719}
+.pr-xtra img{width:40px;height:40px;border-radius:10px;object-fit:cover;flex-shrink:0}.pr-xtra span{display:flex;flex-direction:column;min-width:0;flex:1}
+.pr-xtra b{font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pr-xtra i{font-style:normal;font-size:13px;font-weight:800}
+.pr-xtra em{font-style:normal;font-weight:800;font-size:12px;background:#FFC32B;border-radius:999px;padding:3px 8px;flex-shrink:0}
 .pr-root{--ink:#392719;--y:#FFC32B}
 .pr-root[data-th="warm"],.pr-root[data-th="choco"]{--ink2:#4A382C;--ink3:#7B6857}
 .pr-root[data-th="warm"] .pr-head,.pr-root[data-th="choco"] .pr-head,.pr-root[data-th="warm"] .pr-msticky,.pr-root[data-th="choco"] .pr-msticky,.pr-root[data-th="warm"] .pr-tabs,.pr-root[data-th="choco"] .pr-tabs{box-shadow:none}
@@ -629,6 +634,13 @@ if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var 
               </sc-for>
             </div><button class="pr-upsa" onClick="{{upsR}}" aria-label="›">›</button></div>
           </div>
+        </sc-if>
+        <sc-if value="{{extraOn}}" hint-placeholder-val="{{false}}">
+          <div class="pr-xtra"><span style="font-weight: 800">{{extraTitle}}</span><div class="pr-xtra-r">
+            <sc-for list="{{extras}}" as="x" hint-placeholder-count="2">
+              <button onClick="{{x.add}}" style="{{x.st}}"><img src="{{x.img}}" alt=""><span><b>{{x.name}}</b><i>+ {{x.price}}</i></span><sc-if value="{{x.inCart}}" hint-placeholder-val="{{false}}"><em>×{{x.q}}</em></sc-if></button>
+            </sc-for>
+          </div></div>
         </sc-if>
         <sc-if value="{{hasItems}}" hint-placeholder-val="{{true}}">
           <button onClick="{{goMenu}}" style="border: 1px dashed #A8916C; background: transparent; cursor: pointer; height: 48px; border-radius: 14px; font: 700 15px Inter, 'Noto Sans Georgian', sans-serif; color: #392719">+ {{L.backToMenu}}</button>
@@ -1654,11 +1666,12 @@ class Component extends DCLogic {
       },
       ageNoteOn: !soonCat && !!catOf(tag).age18,
       upsellOn: count > 0,
+      extraOn: count > 0 && MENU.some((m) => m.tags[0] === 'extras' && !m.stopped), extraTitle: ({ ru: 'Пакет или салфетка?', en: 'Bag or wet wipe?', ka: 'პარკი ან ხელსახოცი?' })[lang], extras: MENU.filter((m) => m.tags[0] === 'extras' && !m.stopped).map((m) => ({ name: m.n[lang][0], price: fmt(priceOf(m)), img: m.img, q: qty[m.id] || 0, inCart: (qty[m.id] || 0) > 0, st: (qty[m.id] || 0) > 0 ? 'box-shadow: inset 0 0 0 2px #FFC32B;' : '', add: () => addOne(m, 1) })),
       upsell: MENU.filter((m) => m.tags.some((t) => drinkCats.indexOf(t) >= 0 || t === 'beer') && !m.stopped).map((m) => ({ name: m.n[lang][0] + (m.size ? ' ' + window.PR_SZ(m.size, lang) : ''), price: fmt(priceOf(m)), img: m.img, q: qty[m.id] || 0, inCart: (qty[m.id] || 0) > 0, add: () => { const e = document.querySelector('.pr-ups'); if (e) window.__upsKeep = { x: e.scrollLeft, y: e.getBoundingClientRect().top }; addOne(m, 1); } })), upsL: () => { const e = document.querySelector('.pr-ups'); if (e) e.scrollBy({ left: -e.clientWidth * 0.8, behavior: 'smooth' }); }, upsR: () => { const e = document.querySelector('.pr-ups'); if (e) e.scrollBy({ left: e.clientWidth * 0.8, behavior: 'smooth' }); },
       ageAsk: !!this.state.ageAsk,
       ageYes: () => { const a = this.state.ageAsk; this.setState({ adult: true, ageAsk: null }); const m = byId[a.id]; if (m) { setQty(m.id, a.n); this.flash(m.n[lang][0] + ' — ' + L.added); } },
       ageNo: () => this.setState({ ageAsk: null }),
-      tags: (() => { const CS = (window.__PR_CATS || []); const lab = (c) => [c.id, (c['name_' + lang] || c.name_ru) + (c.soon ? ' · ' + L.soonBadge : '') + (c.age18 ? ' · 18+' : '')]; return [].concat(CS.filter((c) => c.id === 'pizza').map(lab), (window.__PR_COMBOS || []).some((c) => c.grp !== 'party') ? [['__combo', COMBO_L]] : [], (window.__PR_COMBOS || []).some((c) => c.grp === 'party') ? [['__party', PARTY_L]] : [], CS.filter((c) => c.id !== 'pizza' && !c.soon).map(lab), CS.filter((c) => c.soon).map(lab)); })().map(([k, label]) => ({ label, k, style: k === tag ? on : chipOff, pick: () => this.setState({ tag: k }) })),
+      tags: (() => { const CS = (window.__PR_CATS || []); const lab = (c) => [c.id, (c['name_' + lang] || c.name_ru) + (c.soon ? ' · ' + L.soonBadge : '') + (c.age18 ? ' · 18+' : '')]; return [].concat(CS.filter((c) => c.id === 'pizza').map(lab), (window.__PR_COMBOS || []).some((c) => c.grp !== 'party') ? [['__combo', COMBO_L]] : [], (window.__PR_COMBOS || []).some((c) => c.grp === 'party') ? [['__party', PARTY_L]] : [], CS.filter((c) => c.id !== 'pizza' && c.id !== 'extras' && !c.soon).map(lab), CS.filter((c) => c.soon).map(lab)); })().map(([k, label]) => ({ label, k, style: k === tag ? on : chipOff, pick: () => this.setState({ tag: k }) })),
       onSearch: (ev) => this.setState({ q: ev.target.value }),
       reviewSlots: [1, 2, 3].map(() => ({ text: L.reviewSlot })),
       lines, hasItems: count > 0, cartEmpty: count === 0, count,
