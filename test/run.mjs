@@ -1012,6 +1012,21 @@ console.log('\n— Онлайн-оплата картой (банк — загл
     FL[ref].st = 'approved'; await api('POST', '/api/pay/cb?ref=' + ref, {});
     ok((await api('GET', '/api/public/order/' + r.data.token)).data.pay === 'paid', 'Flitt: оплата подтверждена');
     ok((await api('POST', `/api/orders/${r.data.id}/cancel`, { reason: 'Тест Flitt' }, cz)).status === 200 && FL[ref].st === 'reversed' && FL[ref].rev === String(r.data.total_tetri), 'Flitt: при отмене деньги вернулись автоматически');
+    { // повторный callback банка не создаёт второй оплаты и второго уведомления
+      CLIENT_IP = '198.51.100.82'; const r2 = await api('POST', '/api/public/order', Object.assign({}, base, { phone: '+995 555 31 31 31' })); const rf2 = Object.keys(FL).pop();
+      FL[rf2].st = 'approved'; await api('POST', '/api/pay/cb?ref=' + rf2, {}); await api('POST', '/api/pay/cb?ref=' + rf2, {}); await api('POST', '/api/pay/cb?ref=' + rf2, {});
+      ok(DB.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'site.paid_online' AND entity_id = ?").get(String(r2.data.id)).n === 1 && DB.db.prepare("SELECT COUNT(*) AS n FROM online_pays WHERE order_id = ? AND status = 'paid'").get(r2.data.id).n === 1, 'Flitt: три одинаковых callback — одна оплата, одно уведомление');
+      // отклонённая оплата: заказ отменён и не попадает на кухню
+      CLIENT_IP = '198.51.100.83'; const r3 = await api('POST', '/api/public/order', Object.assign({}, base, { phone: '+995 555 32 32 32' })); const rf3 = Object.keys(FL).pop();
+      ok((await api('GET', '/api/public/order/' + r3.data.token)).data.pay === 'pending', 'Flitt: до ответа банка оплата «в ожидании»');
+      FL[rf3].st = 'declined'; await api('POST', '/api/pay/cb?ref=' + rf3, {});
+      const o3 = DB.db.prepare('SELECT status, pay_state FROM orders WHERE id = ?').get(r3.data.id); const v3 = (await api('GET', '/api/public/order/' + r3.data.token)).data;
+      ok(o3.status === 'cancelled' && o3.pay_state === 'failed' && v3.pay === 'failed' && !v3.pay_url, 'Flitt: отклонённая оплата — заказ отменён, клиент видит «оплата не прошла»', o3);
+      ok(!((await api('GET', '/api/kitchen', null, cz)).data || []).some((k) => k.id === r3.data.id), 'Flitt: неоплаченный заказ не попал на кухню');
+      // клиент вернулся с «оплачено» в адресе, но банк не подтвердил — статус не меняется
+      CLIENT_IP = '198.51.100.84'; const r4 = await api('POST', '/api/public/order', Object.assign({}, base, { phone: '+995 555 33 33 33' })); const rf4 = Object.keys(FL).pop();
+      await api('POST', '/api/pay/cb?ref=' + rf4, { order_status: 'approved' });
+      ok((await api('GET', '/api/public/order/' + r4.data.token)).data.pay === 'pending', 'Flitt: статус «оплачено» принимается только от банка, не из запроса'); }
     ok(badSig === 1, 'все запросы к Flitt подписаны правильно (кроме нарочно неверного ключа)', badSig);
     const pg = await (await handle(new Request('https://pizzaroom.ge/terms?lang=en'), env)).text(); ok(pg.includes('Flitt'), 'на странице условий указан Flitt');
     globalThis.fetch = prev; }
