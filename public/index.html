@@ -239,7 +239,7 @@ a{color:#392719}a:hover{color:#5C4632}
 @media (min-width:1100px){.pr-grid{grid-template-columns:repeat(20,minmax(0,1fr))!important}.pr-grid>*{grid-column:span 4}.pr-grid>.pr-gcombo{grid-column:span 5}.pr-grid>.pr-cath{grid-column:1/-1}}
 </style>
 
-<style>.pr-payx{position:fixed;inset:0;z-index:100000;background:rgba(20,12,6,.72);display:flex;align-items:flex-end;justify-content:center;font-family:Inter,'Noto Sans Georgian',sans-serif}
+<style>.pr-payx{position:fixed;inset:0;z-index:990;background:rgba(20,12,6,.72);display:flex;align-items:flex-end;justify-content:center;font-family:Inter,'Noto Sans Georgian',sans-serif}
 .pr-payx-in{width:100%;max-width:520px;max-height:100%;overflow:auto;background:#FBF5EA;border-radius:24px 24px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.35);padding-bottom:max(16px,env(safe-area-inset-bottom))}
 @media(min-width:640px){.pr-payx{align-items:center}.pr-payx-in{border-radius:24px;max-height:92vh}}
 .pr-payx-h{display:flex;align-items:center;gap:12px;background:#392719;color:#FBF5EA;padding:14px 16px;border-radius:24px 24px 0 0;position:sticky;top:0;z-index:2}.pr-payx-h img{height:40px;width:auto}.pr-payx-h>div{flex:1;min-width:0}
@@ -969,7 +969,10 @@ window.PR_PAY = (function () {
       var sc = document.createElement('script'); sc.src = 'https://pay.flitt.com/latest/checkout-vue/checkout.js'; sc.onload = function () { window.checkout ? res() : rej(); }; sc.onerror = rej; document.head.appendChild(sc);
     });
   }
-  function close() { clearTimeout(timer); clearInterval(poller); if (box) { box.remove(); box = null; document.documentElement.style.overflow = ''; } }
+  var mo = null;
+  // окно банка для SMS-кода (3-D Secure) добавляется в конец страницы — оно должно быть поверх нашего окна оплаты
+  function lift(n) { if (!n || n.nodeType !== 1 || !box || n === box || box.contains(n)) return; var has = n.tagName === 'IFRAME' || (n.querySelector && n.querySelector('iframe')); if (!has) return; var t = n; while (t.parentNode && t.parentNode !== document.body) t = t.parentNode; if (t.parentNode !== document.body || t === box || t.id === 'app') return; try { t.style.setProperty('z-index', '2147483640', 'important'); } catch (e) {} }
+  function close() { clearTimeout(timer); clearInterval(poller); if (mo) { mo.disconnect(); mo = null; } if (box) { box.remove(); box = null; document.documentElement.style.overflow = ''; } }
   function open(o) {
     var lang = T[o.lang] ? o.lang : 'ru', X = T[lang], fallback = function () { if (o.url && /^https:\/\//.test(o.url)) location.assign(o.url); };
     if (!o.token) return fallback();
@@ -984,6 +987,7 @@ window.PR_PAY = (function () {
       var bl = document.createElement('button'); bl.type = 'button'; bl.className = 'pr-payx-bank'; bl.textContent = X.bank; bl.onclick = goBank; alt.appendChild(bl); }
     var xb = box.querySelector('.pr-payx-x'); xb.textContent = '✕'; xb.setAttribute('aria-label', X.close); xb.onclick = function () { close(); if (o.onClose) o.onClose(); };
     document.body.appendChild(box); document.documentElement.style.overflow = 'hidden';
+    try { mo = new MutationObserver(function (ms) { ms.forEach(function (m) { [].forEach.call(m.addedNodes, lift); }); }); mo.observe(document.body, { childList: true, subtree: true }); } catch (e) {}
     timer = setTimeout(fallback, 12000); // форма Flitt не загрузилась — открываем страницу банка
     var st = box.querySelector('.pr-payx-st');
     var watch = function () { clearInterval(poller); st.hidden = false; st.textContent = X.chk; var n = 0;
