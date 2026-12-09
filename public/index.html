@@ -247,7 +247,7 @@ a{color:#392719}a:hover{color:#5C4632}
 .pr-payx-x{border:0;background:#3A2A1D;color:#FBF5EA;width:40px;height:40px;border-radius:999px;font-size:18px;cursor:pointer;flex:none}
 .pr-payx-st{margin:12px 16px 0;padding:12px 14px;border-radius:14px;background:#FFF1C9;color:#392719;font-weight:700}.pr-payx-st.ok{background:#DDF2DF;color:#1E5A2B}
 .pr-payx-f{padding:8px 10px;min-height:320px}.pr-payx-ld{height:300px;border-radius:16px;background:linear-gradient(90deg,#EFE4CF 25%,#F7EEDD 50%,#EFE4CF 75%);background-size:200% 100%;animation:prpx 1.2s linear infinite}@keyframes prpx{to{background-position:-200% 0}}
-.pr-payx-sec{margin:0 16px;font-size:13px;color:#5C4632;text-align:center}.pr-payx-l{margin:6px 16px 0;font-size:12px;color:#7A6450;text-align:center}</style>
+.pr-payx-alt{margin:4px 16px 10px;display:flex;flex-direction:column;gap:8px;font:600 14px Inter,'Noto Sans Georgian',sans-serif;text-align:center;color:#5C4632}.pr-payx-ap{height:50px;border:0;border-radius:14px;background:#000;color:#fff;font:700 16px Inter,'Noto Sans Georgian',sans-serif;cursor:pointer}.pr-payx-bank{border:0;background:transparent;color:#392719;font:700 14px Inter,'Noto Sans Georgian',sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:8px}.pr-payx-sec{margin:0 16px;font-size:13px;color:#5C4632;text-align:center}.pr-payx-l{margin:6px 16px 0;font-size:12px;color:#7A6450;text-align:center}</style>
 <style>.pr-newb{position:absolute;right:8px;top:8px;background:#C8361F;color:#fff;font:800 12px Inter,'Noto Sans Georgian',sans-serif;letter-spacing:.02em;padding:5px 10px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,.3);animation:prnew 2.4s ease-in-out infinite}@keyframes prnew{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}@media (prefers-reduced-motion:reduce){.pr-newb{animation:none}}</style>
 <style id="pr-ux">
 .pr-minfo{margin:8px 16px 0;display:flex;flex-direction:column;gap:8px}
@@ -959,9 +959,9 @@ window.__PR_ISOPEN = function (open, close) {
 // ───── Оплата картой Flitt прямо на нашем сайте (форма банка в нашем стиле; данные карты вводятся в защищённую форму Flitt) ─────
 window.PR_PAY = (function () {
   var box = null, timer = null, poller = null, T = {
-    ru: { t: 'Оплата заказа', pay: 'Сумма к оплате', sec: 'Защищённая оплата через Flitt. Данные карты не попадают к нам.', chk: 'Проверяем оплату…', ok: '✓ Оплачено! Заказ передан на кухню', close: 'Закрыть', later: 'Можно оплатить позже — в «Мои заказы» (до автоотмены)' },
-    en: { t: 'Order payment', pay: 'Amount to pay', sec: 'Secure payment by Flitt. Your card details never reach us.', chk: 'Checking payment…', ok: '✓ Paid! Your order is sent to the kitchen', close: 'Close', later: 'You can pay later in “My orders” (before auto-cancel)' },
-    ka: { t: 'შეკვეთის გადახდა', pay: 'გადასახდელი თანხა', sec: 'დაცული გადახდა Flitt-ით. ბარათის მონაცემები ჩვენთან არ მოდის.', chk: 'ვამოწმებთ გადახდას…', ok: '✓ გადახდილია! შეკვეთა სამზარეულოში გაიგზავნა', close: 'დახურვა', later: 'გადახდა შეგიძლიათ მოგვიანებით — „ჩემი შეკვეთები“-ში' } };
+    ru: { t: 'Оплата заказа', pay: 'Сумма к оплате', sec: 'Защищённая оплата через Flitt. Данные карты не попадают к нам.', chk: 'Проверяем оплату…', ok: '✓ Оплачено! Заказ передан на кухню', close: 'Закрыть', later: 'Можно оплатить позже — в «Мои заказы» (до автоотмены)', ap: 'Оплатить через Apple Pay', bank: 'Не получается? Открыть страницу банка', go: 'Открываем страницу банка…' },
+    en: { t: 'Order payment', pay: 'Amount to pay', sec: 'Secure payment by Flitt. Your card details never reach us.', chk: 'Checking payment…', ok: '✓ Paid! Your order is sent to the kitchen', close: 'Close', later: 'You can pay later in “My orders” (before auto-cancel)', ap: 'Pay with Apple Pay', bank: 'Trouble paying? Open the bank page', go: 'Opening the bank page…' },
+    ka: { t: 'შეკვეთის გადახდა', pay: 'გადასახდელი თანხა', sec: 'დაცული გადახდა Flitt-ით. ბარათის მონაცემები ჩვენთან არ მოდის.', chk: 'ვამოწმებთ გადახდას…', ok: '✓ გადახდილია! შეკვეთა სამზარეულოში გაიგზავნა', close: 'დახურვა', later: 'გადახდა შეგიძლიათ მოგვიანებით — „ჩემი შეკვეთები“-ში', ap: 'გადახდა Apple Pay-ით', bank: 'ვერ იხდით? გახსენით ბანკის გვერდი', go: 'იხსნება ბანკის გვერდი…' } };
   function load() {
     if (window.checkout) return Promise.resolve();
     return new Promise(function (res, rej) {
@@ -975,10 +975,13 @@ window.PR_PAY = (function () {
     if (!o.token) return fallback();
     close();
     box = document.createElement('div'); box.className = 'pr-payx';
-    box.innerHTML = '<div class="pr-payx-in" role="dialog" aria-modal="true"><div class="pr-payx-h"><img src="/logo-light.png" alt="Pizza Room"><div><div class="pr-payx-t"></div><div class="pr-payx-s"></div></div><button type="button" class="pr-payx-x" aria-label=""></button></div><div class="pr-payx-st" hidden></div><div class="pr-payx-f" id="pr-flitt"><div class="pr-payx-ld"></div></div><div class="pr-payx-sec"></div><div class="pr-payx-l"></div></div>';
+    box.innerHTML = '<div class="pr-payx-in" role="dialog" aria-modal="true"><div class="pr-payx-h"><img src="/logo-light.png" alt="Pizza Room"><div><div class="pr-payx-t"></div><div class="pr-payx-s"></div></div><button type="button" class="pr-payx-x" aria-label=""></button></div><div class="pr-payx-st" hidden></div><div class="pr-payx-f" id="pr-flitt"><div class="pr-payx-ld"></div></div><div class="pr-payx-alt"></div><div class="pr-payx-sec"></div><div class="pr-payx-l"></div></div>';
     box.querySelector('.pr-payx-t').textContent = X.t + ' ' + (o.no ? '№ ' + o.no : '');
     box.querySelector('.pr-payx-s').textContent = X.pay + ': ' + (o.total / 100).toFixed(2).replace(/\.00$/, '') + ' ₾';
     box.querySelector('.pr-payx-sec').textContent = X.sec; box.querySelector('.pr-payx-l').textContent = X.later;
+    if (o.url && /^https:\/\//.test(o.url)) { var alt = box.querySelector('.pr-payx-alt'), goBank = function () { clearTimeout(timer); alt.textContent = X.go; location.assign(o.url); };
+      if (window.ApplePaySession) { var ab = document.createElement('button'); ab.type = 'button'; ab.className = 'pr-payx-ap'; ab.textContent = X.ap; ab.onclick = goBank; alt.appendChild(ab); }
+      var bl = document.createElement('button'); bl.type = 'button'; bl.className = 'pr-payx-bank'; bl.textContent = X.bank; bl.onclick = goBank; alt.appendChild(bl); }
     var xb = box.querySelector('.pr-payx-x'); xb.textContent = '✕'; xb.setAttribute('aria-label', X.close); xb.onclick = function () { close(); if (o.onClose) o.onClose(); };
     document.body.appendChild(box); document.documentElement.style.overflow = 'hidden';
     timer = setTimeout(fallback, 12000); // форма Flitt не загрузилась — открываем страницу банка
@@ -988,7 +991,7 @@ window.PR_PAY = (function () {
     load().then(function () {
       if (!box) return;
       var app = window.checkout('#pr-flitt', {
-        options: { methods: ['card', 'wallets'], wallet_methods_enabled: ['apple', 'google'], active_tab: 'card', full_screen: false, locales: [lang], show_lang: false, show_title: false, show_link: false, show_order_desc: false, show_test_mode: true, theme: { type: 'light', preset: 'reset' } },
+        options: { methods: ['card', 'wallets'], wallet_methods_enabled: ['google'], active_tab: 'card', full_screen: false, locales: [lang], show_lang: false, show_title: false, show_link: false, show_order_desc: false, show_test_mode: true, theme: { type: 'light', preset: 'reset' } },
         params: { token: o.token, lang: lang },
         css_variable: { main: '#392719', card_bg: '#392719', btn_success_bg: '#FFC32B', btn_success_color: '#392719', border_radius: 14 }
       });
