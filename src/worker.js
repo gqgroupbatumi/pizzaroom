@@ -1753,7 +1753,8 @@ on('GET', '/api/waitlist', 'reports.view', async ({ env }) => db(env).all('SELEC
 
 // ───────── Кухня ─────────
 // напитки на кухню не идут: повара готовят только пиццу (и суши, когда появятся) — напитки выдаёт кассир
-const DRINK_CATS = ['drinks', 'beer', 'wine', 'coffee', 'tea']; const DRINK_SQL = DRINK_CATS.map((c) => `'${c}'`).join(',');
+// + пакет и салфетка (extras): их тоже выдаёт кассир
+const DRINK_CATS = ['drinks', 'beer', 'wine', 'coffee', 'tea', 'extras']; const DRINK_SQL = DRINK_CATS.map((c) => `'${c}'`).join(',');
 on('GET', '/api/kitchen', 'kitchen.view', async ({ env }) => {
   const rows = await db(env).all(`SELECT o.*, (SELECT fiscal_number FROM fiscal_receipts f WHERE f.order_id = o.id) AS rno FROM orders o WHERE o.id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND o.status != 'cancelled' AND o.ready_at IS NULL
     AND (o.sent_at IS NOT NULL OR o.paid_at IS NOT NULL OR (o.channel = 'site' AND o.accepted_at IS NOT NULL))
