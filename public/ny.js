@@ -69,7 +69,7 @@
       '.ny-card.red{background:linear-gradient(135deg,#C8102E,#8E0B20);border-color:#fff;border-width:2px}.ny-card.red b{color:#fff}' +
       '@media(prefers-reduced-motion:reduce){.ny-santa,.ny-arm,.ny-bell .sw{animation:none}}' +
       // корзина, оформление, мои заказы — без Деда Мороза
-      'body:has(.pr-back) .ny-santa{display:none}@media(max-width:1340px){.ny-bell{display:none}}' +
+      'body:has(.pr-back) .ny-santa{display:none}@media(max-width:1340px){.ny-bell{display:none}}@media(max-width:1500px){.ny-santa{display:none!important}}' +
       // телефон: украшения не закрывают меню, корзину и переключатель языка
       '@media(max-width:820px){.ny-bell{display:none}.ny-santa{left:auto;right:-16px;bottom:74px;width:44px;z-index:19}.ny-santa svg{transform:rotate(-8deg)}body:has(.pr-bar) .ny-santa{display:none}.ny-toast,.ny-toast.ny-card{bottom:auto;top:64px}}';
     var sw = document.createElement('div'); sw.className = 'ny-santa'; sw.setAttribute('aria-label', 'Ho-ho-ho'); sw.innerHTML = SANTA; document.body.appendChild(sw);
