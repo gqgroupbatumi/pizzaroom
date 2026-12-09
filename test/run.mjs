@@ -1120,8 +1120,12 @@ console.log('\nЗащита сайта от ботов и подделки за�
   const raw = async (o) => (await handle(new Request('https://pizzaroom.ge/api/public/order', { method: 'POST', headers: Object.assign({ 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.8' }, o), body: JSON.stringify(Object.assign({ el: 9000 }, base)) }), env)).status;
   ok(await raw({}) === 403 && await raw({ origin: 'https://evil.example' }) === 403, 'заказ без адреса нашего сайта или с чужого сайта — отклонён');
   ok((await handle(new Request('https://pizzaroom.ge/api/login', { method: 'POST', headers: { 'content-type': 'application/json', origin: 'https://evil.example' }, body: '{"pin":"1234"}' }), env)).status === 403, 'вход в кассу с чужого сайта невозможен');
-  CLIENT_IP = '198.51.100.9'; const ph3 = []; for (let i = 0; i < 8; i++) ph3.push((await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }))).status);
-  CLIENT_IP = '198.51.100.10'; ok(ph3.slice(0, 3).every((x) => x === 200) && (await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002' }))).status === 429, 'гость может дозаказать (2–3 заказа подряд проходят), но с одного номера не больше 8 непринятых за 30 минут', ph3);
+  { CLIENT_IP = '198.51.100.31'; const dd = Object.assign({}, base, { phone: '555777031' });
+    const d1 = await api('POST', '/api/public/order', dd), d2 = await api('POST', '/api/public/order', dd), d3 = await api('POST', '/api/public/order', Object.assign({}, dd, { items: [{ product_id: 'marg', qty: 3 }] }));
+    const cnt = (await env.DB.prepare("SELECT COUNT(*) AS n FROM orders WHERE customer_phone = '+995555777031'").first()).n;
+    ok(d1.status === 200 && d2.status === 200 && d2.data.id === d1.data.id && d2.data.token === d1.data.token && d3.data.id !== d1.data.id && cnt === 2, 'двойное нажатие «Оформить»: второй одинаковый заказ не создаётся, клиент получает первый; другой состав — новый заказ', [d1.data.id, d2.data.id, d3.data.id, cnt]); }
+  CLIENT_IP = '198.51.100.9'; const ph3 = []; for (let i = 0; i < 8; i++) ph3.push((await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002', items: [{ product_id: 'marg', qty: i + 1 }] }))).status);
+  CLIENT_IP = '198.51.100.10'; ok(ph3.slice(0, 3).every((x) => x === 200) && (await api('POST', '/api/public/order', Object.assign({}, base, { phone: '555777002', items: [{ product_id: 'marg', qty: 9 }] }))).status === 429, 'гость может дозаказать (2–3 заказа подряд проходят), но с одного номера не больше 8 непринятых за 30 минут', ph3);
   const e500 = await handle(new Request('https://pizzaroom.ge/api/orders/abc', { headers: { authorization: 'Bearer fake' } }), env); const j = await e500.json(); ok(!j.detail, 'посторонний не видит подробностей ошибок сервера');
   CLIENT_IP = '10.0.0.3'; }
 console.log('\nПоставщики (долги) и банк (выписка)');

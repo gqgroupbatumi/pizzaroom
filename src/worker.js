@@ -3338,6 +3338,17 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   for (const [k, cb] of combosIn.entries()) { const combo = await loadCombo(env, cb.combo_id); const q = await comboLines(env, combo, cb.picks, 'site'); q.lines.forEach((l) => comboRows.push({ ...l, combo_id: combo.id, n: k + 1 })); }
   const priced = [];
   for (const it of items) { const q = int(it.qty, 'qty'); if (q > 20) fail(400, 'bad_qty', 'Слишком большое количество'); const md = await buildMods(env, it.product_id, 'site', it.add, it.rm); priced.push({ id: it.product_id, qty: q, price: (await priceFor(env, it.product_id, 'site', delivery)) + modsPrice(md), mods: md ? JSON.stringify(md) : null }); }
+  // защита от двойного заказа: повторное нажатие / повтор после обрыва связи возвращает уже созданный заказ
+  if (!online) {
+    const sig = (rows) => rows.map((r) => [r.product_id, r.qty, r.mods || '', r.combo_id || ''].join(':')).sort().join('|');
+    const mine = sig([...priced.map((p) => ({ product_id: p.id, qty: p.qty, mods: p.mods })), ...comboRows.map((l) => ({ product_id: l.product_id, qty: 1, combo_id: l.combo_id }))]);
+    const prev = await D.all(`SELECT id, track_token, mode FROM orders WHERE channel = 'site' AND customer_phone = ? AND status != 'cancelled' AND created_at > datetime('now','-3 minutes') ORDER BY id DESC LIMIT 5`, '+995' + digits);
+    for (const pv of prev) {
+      if (pv.mode !== (delivery ? 'delivery' : 'pickup')) continue;
+      const its = await D.all('SELECT product_id, qty, mods, combo_id FROM order_items WHERE order_id = ?', pv.id);
+      if (sig(its) === mine) { const po = await loadOrder(env, pv.id); return { id: pv.id, token: pv.track_token, total_tetri: po.total_tetri, repeat: true }; }
+    }
+  }
   const token = randomHex(12);
   const lat = Number(body.lat), lng = Number(body.lng);
   // касса и кухня — на грузинском
