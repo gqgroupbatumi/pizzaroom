@@ -19,7 +19,6 @@
       en: ['🎄 Happy New Year!', 'Pizza Room wishes you a warm and tasty 2027'] };
     var css = document.createElement('style');
     css.textContent =
-      '#ny-snow{position:fixed;inset:0;pointer-events:none;z-index:40}' +
       '.ny-gar{position:absolute;left:0;right:0;top:0;height:30px;z-index:3;pointer-events:none;overflow:hidden}' +
       '.ny-gar svg{position:absolute;top:0;left:0;width:100%;height:30px}' +
       '.ny-gar i{position:absolute;top:9px;width:9px;height:13px;border-radius:50% 50% 50% 50%/60% 60% 40% 40%;animation:nyTw 1.8s infinite ease-in-out}' +
@@ -91,26 +90,5 @@
       setTimeout(function () { cd.classList.add('on'); }, 50); setTimeout(function () { cd.classList.remove('on'); setTimeout(function () { cd.remove(); }, 600); }, 7000); }
     sw.onclick = function () { var o = document.querySelector('.ny-toast'); if (o) o.remove(); greet(); };
     try { if (!sessionStorage.getItem('ny_t')) { sessionStorage.setItem('ny_t', '1'); setTimeout(greet, 1500); } } catch (e) {}
-    // снег
-    if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    var cv = document.createElement('canvas'); cv.id = 'ny-snow'; document.body.appendChild(cv);
-    var ctx = cv.getContext('2d'), W, H, dpr = Math.min(2, window.devicePixelRatio || 1), F = [], run = true;
-    function size() { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
-    size(); addEventListener('resize', size);
-    var N = W < 700 ? 22 : 70;
-    for (var k = 0; k < N; k++) F.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, s: .35 + Math.random() * .9, a: Math.random() * 6.28, o: .5 + Math.random() * .45 });
-    document.addEventListener('visibilitychange', function () { run = document.visibilityState === 'visible'; if (run) requestAnimationFrame(tick); });
-    var last = 0;
-    function tick(ts) {
-      if (!run) return;
-      if (ts - last > 30) { // ~30 кадров в секунду — экономим батарею телефона
-        last = ts; ctx.clearRect(0, 0, W, H);
-        for (var i = 0; i < F.length; i++) { var f = F[i]; f.y += f.s; f.a += .015; f.x += Math.sin(f.a) * .45;
-          if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; }
-          ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 6.283); ctx.fillStyle = 'rgba(255,255,255,' + f.o + ')'; ctx.shadowColor = 'rgba(160,190,220,.6)'; ctx.shadowBlur = 2; ctx.fill(); }
-      }
-      requestAnimationFrame(tick);
-    }
-    requestAnimationFrame(tick);
   }
 })();
