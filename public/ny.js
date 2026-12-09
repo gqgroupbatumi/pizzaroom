@@ -63,12 +63,14 @@
     css.textContent += '.ny-santa{position:fixed;left:-8px;bottom:96px;z-index:45;width:62px;cursor:pointer;filter:drop-shadow(0 10px 16px rgba(0,0,0,.3));animation:nyPeek 8s ease-in-out infinite;-webkit-tap-highlight-color:transparent}' +
       '.ny-santa svg{width:100%;height:auto;display:block;transform:rotate(10deg)}.ny-arm{transform-origin:104px 118px;animation:nyWave 1.4s ease-in-out infinite}' +
       '@keyframes nyWave{0%,100%{transform:rotate(0)}50%{transform:rotate(16deg)}}@keyframes nyPeek{0%,100%{transform:translateX(-75%)}30%,60%{transform:translateX(0)}}' +
-      '@media(min-width:900px){.ny-santa{width:100px;bottom:30px}}' +
+      '@media(min-width:900px){.ny-santa{width:100px;bottom:30px}}@media(min-width:821px) and (max-width:1500px){.ny-santa{width:60px;left:-14px;bottom:20px}}' +
       '.ny-hat{position:absolute;z-index:5;pointer-events:none;width:46px;transform:rotate(-18deg)}' +
       '.ny-bell{position:absolute;top:0;z-index:35;width:70px;pointer-events:none}.ny-bell svg{width:100%;height:auto}.ny-bell .sw{transform-origin:35px 0;animation:nyRing 3.2s ease-in-out infinite}.ny-bell.r .sw{animation-delay:-1.6s}.ny-bell.b2{width:46px;top:6px;z-index:34}.ny-bell.b2 .sw{animation-delay:-.8s;animation-duration:2.6s}.ny-bell.r.b2 .sw{animation-delay:-2.2s}' +
       '@keyframes nyRing{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}@media(max-width:1300px){.ny-bell{width:30px;left:0!important;right:auto}.ny-bell.r{left:auto!important;right:0!important}}' +
       '.ny-card.red{background:linear-gradient(135deg,#C8102E,#8E0B20);border-color:#fff;border-width:2px}.ny-card.red b{color:#fff}' +
-      '@media(prefers-reduced-motion:reduce){.ny-santa,.ny-arm,.ny-bell .sw{animation:none}}';
+      '@media(prefers-reduced-motion:reduce){.ny-santa,.ny-arm,.ny-bell .sw{animation:none}}' +
+      // телефон: украшения не закрывают меню, корзину и переключатель языка
+      '@media(max-width:820px){.ny-bell{display:none}.ny-santa{left:auto;right:-16px;bottom:74px;width:44px;z-index:19}.ny-santa svg{transform:rotate(-8deg)}body:has(.pr-bar) .ny-santa{display:none}.ny-toast,.ny-toast.ny-card{bottom:auto;top:64px}}';
     var sw = document.createElement('div'); sw.className = 'ny-santa'; sw.setAttribute('aria-label', 'Ho-ho-ho'); sw.innerHTML = SANTA; document.body.appendChild(sw);
     // колокольчики по краям — только на широком компьютере, где по бокам есть пустое место
     var BELL = '<svg viewBox="0 0 70 190"><g class="sw"><line x1="35" y1="0" x2="35" y2="96" stroke="#C8102E" stroke-width="3"/><path d="M14 150 Q14 112 35 104 Q56 112 56 150 L62 158 H8Z" fill="#F2B632" stroke="#B07A10" stroke-width="2"/><circle cx="35" cy="162" r="6" fill="#B07A10"/>' +
@@ -95,7 +97,7 @@
     var ctx = cv.getContext('2d'), W, H, dpr = Math.min(2, window.devicePixelRatio || 1), F = [], run = true;
     function size() { W = innerWidth; H = innerHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
     size(); addEventListener('resize', size);
-    var N = W < 700 ? 38 : 70;
+    var N = W < 700 ? 22 : 70;
     for (var k = 0; k < N; k++) F.push({ x: Math.random() * W, y: Math.random() * H, r: 1 + Math.random() * 2.6, s: .35 + Math.random() * .9, a: Math.random() * 6.28, o: .5 + Math.random() * .45 });
     document.addEventListener('visibilitychange', function () { run = document.visibilityState === 'visible'; if (run) requestAnimationFrame(tick); });
     var last = 0;
