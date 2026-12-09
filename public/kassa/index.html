@@ -435,7 +435,7 @@ function viewKitchen() {
     <b style="font-size:18px">⏰ ${L('Заказы ко времени — пока НЕ готовить', 'დროზე შეკვეთები — ჯერ არ მოამზადოთ')}</b>
     ${later.map((o) => `<div class="row wrap" style="gap:10px;align-items:center;background:#2A1D13;border-radius:12px;padding:8px 12px">
       <b style="font-size:20px;color:#FDC134">${hhmm(o.want_at)}</b><span>№ ${esc(o.no || o.id)}</span>
-      <span style="font-weight:800">${o.items.filter((i) => !['drinks', 'beer', 'wine', 'coffee'].includes(i.category_id)).map((i) => i.qty + ' × ' + esc(i.name_ka || i.name_ru)).join(', ')}</span>
+      <span style="font-weight:800">${o.items.filter((i) => !NOKITCHEN.includes(i.category_id)).map((i) => i.qty + ' × ' + esc(i.name_ka || i.name_ru)).join(', ')}</span>
       <span class="pos-pill ${o.paid ? 'good' : 'mid'}">${o.paid ? L('оплачено', 'გადახდილია') : L('не оплачено', 'არ არის გადახდილი')}</span>
       <span class="mut" style="color:#E8DCC8">${L('начать в', 'დაიწყეთ')} ${hhmm(o.start_at)}</span></div>`).join('')}</div>` : '';
   const cards = S.kitchen.filter((o) => !o.later).map((o) => { const min = Math.max(0, Math.floor((now - Date.parse(o.since.replace(' ', 'T') + 'Z')) / 60000));
@@ -687,7 +687,7 @@ function printReceipt(o, method) {
     <div>--------------------------------</div><div class="r" style="font-weight:700;font-size:15px"><span>სულ</span><span>${money(o.total_tetri)}</span></div><div>გადახდა: ${{ cash: 'ნაღდი', card: 'ბარათი', online: 'გადარიცხვა', platform: CH[o.channel] }[method] || ''}</div><div>--------------------------------</div><div class="c">შეუკვეთეთ pizzaroom.ge-ზე — უფრო იაფია, ვიდრე აპლიკაციებში</div><div class="c" style="margin-top:6px">ჩეკი არ მოგცეს? პიცა ჩვენზეა — pizzaroom.ge<br>Не дали чек? Пицца за наш счёт</div></div>`;
   window.print();
 }
-const accept = (o) => act(async () => { await api('POST', `/api/orders/${o.id}/accept`); await loadOrders(); if (S.orderId === o.id) newOrder(); toast('შეკვეთა მიღებულია და გაიგზავნა სამზარეულოში · გადახდა — როცა სტუმარი მოვა'); });
+const accept = (o) => act(async () => { await api('POST', `/api/orders/${o.id}/accept`); await loadOrders(); if (S.orderId === o.id) newOrder(); toast(needsKitchen(o) ? 'შეკვეთა მიღებულია და გაიგზავნა სამზარეულოში · გადახდა — როცა სტუმარი მოვა' : 'შეკვეთა მიღებულია · სამზარეულოში არ მიდის — გაეცით სალაროდან'); });
 // «Готово», «Отдали курьеру», «Выдали»: экран меняется сразу, запрос уходит в фоне — касса не «замирает»
 function stage(o, st) { if (!o || o['_b' + st] || o[{ ready: 'ready_at', out: 'out_at', delivered: 'delivered_at' }[st]]) return; o['_b' + st] = true; // повторное нажатие той же кнопки — игнор stageSeq++;
   const col = { ready: 'ready_at', out: 'out_at', delivered: 'delivered_at' }[st]; const was = o[col]; o[col] = new Date().toISOString().slice(0, 19).replace('T', ' ');
@@ -729,6 +729,8 @@ function topBar() {
 }
 const isDel = (o) => o.mode === 'delivery' || ['delivery', 'wolt', 'glovo', 'bolt'].includes(o.channel);
 const inKitchen = (o) => o.status !== 'cancelled' && !o.delivered_at && (o.status === 'paid' || !!o.sent_at || (o.channel === 'site' && !!o.accepted_at)) && !(isDel(o) && o.out_at && o.status === 'paid');
+const NOKITCHEN = ['drinks', 'beer', 'wine', 'coffee', 'tea', 'extras']; // это выдаёт кассир, на кухню не идёт
+const needsKitchen = (o) => (o.items || []).some((i) => i.qty > 0 && !NOKITCHEN.includes(i.category_id));
 function orderCard(o) {
   const items = o.items.filter((i) => i.qty > 0).map((i) => i.qty + ' × ' + esc(NAME(i)) + (i.mods && modsTxt(i.mods) ? ' <b style="color:var(--redink)">(' + esc(modsTxt(i.mods)) + ')</b>' : '')).join(', ');
   const incoming = o.channel === 'site' && !o.accepted_at && o.status === 'open';
@@ -744,7 +746,7 @@ function orderCard(o) {
       ${o.customer_name ? `<span class="mut">${esc(o.customer_name)} · ${esc(o.customer_phone || '')}</span>` : ''}
       ${o.note && o.channel === 'site' ? `<span class="mut">${esc(o.note)}</span>` : ''}
       <span class="row between"><span class="mut">${hhmm(o.created_at)}${st ? ' · ' + st : ''}</span><b>${money(o.total_tetri)}</b></span></button>
-    ${incoming ? `<button class="b by" style="width:100%;min-height:52px;font-size:17px" data-a="accept" data-id="${o.id}">✓ მიღება · სამზარეულოში</button>` : ''}
+    ${incoming ? `<button class="b by" style="width:100%;min-height:52px;font-size:17px" data-a="accept" data-id="${o.id}">${needsKitchen(o) ? '✓ მიღება · სამზარეულოში' : '✓ მიღება · გაცემა სალაროდან'}</button>` : ''}
     ${o.channel === 'site' && o.accepted_at && o.status !== 'paid' && o.pay_state !== 'paid' && o.id !== S.orderId ? `<button class="b bd sm" style="width:100%;min-height:44px" data-a="sel" data-id="${o.id}">💰 გადახდა · ${money(o.total_tetri)}</button>` : ''}
     ${inKitchen(o) ? `<div class="row">${!o.ready_at ? `<button class="b bd sm" style="flex:1;min-height:44px" data-a="stage" data-st="ready" data-id="${o.id}">✓ მზადაა</button>` : isDel(o) ? `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="out" data-id="${o.id}">🛵 კურიერს გადაეცა</button>` : o.status === 'paid' || o.pay_state === 'paid' ? `<button class="b by sm" style="flex:1;min-height:44px" data-a="stage" data-st="delivered" data-id="${o.id}">🤝 გაცემულია</button>` : '<span class="mut" style="flex:1;text-align:center;font-size:13px">ჯერ გადახდა → შემდეგ გაცემა</span>'}</div>` : ''}
   </div>`;
