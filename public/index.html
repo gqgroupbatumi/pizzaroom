@@ -369,7 +369,7 @@ if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var 
 </style>
 <style id="pr-v4">
 /* светлая палитра v2: фон #F7F1E6, поверхности #FFFBF4, фон фото #5F4431 */
-.pr-root[data-th="choco"]{background:#F7F1E6}
+.pr-root[data-th="choco"]{background:#ECE0CC}
 .pr-root .pr-cimg>button:first-child,.pr-root div:has(>.pr-itemimg),.pr-root .pr-itemimg,.pr-root .pr-hero-card,.pr-root .pr-gcombo,.pr-root .pr-pcard{background-color:#5F4431!important}
 .pr-root .pr-cmodal .pr-chero,.pr-root .pr-cmodal img{background-color:#5F4431}
 .pr-root[data-th="choco"] .pr-chip:not([style*="background: #392719"]){background:#FFFBF4!important;box-shadow:inset 0 0 0 1px #EADFCB}
@@ -1589,7 +1589,7 @@ class Component extends DCLogic {
   }
   flash(text) { clearTimeout(this._t); this.setState({ toast: text }); this._t = setTimeout(() => this.setState({ toast: '' }), 1400); }
   renderVals() {
-    const THEMES = { brown: ['#EADBC2','#DCC7A5','#D9C4A2','#F5EBD8','#EFE2CB'], cream: ['#FBF6EC','#EFE4D0','#E6DAC4','#FFFFFF','#F5EDDD'], white: ['#FFFFFF','#F1ECE4','#EAE3D8','#FFFFFF','#F7F3EC'], sand: ['#E3CDA8','#D4BA8E','#CDB289','#F3E6CB','#EBDAB9'], warm: ['#EFE5D3','#E2D5BD','#DDD0B8','#EFE5D3','#EFE5D3'], choco: ['#F7F1E6','#EDE3D1','#E6DAC5','#392719','#F7F1E6'], butter: ['#FFF3D1','#F7E2A6','#F0DDA8','#FFFAE8','#FBEBBD'], caramel: ['#D9B98C','#C9A574','#C4A06E','#E8CFA8','#E0C399'] };
+    const THEMES = { brown: ['#EADBC2','#DCC7A5','#D9C4A2','#F5EBD8','#EFE2CB'], cream: ['#FBF6EC','#EFE4D0','#E6DAC4','#FFFFFF','#F5EDDD'], white: ['#FFFFFF','#F1ECE4','#EAE3D8','#FFFFFF','#F7F3EC'], sand: ['#E3CDA8','#D4BA8E','#CDB289','#F3E6CB','#EBDAB9'], warm: ['#EFE5D3','#E2D5BD','#DDD0B8','#EFE5D3','#EFE5D3'], choco: ['#ECE0CC','#E2D4BB','#DCCDB3','#392719','#ECE0CC'], butter: ['#FFF3D1','#F7E2A6','#F0DDA8','#FFFAE8','#FBEBBD'], caramel: ['#D9B98C','#C9A574','#C4A06E','#E8CFA8','#E0C399'] };
     const thKey = ((k) => (THEMES[k] ? k : 'brown'))((() => { try { return new URLSearchParams(location.search).get('theme'); } catch (e) { return ''; } })() || ((this.state.admin || {}).theme) || 'choco'); const th = THEMES[thKey];
     const FONTS = { montserrat: "'Montserrat'", inter: "'Inter Tight'", rubik: "'Rubik'", nunito: "'Nunito'" };
     const TH = { key: thKey, hd: thKey === 'choco' ? 'dark' : 'light', logo: thKey === 'choco' ? '/logo-light.png' : '/img/logo-dark.png', bg: th[0], pill: th[1], line: th[2], head: th[3], nav: th[4], hf: FONTS[((this.state.admin || {}).font) || 'montserrat'] || FONTS.montserrat };
