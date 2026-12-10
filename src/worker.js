@@ -4423,6 +4423,12 @@ async function migrate(env) {
       ...[['base', 3100], ['wolt', 3900], ['glovo', 3900], ['bolt', 3900]].map(([pl, v]) => D.stmt('INSERT INTO prices (product_id, price_list, price_tetri) VALUES (?,?,?) ON CONFLICT(product_id, price_list) DO UPDATE SET price_tetri = excluded.price_tetri', 'tuna', pl, v)),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('tuna_v2', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
+  { // чоризо: своё фото (раньше стояло фото пепперони)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'chorizo_ph1'`).catch(() => null);
+    if (!f && await D.one(`SELECT id FROM products WHERE id = 'chorizo'`)) await D.batch([
+      D.stmt(`UPDATE products SET photo = '/img/pizza-chorizo-c-600.webp' WHERE id = 'chorizo'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_ph1', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
+  }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
   await D.run(`CREATE TABLE IF NOT EXISTS site_vis (day TEXT NOT NULL, vid TEXT NOT NULL, src TEXT, dev TEXT, lang TEXT, is_new INTEGER DEFAULT 0, h INTEGER, pv INTEGER DEFAULT 0, viewed INTEGER DEFAULT 0, added INTEGER DEFAULT 0, cart INTEGER DEFAULT 0, checkout INTEGER DEFAULT 0, ordered INTEGER DEFAULT 0, PRIMARY KEY (day, vid))`);
