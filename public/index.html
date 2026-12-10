@@ -368,11 +368,7 @@ if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var 
 .pr-root[data-head="dark"] .pr-dnav button[aria-current="page"]{background:#FFC32B!important;color:#392719!important}
 </style>
 <style id="pr-v4">
-:root{--hdr:#4B3321;--pbg:#E8A92A}
-/* фон фото тёмно-золотой: «+» и счётчик на фото — тёмные; текст на карточках комбо — тёмный */
-.pr-root .pr-cimg .pr-add{background:#2D1E16!important;color:#FFC32B!important}
-.pr-root .pr-cimg .pr-step{background:#2D1E16!important;color:#FFC32B!important}.pr-root .pr-cimg .pr-step button,.pr-root .pr-cimg .pr-step span{color:#FFC32B!important}
-.pr-root .pr-gcombo,.pr-root .pr-pcard{color:#2D1E16!important}.pr-root .pr-gcombo *,.pr-root .pr-pcard *{color:inherit}
+:root{--hdr:#4B3321;--pbg:#5F4431}
 /* светлая шапка */
 .pr-root .pr-head{background:var(--hdl,#FFC32B)!important;border-bottom:0!important;color:#2D1E16}
 .pr-root .pr-head .pr-hcall{background:#2D1E16!important;color:#FFC32B!important}
@@ -1071,7 +1067,7 @@ function mountDC(Component, tpl, host, props) {
   return comp;
 }
 
-window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1y-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#5F4431) (продукт не изменён)
+window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1l-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#5F4431) (продукт не изменён)
 window.__TH = (u) => window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u);
 // Pizza Room — рабочий сайт: данные из базы, настоящие заказы, карта
 window.PR_TZ = 4;
