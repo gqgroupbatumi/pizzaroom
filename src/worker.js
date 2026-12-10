@@ -3696,7 +3696,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm110';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm111';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4428,6 +4428,12 @@ async function migrate(env) {
     if (!f && await D.one(`SELECT id FROM products WHERE id = 'chorizo'`)) await D.batch([
       D.stmt(`UPDATE products SET photo = '/img/pizza-chorizo-c-600.webp' WHERE id = 'chorizo'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_ph1', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
+  }
+  { // чоризо: корка светлее и ровнее, как у остальных пицц (новое имя файла — чтобы телефоны не показывали старое из кэша)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'chorizo_ph2'`).catch(() => null);
+    if (!f && await D.one(`SELECT id FROM products WHERE id = 'chorizo'`)) await D.batch([
+      D.stmt(`UPDATE products SET photo = '/img/pizza-chorizo2-c-600.webp' WHERE id = 'chorizo'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_ph2', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
