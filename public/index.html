@@ -353,10 +353,10 @@ if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var 
 .pr-root[data-th="warm"] .pr-mseg button:not([style*="background: #392719"]),.pr-root[data-th="choco"] .pr-mseg button:not([style*="background: #392719"]){background:transparent!important}
 .pr-root[data-th="warm"] .pr-chip:not([style*="background: #392719"]),.pr-root[data-th="choco"] .pr-chip:not([style*="background: #392719"]){background:#F8F2E6!important}
 .pr-root[data-th="warm"] .pr-tabs,.pr-root[data-th="choco"] .pr-tabs{background:#F8F2E6!important}
-.pr-root[data-th="warm"] [style*="background: #FBF5EA"],.pr-root[data-th="choco"] [style*="background: #FBF5EA"]{background:#F8F2E6!important}
+.pr-root[data-th="warm"] [style*="background: #FBF5EA"]{background:#F8F2E6!important}.pr-root[data-th="choco"] [style*="background: #FBF5EA"]{background:#FFFBF4!important}
 .pr-root[data-th="warm"] .pr-dnav button:hover,.pr-root[data-th="choco"] .pr-dnav button:hover{background:#E2D5BD}
 .pr-bar button{box-shadow:0 10px 24px -8px rgba(45,30,22,.45)!important}
-.pr-root[data-head="dark"] .pr-head{background:#392719!important;border-bottom-color:#392719!important}
+.pr-root[data-head="dark"] .pr-head{background:var(--hdr,#392719)!important;border-bottom-color:var(--hdr,#392719)!important}
 .pr-root[data-head="dark"] .pr-hcall{background:#FFC32B;color:#392719}
 .pr-root[data-head="dark"] .pr-head>.pr-lang{background:rgba(239,229,211,.12)!important}
 .pr-root[data-head="dark"] .pr-head>.pr-lang button{color:#EFE5D3!important;background:transparent!important}
@@ -368,6 +368,26 @@ if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var 
 .pr-root[data-head="dark"] .pr-dnav button[aria-current="page"]{background:#FFC32B!important;color:#392719!important}
 </style>
 <style id="pr-v4">
+:root{--hdr:#4B3321;--pbg:#5F4431}
+/* светлая шапка */
+.pr-root .pr-head{background:var(--hdl,#FFC32B)!important;border-bottom:0!important;color:#2D1E16}
+.pr-root .pr-head .pr-hcall{background:#2D1E16!important;color:#FFC32B!important}
+.pr-root .pr-head .pr-back{background:rgba(255,251,244,.55)!important;color:#2D1E16!important}
+.pr-root .pr-head>.pr-lang{background:rgba(255,251,244,.55)!important}.pr-root .pr-head>.pr-lang button{color:#5C4632!important}
+.pr-root .pr-head>.pr-lang button[style*="background: #392719"]{background:#2D1E16!important;color:#FFC32B!important}
+.pr-root .pr-dnav button{color:#2D1E16!important}.pr-root .pr-dnav button[aria-current="page"]{background:#2D1E16!important;color:#FFC32B!important}
+/* светлая палитра v2: фон #F7F1E6, поверхности #FFFBF4, фон фото var(--pbg,#5F4431) */
+.pr-root[data-th="choco"]{background:#F7F1E6}
+.pr-root .pr-cimg>button:first-child,.pr-root div:has(>.pr-itemimg),.pr-root .pr-itemimg,.pr-root .pr-hero-card,.pr-root .pr-gcombo,.pr-root .pr-pcard{background-color:var(--pbg,#5F4431)!important}
+.pr-root .pr-cmodal .pr-chero,.pr-root .pr-cmodal img{background-color:var(--pbg,#5F4431)}
+.pr-root[data-th="choco"] .pr-chip:not([style*="background: #392719"]){background:#FFFBF4!important;box-shadow:inset 0 0 0 1px #EADFCB}
+.pr-root .pr-mod,.pr-root .pr-perg button,.pr-root .pr-days button,.pr-root input,.pr-root textarea{background-color:#FFFBF4}
+.pr-root .pr-rmb,.pr-root .pr-cinc{background:#F4ECDD}
+.pr-root .pr-csheet,.pr-root .pr-myform,.pr-root .pr-itemcard,.pr-root .pr-payx-b{background-color:#FFFBF4!important}
+.pr-root .pr-cmod{background:#EFE5D3}.pr-root .pr-cmod:hover{background:#E7DAC2}
+@media (min-width:821px){.pr-root .pr-cdesc{font-size:14px!important;line-height:1.45!important;color:#5C4632!important;-webkit-line-clamp:3}.pr-root .pr-cname{font-size:17px!important}}
+@media (min-width:1100px){.pr-root .pr-grid{gap:30px 22px!important}}
+
 @media (max-width:360px){.pr-root .pr-hcall span{display:none}.pr-root .pr-hcall{padding:0!important;width:38px;height:38px;justify-content:center}.pr-root .pr-hwa{width:38px;height:38px;padding:0!important;display:inline-flex;align-items:center;justify-content:center}.pr-hlogo img{height:30px}.pr-root .pr-head>.pr-lang button{min-width:28px!important;padding:0 4px!important}.pr-root .pr-head{gap:6px!important;padding-left:12px!important;padding-right:12px!important}.pr-root .pr-logo{height:40px!important}}
 .pr-head .pr-back{order:-3}.pr-head .pr-hlogo{order:-2}.pr-hlogo{margin-right:auto;border:0;background:transparent;padding:0;cursor:pointer;display:block;flex-shrink:0}.pr-hlogo img{display:block;height:38px;width:auto}
 .pr-htitle{display:none!important}
@@ -401,8 +421,8 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}.pr-scroll{overflow-x:hid
 .pr-whensel{font:700 13px Inter,'Noto Sans Georgian',sans-serif;color:#392719}
 
 .pi[data-i='sliders']{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0'/%3E%3Ccircle cx='16' cy='6' r='2'/%3E%3Ccircle cx='10' cy='12' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E")}
-.pr-itemcard>div>div:first-child{background:#392719!important}
-.pr-root .pr-itemimg,.pr-itemimg{background:#392719!important;padding:0!important;height:min(31vh,250px)!important;-webkit-mask-image:radial-gradient(closest-side,#000 82%,transparent 100%);mask-image:radial-gradient(closest-side,#000 82%,transparent 100%)}
+div:has(>.pr-itemimg){background:var(--pbg,#5F4431)!important}
+.pr-root .pr-itemimg,.pr-itemimg{background:var(--pbg,#5F4431)!important;padding:0!important;height:min(31vh,250px)!important;-webkit-mask-image:radial-gradient(closest-side,#000 82%,transparent 100%);mask-image:radial-gradient(closest-side,#000 82%,transparent 100%)}
 @media (min-width:821px){.pr-root .pr-itemimg,.pr-itemimg{height:min(36vh,290px)!important}}
 .pr-cmod{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:#E7DAC2;color:#392719;font:600 12.5px/1 Inter,'Noto Sans Georgian',sans-serif;padding:7px 11px 7px 9px;border-radius:999px;cursor:pointer;min-height:30px;transition:background-color .15s}.pr-cmod:hover{background:#DDCCAE}.pr-cmod:active{transform:scale(.97)}
 .pr-cmod .pi{width:14px;height:14px}.pr-cmod-s{font-size:12px;padding:6px 10px 6px 8px;min-height:28px;margin-top:4px}
@@ -1047,7 +1067,8 @@ function mountDC(Component, tpl, host, props) {
   return comp;
 }
 
-window.__TH = (u) => (u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u);
+window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1l-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#5F4431) (продукт не изменён)
+window.__TH = (u) => window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u);
 // Pizza Room — рабочий сайт: данные из базы, настоящие заказы, карта
 window.PR_TZ = 4;
 window.__PR_ISOPEN = function (open, close) {
@@ -1117,7 +1138,7 @@ window.PRData = {
       var soonIds = cat.categories.filter(function (c) { return c.soon; }).map(function (c) { return c.id; });
       window.__PR_MENU = cat.products.filter(function (p) { return soonIds.indexOf(p.category_id) < 0; }).map(function (p) {
         var ds = p.desc_ru || '';
-        return { id: p.id, price: p.price_tetri / 100, tags: [p.category_id], size: p.size || '', img: window.__TH(p.photo || '/img/hero-square-720.webp'), big: (p.photo || '/img/hero-square-720.webp').replace('-600.', '-600.'),
+        return { id: p.id, price: p.price_tetri / 100, tags: [p.category_id], size: p.size || '', img: window.__TH(p.photo || '/img/hero-square-720.webp'), big: window.__LT(p.photo || '/img/hero-square-720.webp'),
           n: { ru: [p.name_ru, p.desc_ru || ''], en: [p.name_en || p.name_ru, p.desc_en || ""], ka: [p.name_ka || p.name_ru, p.desc_ka || p.desc_en || ""] }, inStock: !!p.in_stock };
       });
       var stop = {}; cat.products.forEach(function (p) { if (!p.in_stock) stop[p.id] = true; });
@@ -1256,7 +1277,7 @@ window.PR_COMBO = {
     function fmt(v) { return (Math.round(v * 100) % 100 === 0 ? String(Math.round(v)) : v.toFixed(2)) + ' ₾'; }
     function draw() {
       var h = '<div class="pr-csheet" role="dialog" aria-label="' + esc(c['name_' + lang] || c.name_ru) + '"><button class="pr-cx" aria-label="' + T.close + '">×</button>' +
-        '<img src="' + esc(c.photo || '/img/pizza-pep-600.webp') + '" alt=""><div class="pr-cbody"><h3>' + esc(c['name_' + lang] || c.name_ru) + '</h3><p>' + esc(c['desc_' + lang] || c.desc_ru || '') + '</p>';
+        '<img src="' + esc(window.__LT(c.photo || '/img/pizza-pep-600.webp')) + '" alt=""><div class="pr-cbody"><h3>' + esc(c['name_' + lang] || c.name_ru) + '</h3><p>' + esc(c['desc_' + lang] || c.desc_ru || '') + '</p>';
       var one = c.slots.map(function (s, k) { return s.options.length === 1 ? s.options[0] : null; });
       if (one.some(Boolean)) { h += '<div class="pr-cinc"><b>' + T.inc + '</b><ul>'; one.forEach(function (o) { if (o) h += '<li>' + esc(nm(o)) + (o.extra ? ' <i>+' + fmt(o.extra / 100) + '</i>' : '') + '</li>'; }); h += '</ul></div>'; } // фиксированный состав — просто список, без лишних «кнопок»
       c.slots.forEach(function (s, k) { if (one[k]) return;
@@ -1279,7 +1300,7 @@ window.PR_COMBO = {
         var pt = {}; ['ru', 'en', 'ka'].forEach(function (L) { pt[L] = c.slots.map(function (s, k) { var o = s.options.find(function (x) { return x.id === picks[k]; }); return o[L] || o.ru; }).join(' + '); });
         var cs = (comp.state.combos || []).slice(), key = c.id + ':' + picks.join(','), ex = cs.findIndex(function (x) { return x.key === key; });
         if (ex >= 0) cs[ex] = Object.assign({}, cs[ex], { qty: cs[ex].qty + 1 });
-        else cs.push({ key: key, id: c.id, picks: picks.slice(), qty: 1, price: total(), old: Math.max(total(), c.old_price_tetri / 100 + (total() - c.price_tetri / 100)), img: c.photo, name: { ru: c.name_ru, en: c.name_en || c.name_ru, ka: c.name_ka || c.name_ru }, picksText: pt });
+        else cs.push({ key: key, id: c.id, picks: picks.slice(), qty: 1, price: total(), old: Math.max(total(), c.old_price_tetri / 100 + (total() - c.price_tetri / 100)), img: window.__LT(c.photo), name: { ru: c.name_ru, en: c.name_en || c.name_ru, ka: c.name_ka || c.name_ru }, picksText: pt });
         var st = { combos: cs }; if (c.age18) st.adult = true;
         comp.setState(st); ov.remove();
         if (comp.flash) comp.flash((c['name_' + lang] || c.name_ru) + ' ✓');
@@ -1576,10 +1597,10 @@ class Component extends DCLogic {
   }
   flash(text) { clearTimeout(this._t); this.setState({ toast: text }); this._t = setTimeout(() => this.setState({ toast: '' }), 1400); }
   renderVals() {
-    const THEMES = { brown: ['#EADBC2','#DCC7A5','#D9C4A2','#F5EBD8','#EFE2CB'], cream: ['#FBF6EC','#EFE4D0','#E6DAC4','#FFFFFF','#F5EDDD'], white: ['#FFFFFF','#F1ECE4','#EAE3D8','#FFFFFF','#F7F3EC'], sand: ['#E3CDA8','#D4BA8E','#CDB289','#F3E6CB','#EBDAB9'], warm: ['#EFE5D3','#E2D5BD','#DDD0B8','#EFE5D3','#EFE5D3'], choco: ['#EFE5D3','#E2D5BD','#DDD0B8','#392719','#EFE5D3'], butter: ['#FFF3D1','#F7E2A6','#F0DDA8','#FFFAE8','#FBEBBD'], caramel: ['#D9B98C','#C9A574','#C4A06E','#E8CFA8','#E0C399'] };
+    const THEMES = { brown: ['#EADBC2','#DCC7A5','#D9C4A2','#F5EBD8','#EFE2CB'], cream: ['#FBF6EC','#EFE4D0','#E6DAC4','#FFFFFF','#F5EDDD'], white: ['#FFFFFF','#F1ECE4','#EAE3D8','#FFFFFF','#F7F3EC'], sand: ['#E3CDA8','#D4BA8E','#CDB289','#F3E6CB','#EBDAB9'], warm: ['#EFE5D3','#E2D5BD','#DDD0B8','#EFE5D3','#EFE5D3'], choco: ['#F7F1E6','#EDE3D1','#E6DAC5','#392719','#F7F1E6'], butter: ['#FFF3D1','#F7E2A6','#F0DDA8','#FFFAE8','#FBEBBD'], caramel: ['#D9B98C','#C9A574','#C4A06E','#E8CFA8','#E0C399'] };
     const thKey = ((k) => (THEMES[k] ? k : 'brown'))((() => { try { return new URLSearchParams(location.search).get('theme'); } catch (e) { return ''; } })() || ((this.state.admin || {}).theme) || 'choco'); const th = THEMES[thKey];
     const FONTS = { montserrat: "'Montserrat'", inter: "'Inter Tight'", rubik: "'Rubik'", nunito: "'Nunito'" };
-    const TH = { key: thKey, hd: thKey === 'choco' ? 'dark' : 'light', logo: thKey === 'choco' ? '/logo-light.png' : '/img/logo-dark.png', bg: th[0], pill: th[1], line: th[2], head: th[3], nav: th[4], hf: FONTS[((this.state.admin || {}).font) || 'montserrat'] || FONTS.montserrat };
+    const TH = { key: thKey, hd: 'light', logo: '/img/logo-dark.png', bg: th[0], pill: th[1], line: th[2], head: th[3], nav: th[4], hf: FONTS[((this.state.admin || {}).font) || 'montserrat'] || FONTS.montserrat };
     const lang = this.state.lang || this.props.lang || 'ru';
     if (window.__PR_SEO) window.__PR_SEO(lang);
     const isOpen = (window.__PR_ADMIN && window.__PR_ISOPEN) ? window.__PR_ISOPEN(window.__PR_ADMIN.open, window.__PR_ADMIN.close) : true;
