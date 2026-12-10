@@ -368,11 +368,17 @@ if(nm){var all=document.querySelectorAll('.pr-cimg>button[aria-label]');for(var 
 .pr-root[data-head="dark"] .pr-dnav button[aria-current="page"]{background:#FFC32B!important;color:#392719!important}
 </style>
 <style id="pr-v4">
-:root{--hdr:#4B3321}
-/* светлая палитра v2: фон #F7F1E6, поверхности #FFFBF4, фон фото #5F4431 */
+:root{--hdr:#4B3321;--pbg:#5F4431}
+/* светлая шапка */
+.pr-root .pr-head{background:#FFFBF4!important;border-bottom:1px solid #EADFCB!important;color:#2D1E16}
+.pr-root .pr-head .pr-back{background:#F1E8D8!important;color:#2D1E16!important}
+.pr-root .pr-head>.pr-lang{background:#F1E8D8!important}.pr-root .pr-head>.pr-lang button{color:#5C4632!important}
+.pr-root .pr-head>.pr-lang button[style*="background: #392719"]{background:#2D1E16!important;color:#FFC32B!important}
+.pr-root .pr-dnav button{color:#2D1E16!important}.pr-root .pr-dnav button[aria-current="page"]{background:#FFC32B!important;color:#2D1E16!important}
+/* светлая палитра v2: фон #F7F1E6, поверхности #FFFBF4, фон фото var(--pbg,#5F4431) */
 .pr-root[data-th="choco"]{background:#F7F1E6}
-.pr-root .pr-cimg>button:first-child,.pr-root div:has(>.pr-itemimg),.pr-root .pr-itemimg,.pr-root .pr-hero-card,.pr-root .pr-gcombo,.pr-root .pr-pcard{background-color:#5F4431!important}
-.pr-root .pr-cmodal .pr-chero,.pr-root .pr-cmodal img{background-color:#5F4431}
+.pr-root .pr-cimg>button:first-child,.pr-root div:has(>.pr-itemimg),.pr-root .pr-itemimg,.pr-root .pr-hero-card,.pr-root .pr-gcombo,.pr-root .pr-pcard{background-color:var(--pbg,#5F4431)!important}
+.pr-root .pr-cmodal .pr-chero,.pr-root .pr-cmodal img{background-color:var(--pbg,#5F4431)}
 .pr-root[data-th="choco"] .pr-chip:not([style*="background: #392719"]){background:#FFFBF4!important;box-shadow:inset 0 0 0 1px #EADFCB}
 .pr-root .pr-mod,.pr-root .pr-perg button,.pr-root .pr-days button,.pr-root input,.pr-root textarea{background-color:#FFFBF4}
 .pr-root .pr-rmb,.pr-root .pr-cinc{background:#F4ECDD}
@@ -414,8 +420,8 @@ html,body{overflow-x:hidden;overscroll-behavior-x:none}.pr-scroll{overflow-x:hid
 .pr-whensel{font:700 13px Inter,'Noto Sans Georgian',sans-serif;color:#392719}
 
 .pi[data-i='sliders']{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0'/%3E%3Ccircle cx='16' cy='6' r='2'/%3E%3Ccircle cx='10' cy='12' r='2'/%3E%3Ccircle cx='18' cy='18' r='2'/%3E%3C/svg%3E")}
-div:has(>.pr-itemimg){background:#5F4431!important}
-.pr-root .pr-itemimg,.pr-itemimg{background:#5F4431!important;padding:0!important;height:min(31vh,250px)!important;-webkit-mask-image:radial-gradient(closest-side,#000 82%,transparent 100%);mask-image:radial-gradient(closest-side,#000 82%,transparent 100%)}
+div:has(>.pr-itemimg){background:var(--pbg,#5F4431)!important}
+.pr-root .pr-itemimg,.pr-itemimg{background:var(--pbg,#5F4431)!important;padding:0!important;height:min(31vh,250px)!important;-webkit-mask-image:radial-gradient(closest-side,#000 82%,transparent 100%);mask-image:radial-gradient(closest-side,#000 82%,transparent 100%)}
 @media (min-width:821px){.pr-root .pr-itemimg,.pr-itemimg{height:min(36vh,290px)!important}}
 .pr-cmod{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;border:0;background:#E7DAC2;color:#392719;font:600 12.5px/1 Inter,'Noto Sans Georgian',sans-serif;padding:7px 11px 7px 9px;border-radius:999px;cursor:pointer;min-height:30px;transition:background-color .15s}.pr-cmod:hover{background:#DDCCAE}.pr-cmod:active{transform:scale(.97)}
 .pr-cmod .pi{width:14px;height:14px}.pr-cmod-s{font-size:12px;padding:6px 10px 6px 8px;min-height:28px;margin-top:4px}
@@ -1060,7 +1066,7 @@ function mountDC(Component, tpl, host, props) {
   return comp;
 }
 
-window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1l-$2.webp') : u); // фото с осветлённым фоном #5F4431 (продукт не изменён)
+window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1l-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#5F4431) (продукт не изменён)
 window.__TH = (u) => window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u);
 // Pizza Room — рабочий сайт: данные из базы, настоящие заказы, карта
 window.PR_TZ = 4;
@@ -1593,7 +1599,7 @@ class Component extends DCLogic {
     const THEMES = { brown: ['#EADBC2','#DCC7A5','#D9C4A2','#F5EBD8','#EFE2CB'], cream: ['#FBF6EC','#EFE4D0','#E6DAC4','#FFFFFF','#F5EDDD'], white: ['#FFFFFF','#F1ECE4','#EAE3D8','#FFFFFF','#F7F3EC'], sand: ['#E3CDA8','#D4BA8E','#CDB289','#F3E6CB','#EBDAB9'], warm: ['#EFE5D3','#E2D5BD','#DDD0B8','#EFE5D3','#EFE5D3'], choco: ['#F7F1E6','#EDE3D1','#E6DAC5','#392719','#F7F1E6'], butter: ['#FFF3D1','#F7E2A6','#F0DDA8','#FFFAE8','#FBEBBD'], caramel: ['#D9B98C','#C9A574','#C4A06E','#E8CFA8','#E0C399'] };
     const thKey = ((k) => (THEMES[k] ? k : 'brown'))((() => { try { return new URLSearchParams(location.search).get('theme'); } catch (e) { return ''; } })() || ((this.state.admin || {}).theme) || 'choco'); const th = THEMES[thKey];
     const FONTS = { montserrat: "'Montserrat'", inter: "'Inter Tight'", rubik: "'Rubik'", nunito: "'Nunito'" };
-    const TH = { key: thKey, hd: thKey === 'choco' ? 'dark' : 'light', logo: thKey === 'choco' ? '/logo-light.png' : '/img/logo-dark.png', bg: th[0], pill: th[1], line: th[2], head: th[3], nav: th[4], hf: FONTS[((this.state.admin || {}).font) || 'montserrat'] || FONTS.montserrat };
+    const TH = { key: thKey, hd: 'light', logo: '/img/logo-dark.png', bg: th[0], pill: th[1], line: th[2], head: th[3], nav: th[4], hf: FONTS[((this.state.admin || {}).font) || 'montserrat'] || FONTS.montserrat };
     const lang = this.state.lang || this.props.lang || 'ru';
     if (window.__PR_SEO) window.__PR_SEO(lang);
     const isOpen = (window.__PR_ADMIN && window.__PR_ISOPEN) ? window.__PR_ISOPEN(window.__PR_ADMIN.open, window.__PR_ADMIN.close) : true;
