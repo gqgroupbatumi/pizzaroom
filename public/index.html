@@ -519,6 +519,10 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
   .pr-root .pr-minfo{padding-top:8px!important}
   .pr-root .pr-msticky>div>.pr-chip{height:48px!important}
 }
+.pr-ig-a{display:flex;align-items:center;gap:12px;padding:12px 14px;background:#302218;color:#FFF9ED;border-radius:var(--r-xl,24px);text-decoration:none;font-family:Inter,'Noto Sans Georgian',sans-serif}
+.pr-ig-i{width:46px;height:46px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 110%,#FDD56B 0%,#F58529 30%,#DD2A7B 60%,#8134AF 85%)}
+.pr-ig-t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.pr-ig-t b{font-size:16px;font-weight:800;color:#FFC52B}.pr-ig-t span{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr-ig-go{font-weight:800;font-size:18px;color:#FFC52B}
 </style>
 <style id="pr-mods-v2">
 /* «Добавить ингредиенты»: фирменная палитра с усиленным контрастом */
@@ -787,6 +791,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
           <div style="padding: 14px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 800; color: #31221A">{{L.howToGet}}</span><span style="font-size: 13px; color: #5C4632">{{L.point}}</span></div><span style="color: #31221A; font-weight: 800">→</span></div>
         </button>
       </section>
+      <section class="pr-ig" style="padding: 0 16px 20px"><a href="https://www.instagram.com/pizzaroom.batumi/" target="_blank" rel="noopener" class="pr-ig-a"><span class="pr-ig-i" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17.5" cy="6.5" r="1" fill="#fff" stroke="none"></circle></svg></span><span class="pr-ig-t"><b>Instagram</b><span>@pizzaroom.batumi · {{igSub}}</span></span><span class="pr-ig-go">→</span></a></section>
       <section class="pr-faq" style="padding: 8px 16px 8px"><h2 style="margin: 0 0 10px; font-family: Montserrat, Inter, 'Noto Sans Georgian', sans-serif; font-weight: 900; font-size: 22px">{{L.faqTitle}}</h2><div style="display: flex; flex-direction: column; gap: 8px"><sc-for list="{{faq}}" as="fq" hint-placeholder-count="4"><details style="background: #FBF5EA; border-radius: var(--r-card); padding: 14px 16px"><summary style="cursor: pointer; font-weight: 800; list-style: none">{{fq.q}}</summary><p style="margin: 8px 0 0; color: #5C4632; line-height: 1.5; font-size: 14px">{{fq.a}}</p></details></sc-for></div></section>
       <footer class="pr-foot" style="padding: 6px 78px 110px; text-align: center; color: #7A6450; font-size: 12px; line-height: 1.6">© 2017–2026 Pizza Room · Batumi Mall<br><span class="pr-legal"><a href="/terms{{LGQ}}">{{PY.terms}}</a><a href="/refund{{LGQ}}">{{PY.refund}}</a><a href="/privacy{{LGQ}}">{{PY.privacy}}</a></span><sc-if value="{{coLine}}" hint-placeholder-val="{{false}}"><span>{{coLine}}</span><br></sc-if>Designed &amp; developed by <b style="color: #31221A">GQ Group</b><br><span style="font-weight: 700; letter-spacing: .02em; color: #5C4632">Web &amp; Mobile Development Studio</span></footer>
     </sc-if>
@@ -1948,7 +1953,7 @@ class Component extends DCLogic {
     }
     if (me && window.PRMap && window.PRMap.route) { const rr = window.PRMap.route; distLabel = (rr.km < 10 ? rr.km.toFixed(1) : Math.round(rr.km)) + ' ' + L.km; timeLabel = '≈' + rr.min + ' ' + L.min; }
     const popupOpen = promoOn && !!P.popup && !this.state.popupSeen && (scr === 'home' || scr === 'menu');
-    return { sugOn, sugItems, sugT, sugClose,
+    return { igSub: ({ ru: 'фото, новинки и акции', en: 'photos, news and offers', ka: 'ფოტოები, სიახლეები და აქციები' })[lang], sugOn, sugItems, sugT, sugClose,
       hotConflict: this.state.mode === 'delivery' && MENU.some((m) => qty[m.id] && HOT(m)), HOTL, hotPick: () => this.setState({ mode: 'pickup' }),
       hotRm: () => { const q = Object.assign({}, this.state.qty); MENU.forEach((m) => { if (HOT(m)) delete q[m.id]; }); this.setState({ qty: q }); },
       TH, L, promo, isHome: scr === 'home', isMenu: scr === 'menu', isCart: scr === 'cart', isCheckout: scr === 'checkout', isStatus: scr === 'status', isMap: scr === 'map',
