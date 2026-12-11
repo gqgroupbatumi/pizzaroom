@@ -3092,14 +3092,14 @@ async function comboLines(env, combo, picks, channel) {
 // Обычные комбо — только конкретный состав (без выбора), минимум 2 пиццы, без кофе; пиво только Heineken и Corona.
 // num — номер для кассы и сотрудников («комбо №3»); наборы «Для компании» продолжают нумерацию.
 const COMBO_SETS = [ // v13 (26.11.2026): 8 комбо — по 2, 3, 5 и 7 пицц; на сайте 4 в ряд
-  { id: 'prem2', num: 1, ru: 'Премиум', ka: 'პრემიუმი', en: 'Premium', items: ['premium', 'salmon', 'limon_fresh', 'icetea_berry'], photo: '/img/cmb-prem2-v6-600.webp' },
-  { id: 'fire', num: 2, ru: 'Чили 18+', ka: 'ჩილი 18+', en: 'Chili 18+', items: ['diablo', 'chorizo', 'corona', 'corona'], photo: '/img/cmb-fire-v6-600.webp' },
-  { id: 'kids', num: 3, ru: 'Детский — не острый', ka: 'საბავშვო — არაცხარე', en: 'Kids — not spicy', items: ['marg', 'hawaii', 'five', 'fanta', 'cappy_orange', 'icetea_peach'], photo: '/img/cmb-kids-v7-600.webp' },
-  { id: 'sunday', num: 4, ru: 'Семейный', ka: 'საოჯახო', en: 'Family', items: ['marg', 'carb', 'five', 'cola', 'cola', 'sprite'], photo: '/img/cmb-sunday-v6-600.webp' },
-  { id: 'meat2', num: 5, ru: 'Мясной', ka: 'ხორციანი', en: 'Meat lovers', items: ['bbq', 'burger', 'chbbq', 'cola', 'pepsi', 'sprite'], photo: '/img/cmb-meat2-v6-600.webp' },
-  { id: 'evening', num: 6, ru: 'Футбол 18+', ka: 'ფეხბურთი 18+', en: 'Football 18+', items: ['pep', 'pepgrill', 'ranch', 'heineken', 'heineken', 'heineken'], photo: '/img/cmb-evening-v7-600.webp' },
-  { id: 'party-classic', num: 7, big: 5, ru: 'Пати — 5 пицц', ka: 'პარტი — 5 პიცა', en: 'Party — 5 pizzas', items: ['marg', 'pep', 'hawaii', 'chbbq', 'bbq', 'cola', 'cola', 'fanta', 'sprite', 'icetea_peach'], photo: '/img/party-classic-v6-600.webp' },
-  { id: 'party-office', num: 8, big: 7, ru: 'Большая компания — 7 пицц', ka: 'დიდი კომპანია — 7 პიცა', en: 'Big group — 7 pizzas', items: ['marg', 'pep', 'pepgrill', 'hawaii', 'five', 'carb', 'chbbq', 'cola', 'cola', 'cola', 'sprite', 'sprite', 'fanta', 'icetea_lemon'], photo: '/img/party-office-v6-600.webp' },
+  { id: 'prem2', num: 1, ru: 'Премиум', ka: 'პრემიუმი', en: 'Premium', items: ['premium', 'salmon', 'limon_fresh', 'icetea_berry'], photo: '/img/cmb/prem2-k1-1200.webp' },
+  { id: 'fire', num: 2, ru: 'Чили 18+', ka: 'ჩილი 18+', en: 'Chili 18+', items: ['diablo', 'chorizo', 'corona', 'corona'], photo: '/img/cmb/fire-k1-1200.webp' },
+  { id: 'kids', num: 3, ru: 'Детский — не острый', ka: 'საბავშვო — არაცხარე', en: 'Kids — not spicy', items: ['marg', 'hawaii', 'five', 'fanta', 'cappy_orange', 'icetea_peach'], photo: '/img/cmb/kids-k1-1200.webp' },
+  { id: 'sunday', num: 4, ru: 'Семейный', ka: 'საოჯახო', en: 'Family', items: ['marg', 'carb', 'five', 'cola', 'cola', 'sprite'], photo: '/img/cmb/sunday-k1-1200.webp' },
+  { id: 'meat2', num: 5, ru: 'Мясной', ka: 'ხორციანი', en: 'Meat lovers', items: ['bbq', 'burger', 'chbbq', 'cola', 'pepsi', 'sprite'], photo: '/img/cmb/meat2-k1-1200.webp' },
+  { id: 'evening', num: 6, ru: 'Футбол 18+', ka: 'ფეხბურთი 18+', en: 'Football 18+', items: ['pep', 'pepgrill', 'ranch', 'heineken', 'heineken', 'heineken'], photo: '/img/cmb/evening-k1-1200.webp' },
+  { id: 'party-classic', num: 7, big: 5, ru: 'Пати — 5 пицц', ka: 'პარტი — 5 პიცა', en: 'Party — 5 pizzas', items: ['marg', 'pep', 'hawaii', 'chbbq', 'bbq', 'cola', 'cola', 'fanta', 'sprite', 'icetea_peach'], photo: '/img/cmb/party-classic-k1-1200.webp' },
+  { id: 'party-office', num: 8, big: 7, ru: 'Большая компания — 7 пицц', ka: 'დიდი კომპანია — 7 პიცა', en: 'Big group — 7 pizzas', items: ['marg', 'pep', 'pepgrill', 'hawaii', 'five', 'carb', 'chbbq', 'cola', 'cola', 'cola', 'sprite', 'sprite', 'fanta', 'icetea_lemon'], photo: '/img/cmb/party-office-k1-1200.webp' },
 ];
 // Цены наборов: одинаковая прибыль, поэтому скидки разные (дорогие в себестоимости — меньше, выгодные — больше), в среднем = pct
 async function balancedPrices(env, lists, pct) {
@@ -3696,7 +3696,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm122';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm124';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4506,6 +4506,16 @@ async function migrate(env) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'pzphoto_five_w2'`).catch(() => null);
     if (!f) await D.batch([D.stmt(`UPDATE products SET photo = '/img/pz/five-w2-800.webp' WHERE id = 'five'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_five_w2', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('pzphoto_five_w2', e && e.message));
+  }
+  { // 11.12.2026: единый стандарт фото пицц — пицца 75 % ширины кадра, строго по центру (серия w7). Предыдущие файлы сохранены для отката
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'pzphoto_std75'`).catch(() => null);
+    if (!f) await D.batch(['pep','chorizo','marg','diablo','hawaii','ranch','pepgrill','bbq','chbbq','five','carb','burger','tuna','premium','salmon'].map((id) => D.stmt(`UPDATE products SET photo = ? WHERE id = ?`, '/img/pz/' + id + '-w7-800.webp', id))
+      .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_std75', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('pzphoto_std75', e && e.message));
+  }
+  { // 11.12.2026: фото комбо пересобраны из новых фото пицц на том же деревянном столе со сланцем (серия k1)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'cmbphoto_k1'`).catch(() => null);
+    if (!f) await D.batch(['prem2','fire','kids','sunday','meat2','evening','party-classic','party-office'].map((id) => D.stmt(`UPDATE combos SET photo = ? WHERE id = ?`, '/img/cmb/' + id + '-k1-1200.webp', id))
+      .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('cmbphoto_k1', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('cmbphoto_k1', e && e.message));
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
