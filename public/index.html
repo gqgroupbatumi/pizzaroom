@@ -531,6 +531,10 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 .pr-kh-im span{position:absolute;left:6px;top:6px;background:rgba(48,34,24,.88);color:#FFC52B;font:800 10.5px Inter,'Noto Sans Georgian',sans-serif;padding:3px 7px;border-radius:999px}
 .pr-kh-i b{font:800 14px Inter,'Noto Sans Georgian',sans-serif;margin-top:4px;color:#FFF9ED}.pr-kh-i i{font-style:normal;font-size:11.5px;line-height:1.3;color:#CDBBA0}
 @media (min-width:900px){.pr-kh{margin:6px 16px 28px;padding:24px}.pr-kh-r{gap:18px}.pr-kh-h h2{font-size:28px}}
+.pr-chip[data-k='__khach']{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7S5 17 2 12Z'/%3E%3Ccircle cx='12' cy='12' r='2.4' fill='%23000'/%3E%3C/svg%3E");position:relative}
+.pr-chip[data-k='__khach']::after{content:'';position:absolute;top:6px;right:8px;width:8px;height:8px;border-radius:999px;background:#FFC52B;box-shadow:0 0 0 2px #FFF9ED}
+@media (max-width:640px){.pr-root .pr-msticky>div>.pr-chip{font-size:11.5px!important;padding:0 2px!important;letter-spacing:-.01em}.pr-root .pr-msticky>div{gap:5px!important}}
+.pr-kh{margin-top:10px!important}
 </style>
 <style id="pr-mods-v2">
 /* «Добавить ингредиенты»: фирменная палитра с усиленным контрастом */
@@ -1965,9 +1969,9 @@ class Component extends DCLogic {
     }
     if (me && window.PRMap && window.PRMap.route) { const rr = window.PRMap.route; distLabel = (rr.km < 10 ? rr.km.toFixed(1) : Math.round(rr.km)) + ' ' + L.km; timeLabel = '≈' + rr.min + ' ' + L.min; }
     const popupOpen = promoOn && !!P.popup && !this.state.popupSeen && (scr === 'home' || scr === 'menu');
-    const KH = [['adjaruli', { ru: 'Аджарули', en: 'Adjaruli', ka: 'აჭარული' }, { ru: 'лодочка, сулугуни, яйцо, масло', en: 'boat, sulguni, egg, butter', ka: 'ნავი, სულგუნი, კვერცხი, კარაქი' }], ['imeruli', { ru: 'Имерули', en: 'Imeruli', ka: 'იმერული' }, { ru: 'сыр внутри, тонкое тесто', en: 'cheese inside, thin dough', ka: 'ყველი შიგნით, თხელი ცომი' }], ['megruli', { ru: 'Мегрули', en: 'Megruli', ka: 'მეგრული' }, { ru: 'сыр внутри и сверху', en: 'cheese inside and on top', ka: 'ყველი შიგნით და ზემოდან' }]];
+    const KH = [['adjaruli', { ru: 'Аджарули', en: 'Adjaruli', ka: 'აჭარული' }, { ru: 'тесто, сулугуни, имеретинский сыр, сливочное масло', en: 'dough, sulguni, Imeretian cheese, butter', ka: 'ცომი, სულგუნი, იმერული ყველი, კარაქი' }], ['imeruli', { ru: 'Имерули', en: 'Imeruli', ka: 'იმერული' }, { ru: 'тесто, имеретинский сыр', en: 'dough, Imeretian cheese', ka: 'ცომი, იმერული ყველი' }], ['megruli', { ru: 'Мегрули', en: 'Megruli', ka: 'მეგრული' }, { ru: 'тесто, мегрельский сулугуни', en: 'dough, Megrelian sulguni', ka: 'ცომი, მეგრული სულგუნი' }]];
     const khItems = KH.map(([id, n, d]) => ({ n: n[lang] || n.ru, d: d[lang] || d.ru, img: '/img/kh/' + id + '-k1-400.webp', ss: '/img/kh/' + id + '-k1-400.webp 400w, /img/kh/' + id + '-k1-800.webp 800w' }));
-    return { khOn: scr === 'menu' && !query && (tag === 'all' || tag === 'pizza'), khItems, khT: ({ ru: 'Хачапури', en: 'Khachapuri', ka: 'ხაჭაპური' })[lang], khS: ({ ru: 'Скоро в меню — та же печь, тот же сыр, грузинская классика', en: 'Soon on the menu — same oven, same cheese, Georgian classics', ka: 'მალე მენიუში — იგივე ღუმელი, იგივე ყველი, ქართული კლასიკა' })[lang], khSoon: ({ ru: 'Скоро', en: 'Soon', ka: 'მალე' })[lang], igSub: ({ ru: 'фото, новинки и акции', en: 'photos, news and offers', ka: 'ფოტოები, სიახლეები და აქციები' })[lang], sugOn, sugItems, sugT, sugClose,
+    return { khOn: scr === 'menu' && !query && tag === '__khach', khItems, khT: ({ ru: 'Хачапури', en: 'Khachapuri', ka: 'ხაჭაპური' })[lang], khS: ({ ru: 'Скоро в меню — та же печь, тот же сыр, грузинская классика', en: 'Soon on the menu — same oven, same cheese, Georgian classics', ka: 'მალე მენიუში — იგივე ღუმელი, იგივე ყველი, ქართული კლასიკა' })[lang], khSoon: ({ ru: 'Скоро', en: 'Soon', ka: 'მალე' })[lang], igSub: ({ ru: 'фото, новинки и акции', en: 'photos, news and offers', ka: 'ფოტოები, სიახლეები და აქციები' })[lang], sugOn, sugItems, sugT, sugClose,
       hotConflict: this.state.mode === 'delivery' && MENU.some((m) => qty[m.id] && HOT(m)), HOTL, hotPick: () => this.setState({ mode: 'pickup' }),
       hotRm: () => { const q = Object.assign({}, this.state.qty); MENU.forEach((m) => { if (HOT(m)) delete q[m.id]; }); this.setState({ qty: q }); },
       TH, L, promo, isHome: scr === 'home', isMenu: scr === 'menu', isCart: scr === 'cart', isCheckout: scr === 'checkout', isStatus: scr === 'status', isMap: scr === 'map',
@@ -1998,7 +2002,7 @@ class Component extends DCLogic {
       setDelivery: () => { if (DP) { this.flash(DPX.toast); return; } this.setState({ mode: 'delivery' }); }, setPickup: () => this.setState({ mode: 'pickup' }),
       delivStyle: isDelivery ? on : (DP ? off + ' opacity: 0.4; text-decoration: line-through;' : off), pickStyle: isDelivery ? off : on, delivCard: isDelivery ? cardOn : (DP ? cardOff + ' opacity: 0.45;' : cardOff), pickCard: isDelivery ? cardOff : cardOn,
       isDelivery, isPickup: !isDelivery,
-      featured, menu, noResults: menu.length === 0 && !soonCat && !(tag === '__promo' && PROMO.length > 0), q: this.state.q,
+      featured, menu, noResults: tag !== '__khach' && menu.length === 0 && !soonCat && !(tag === '__promo' && PROMO.length > 0), q: this.state.q,
       repeatOn: !!(lastOk && lastOk.length) && count === 0, repeatSub: lastOk ? lastOk.map((id) => lastOrder[id] + ' × ' + byId[id].n[lang][0]).join(', ') : '',
       repeatLast: () => { const q = {}; (lastOk || []).forEach((id) => { q[id] = lastOrder[id]; }); this.setState({ qty: q, screen: 'cart' }); },
       soonHome: false, soonName: firstSoon ? (firstSoon['name_' + lang] || firstSoon.name_ru) : '', goSoon: () => this.setState({ screen: 'menu', tag: firstSoon ? firstSoon.id : 'all', q: '' }),
@@ -2019,7 +2023,7 @@ class Component extends DCLogic {
       ageAsk: !!this.state.ageAsk,
       ageYes: () => { const a = this.state.ageAsk; this.setState({ adult: true, ageAsk: null }); const m = byId[a.id]; if (m) { setQty(m.id, a.n); this.flash(m.n[lang][0] + ' — ' + L.added); } },
       ageNo: () => this.setState({ ageAsk: null }),
-      tags: (() => { const CS = (window.__PR_CATS || []); const lab = (c) => [c.id, (c['name_' + lang] || c.name_ru) + (c.soon ? ' · ' + L.soonBadge : '') + (c.age18 ? ' · 18+' : '')]; return [].concat(CS.filter((c) => c.id === 'pizza').map(lab),  (window.__PR_COMBOS || []).some((c) => c.grp !== 'party') ? [['__combo', COMBO_L]] : [], (window.__PR_COMBOS || []).some((c) => c.grp === 'party') ? [['__party', PARTY_L]] : [], CS.filter((c) => c.id !== 'pizza' && c.id !== 'extras' && c.id !== 'coffee' && !c.soon).map(lab)); })().map(([k, label]) => ({ label, k, style: k === tag ? on : chipOff, pick: () => this.setState({ tag: k }) })),
+      tags: (() => { const CS = (window.__PR_CATS || []); const lab = (c) => [c.id, (c['name_' + lang] || c.name_ru) + (c.soon ? ' · ' + L.soonBadge : '') + (c.age18 ? ' · 18+' : '')]; return [].concat(CS.filter((c) => c.id === 'pizza').map(lab),  (window.__PR_COMBOS || []).some((c) => c.grp !== 'party') ? [['__combo', COMBO_L]] : [], (window.__PR_COMBOS || []).some((c) => c.grp === 'party') ? [['__party', PARTY_L]] : [], CS.filter((c) => c.id !== 'pizza' && c.id !== 'extras' && c.id !== 'coffee' && !c.soon).map(lab), [['__khach', ({ ru: 'Хачапури', en: 'Khachapuri', ka: 'ხაჭაპური' })[lang]]]); })().map(([k, label]) => ({ label, k, style: k === tag ? on : chipOff, pick: () => this.setState({ tag: k }) })),
       onSearch: (ev) => this.setState({ q: ev.target.value }),
       reviewSlots: [1, 2, 3].map(() => ({ text: L.reviewSlot })),
       lines, hasItems: count > 0, cartEmpty: count === 0, count,
