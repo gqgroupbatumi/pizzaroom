@@ -44,7 +44,6 @@ addEventListener('pagehide',send);document.addEventListener('visibilitychange',f
 <script>window.__PR_SEO=(function(){var T={"ka": {"t": "პიცა ბათუმში მიტანით — Pizza Room · Пицца в Батуми · Pizza Batumi", "d": "Pizza Room — ცხელი იტალიური პიცა ბათუმში 2017 წლიდან. შეუკვეთეთ ონლაინ: მიტანა ბათუმში 35–40 წუთში ან წაღება Batumi Mall-დან. Пицца в Батуми с доставкой. Pizza delivery Batumi.", "u": "https://pizzaroom.ge/", "o": "ka_GE"}, "ru": {"t": "Пицца в Батуми с доставкой — Pizza Room, Batumi Mall", "d": "Pizza Room — горячая итальянская пицца в Батуми с 2017 года. Закажите онлайн: доставка пиццы по Батуми за 35–40 минут или самовывоз из Batumi Mall. Пицца 33 см от 25 ₾, комбо, напитки.", "u": "https://pizzaroom.ge/ru/", "o": "ru_RU"}, "en": {"t": "Pizza delivery in Batumi — Pizza Room, Batumi Mall", "d": "Pizza Room — hot Italian pizza in Batumi since 2017. Order online: pizza delivery across Batumi in 35–40 minutes or pick up at Batumi Mall. 33 cm pizza from 25 GEL, combos, drinks.", "u": "https://pizzaroom.ge/en/", "o": "en_US"}},last="";function set(id,attr,v){var e=document.getElementById(id);if(e)e.setAttribute(attr,v);}return function(l){if(!T[l]||l===last)return;last=l;var x=T[l];document.documentElement.lang=l;document.title=x.t;var m=document.querySelector('meta[name="description"]');if(m)m.setAttribute("content",x.d);};})();</script>
 <meta name="theme-color" content="#31221A">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/icon-v2-192.png">
-<link rel="preload" as="image" href="/img/hero-square-720.webp">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -557,7 +556,7 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 <style id="pr-v5">
 /* окно пиццы с новыми фото (дерево + сланец): фото на всю ширину, без коричневых полей и без растушёвки.
    Высота 92 % ширины — пицца занимает 87 % кадра, поэтому её края никогда не обрезаются */
-.pr-root .pr-itemimg.pr-wood,.pr-itemimg.pr-wood{width:100%!important;height:auto!important;aspect-ratio:1/.92;object-fit:cover!important;object-position:50% 50%;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important;background:#2a1d15!important}
+.pr-root .pr-itemimg.pr-wood,.pr-itemimg.pr-wood{width:100%!important;height:auto!important;aspect-ratio:1/.92;object-fit:cover!important;object-position:50% 50%;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important;background-color:#2a1d15!important;background-image:var(--thumb)!important;background-size:cover!important;background-position:center!important;background-repeat:no-repeat!important}
 /* ═══ Дизайн-система клиентского сайта: единые радиусы, отступы и размеры ═══
    Все радиусы на сайте берутся отсюда: var(--r-…). Палитра не меняется. */
 :root{
@@ -1097,7 +1096,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
     <div class="pr-itemov" onClick="{{closeItemBg}}"><div class="pr-itemcard" role="dialog" aria-label="{{item.name}}" style="background: {{TH.bg}}; display: flex; flex-direction: column">
       <div style="flex: 1; overflow-y: auto">
         <div style="position: relative; background: #31221A">
-          <img class="pr-itemimg {{item.pcls}}" src="{{item.big}}" srcset="{{item.ss}}" sizes="(max-width: 899px) 100vw, 560px" width="800" height="800" alt="{{item.alt}}" style="display: block; width: 100%; object-fit: cover">
+          <img class="pr-itemimg {{item.pcls}}" src="{{item.big}}" srcset="{{item.ss2}}" decoding="async" fetchpriority="high" sizes="(max-width: 899px) 100vw, 560px" width="800" height="800" alt="{{item.alt}}" style="display: block; width: 100%; object-fit: cover; --thumb: url({{item.thumb}})">
           <button class="pr-itemx" onClick="{{closeItem}}" aria-label="{{L.close}}" style="position: absolute; left: 14px; top: 14px; width: 44px; height: 44px; border: 0; border-radius: 999px; background: #FBF5EA; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #31221A">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="M6 6l12 12"></path></svg>
           </button>
@@ -1225,7 +1224,7 @@ function mountDC(Component, tpl, host, props) {
 }
 
 window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1d-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#31221A) (продукт не изменён)
-window.__TH = (u) => (u && /-[wd]\d+-(600|800|1600)\.webp$/.test(u) ? u.replace(/-(600|800|1600)\.webp$/, '-400.webp') : window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u));
+window.__TH = (u) => (u && /\/cmb\/.+-k\d+-1200\.webp$/.test(u) ? u.replace(/-1200\.webp$/, '-600.webp') : u && /-[wd]\d+-(600|800|1600)\.webp$/.test(u) ? u.replace(/-(600|800|1600)\.webp$/, '-400.webp') : window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u));
 // фото пицц 2026-12: /img/pz/<id>-w<версия>-{400,800,1600}.webp — адаптивные размеры для srcset; остальные фото — 360/600 как раньше
 window.__SS = (u) => { if (!u) return ''; const d = u.match(/^(.*-d\d+)-(400|600)\.webp$/); if (d) return d[1] + '-400.webp 400w, ' + d[1] + '-600.webp 600w'; const m = u.match(/^(.*-w\d+)-(400|800|1600)\.webp$/); if (m) return m[1] + '-400.webp 400w, ' + m[1] + '-600.webp 600w, ' + m[1] + '-800.webp 800w, ' + m[1] + '-1600.webp 1600w'; return /-(c|v3|v6|v7)-600\.webp$/.test(u) ? window.__TH(u) + ' 360w, ' + window.__LT(u) + ' 600w' : ''; };
 // Pizza Room — рабочий сайт: данные из базы, настоящие заказы, карта
@@ -1463,7 +1462,7 @@ window.PR_COMBO = {
         var pt = {}; ['ru', 'en', 'ka'].forEach(function (L) { pt[L] = c.slots.map(function (s, k) { var o = s.options.find(function (x) { return x.id === picks[k]; }); return o[L] || o.ru; }).join(' + '); });
         var cs = (comp.state.combos || []).slice(), key = c.id + ':' + picks.join(','), ex = cs.findIndex(function (x) { return x.key === key; });
         if (ex >= 0) cs[ex] = Object.assign({}, cs[ex], { qty: cs[ex].qty + 1 });
-        else cs.push({ key: key, id: c.id, picks: picks.slice(), qty: 1, price: total(), old: Math.max(total(), c.old_price_tetri / 100 + (total() - c.price_tetri / 100)), img: window.__LT(c.photo), name: { ru: c.name_ru, en: c.name_en || c.name_ru, ka: c.name_ka || c.name_ru }, picksText: pt });
+        else cs.push({ key: key, id: c.id, picks: picks.slice(), qty: 1, price: total(), old: Math.max(total(), c.old_price_tetri / 100 + (total() - c.price_tetri / 100)), img: window.__TH(c.photo), name: { ru: c.name_ru, en: c.name_en || c.name_ru, ka: c.name_ka || c.name_ru }, picksText: pt });
         var st = { combos: cs }; if (c.age18) st.adult = true;
         comp.setState(st); ov.remove();
         if (comp.flash) comp.flash((c['name_' + lang] || c.name_ru) + ' ✓');
@@ -1828,7 +1827,7 @@ class Component extends DCLogic {
     const MODL = ({ ru: 'Изменить состав', en: 'Customize', ka: 'ინგრედიენტები' })[lang];
     const decorate = (m) => {
       const k = qty[m.id] || 0; const pct = discOf(m);
-      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', pcls: /-[wd]\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: !!(window.PR_BADGE || {})[m.id], newLbl: (((window.PR_BADGE_L || {})[(window.PR_BADGE || {})[m.id]] || {})[lang]) || '', bcls: 'pr-b-' + ((window.PR_BADGE || {})[m.id] || 'new'), addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
+      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', thumb: /\/pz\/.+-800\.webp$/.test(m.big || '') ? m.big.replace(/-800\.webp$/, '-600.webp') : m.img, ss2: innerWidth >= 900 ? (m.ss || '') : (m.ss || '').replace(/, [^,]*-1600\.webp 1600w/, ''), pcls: /-[wd]\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: !!(window.PR_BADGE || {})[m.id], newLbl: (((window.PR_BADGE_L || {})[(window.PR_BADGE || {})[m.id]] || {})[lang]) || '', bcls: 'pr-b-' + ((window.PR_BADGE || {})[m.id] || 'new'), addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
     };
     const query = this.state.q.trim().toLowerCase();
     const tag = this.state.tag;
@@ -1866,7 +1865,7 @@ class Component extends DCLogic {
     const cardOn = 'background: #31221A; color: #FBF5EA;';
     const cardOff = 'background: ' + TH.bg + '; color: #31221A;';
     const im = this.state.item ? byId[this.state.item] : null;
-    const item = im ? decorate(im) : { name: '', desc: '', size: '', big: '', ss: '', pcls: '', alt: '', hasDisc: false, pct: 0, stopped: false };
+    const item = im ? decorate(im) : { name: '', desc: '', size: '', big: '', ss: '', ss2: '', img: '', thumb: '', pcls: '', alt: '', hasDisc: false, pct: 0, stopped: false };
     const f = this.state.f;
     const setF = (k) => (ev) => { const nf = Object.assign({}, this.state.f); nf[k] = ev.target.value; const ne = Object.assign({}, this.state.err); ne[k] = false; this.setState({ f: nf, err: ne }); };
     const er = this.state.err;
