@@ -3696,7 +3696,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm120';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm121';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4496,6 +4496,11 @@ async function migrate(env) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'pzphoto_carb_w3'`).catch(() => null);
     if (!f) await D.batch([D.stmt(`UPDATE products SET photo = '/img/pz/carb-w3-800.webp' WHERE id = 'carb'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_carb_w3', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('pzphoto_carb_w3', e && e.message));
+  }
+  { // 11.12.2026: новые фото — Маргарита (w2), Карбонара (w4), С лососем (w2), Пицца-бургер (w3, настоящая наша пицца)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'pzphoto_set5'`).catch(() => null);
+    if (!f) await D.batch([[ 'marg', 'w2' ], [ 'carb', 'w4' ], [ 'salmon', 'w2' ], [ 'burger', 'w3' ]].map(([id, v]) => D.stmt(`UPDATE products SET photo = ? WHERE id = ?`, '/img/pz/' + id + '-' + v + '-800.webp', id))
+      .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_set5', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('pzphoto_set5', e && e.message));
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
