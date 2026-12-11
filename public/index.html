@@ -1155,9 +1155,9 @@ function mountDC(Component, tpl, host, props) {
 }
 
 window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1d-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#31221A) (продукт не изменён)
-window.__TH = (u) => (u && /-w\d+-(800|1600)\.webp$/.test(u) ? u.replace(/-(800|1600)\.webp$/, '-400.webp') : window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u));
+window.__TH = (u) => (u && /-[wd]\d+-(600|800|1600)\.webp$/.test(u) ? u.replace(/-(600|800|1600)\.webp$/, '-400.webp') : window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u));
 // фото пицц 2026-12: /img/pz/<id>-w<версия>-{400,800,1600}.webp — адаптивные размеры для srcset; остальные фото — 360/600 как раньше
-window.__SS = (u) => { if (!u) return ''; const m = u.match(/^(.*-w\d+)-(400|800|1600)\.webp$/); if (m) return m[1] + '-400.webp 400w, ' + m[1] + '-600.webp 600w, ' + m[1] + '-800.webp 800w, ' + m[1] + '-1600.webp 1600w'; return /-(c|v3|v6|v7)-600\.webp$/.test(u) ? window.__TH(u) + ' 360w, ' + window.__LT(u) + ' 600w' : ''; };
+window.__SS = (u) => { if (!u) return ''; const d = u.match(/^(.*-d\d+)-(400|600)\.webp$/); if (d) return d[1] + '-400.webp 400w, ' + d[1] + '-600.webp 600w'; const m = u.match(/^(.*-w\d+)-(400|800|1600)\.webp$/); if (m) return m[1] + '-400.webp 400w, ' + m[1] + '-600.webp 600w, ' + m[1] + '-800.webp 800w, ' + m[1] + '-1600.webp 1600w'; return /-(c|v3|v6|v7)-600\.webp$/.test(u) ? window.__TH(u) + ' 360w, ' + window.__LT(u) + ' 600w' : ''; };
 // Pizza Room — рабочий сайт: данные из базы, настоящие заказы, карта
 window.PR_TZ = 4;
 window.__PR_ISOPEN = function (open, close) {
@@ -1756,7 +1756,7 @@ class Component extends DCLogic {
     const MODL = ({ ru: 'Изменить состав', en: 'Customize', ka: 'ინგრედიენტები' })[lang];
     const decorate = (m) => {
       const k = qty[m.id] || 0; const pct = discOf(m);
-      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', pcls: /-w\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
+      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', pcls: /-[wd]\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
     };
     const query = this.state.q.trim().toLowerCase();
     const tag = this.state.tag;
