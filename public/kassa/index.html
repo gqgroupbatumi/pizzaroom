@@ -1541,7 +1541,7 @@ function pmRow(p) {
   const g = PM_ING[p.id] || [p.desc_ka || '', p.desc_ru || '', p.desc_en || '', 0]; const abs = (u) => /^https?:/.test(u || '') ? u : location.origin + (u || '');
   const C = pmPizzas().length > 14;
   return `<div style="min-height:${C ? 96 : 120}px;box-sizing:border-box;display:flex;align-items:center;gap:14px;padding:${C ? 5 : 8}px 14px ${C ? 5 : 8}px 8px;background:#FFFCF6;border:1px solid #E3D3B4;border-radius:16px">
-<div style="width:${C ? 86 : 100}px;height:${C ? 86 : 100}px;flex:none;background:#3A2719;border-radius:12px;display:flex;align-items:center;justify-content:center">${p.photo ? `<img src="${esc(abs(p.photo))}" alt="" style="width:${C ? 80 : 94}px;height:${C ? 80 : 94}px;object-fit:contain">` : ''}</div>
+<div style="width:${C ? 86 : 100}px;height:${C ? 86 : 100}px;flex:none;background:#3A2719;border-radius:12px;display:flex;align-items:center;justify-content:center">${p.photo ? `<img src="${esc(abs(p.photo))}" alt="" style="width:${C ? 80 : 94}px;height:${C ? 80 : 94}px;object-fit:cover;${/\/pz\//.test(p.photo) ? 'border-radius:50%;transform:scale(1.3);clip-path:circle(37.5%)' : ''}">` : ''}</div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px"><div style="align-self:flex-start;display:flex;align-items:center;gap:4px 9px;flex-wrap:wrap;line-height:1.2;background:#2A1D13;border-radius:9px;padding:4px 10px"><span style="font-size:17px;font-weight:800;color:#F5B82E">${esc(p.name_ka)}</span><span style="font-size:15px;font-weight:700;color:#F5B82E">${esc(p.name_ru)}</span><span style="font-size:15px;font-weight:700;color:#F5B82E">${esc(p.name_en)}</span>${g[3] ? PM_CHILI : ''}</div>
 <div style="display:flex;flex-direction:column;gap:1px;font-size:13.5px;line-height:17px;color:#2A1D13">${g.slice(0, 3).filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join('')}</div></div>
 <div style="width:86px;flex:none;display:flex;flex-direction:column;align-items:center;gap:5px"><div style="background:#F5B82E;color:#2A1D13;font-size:24px;font-weight:800;border-radius:999px;padding:6px 12px;white-space:nowrap">${pmPrice(p.prices.base)}</div><div style="font-size:12px;font-weight:600;color:#5C4632">Ø ${esc(String(p.size || '33 cm').replace('см', 'cm'))}</div></div></div>`;
@@ -1619,12 +1619,12 @@ async function tvDraw(list, k, total) {
   const cv = document.createElement('canvas'); cv.width = TV_W; cv.height = TV_H; const c = cv.getContext('2d');
   tvWood(c);
   const CX = [257, 726, 1196, 1663], ROW = [0, 497], R = 150;
-  const imgs = await Promise.all(list.map((p) => tvImg(p.photo)));
+  const imgs = await Promise.all(list.map((p) => tvImg(/\/pz\/.+-w\d+-(400|600)\.webp$/.test(p.photo || '') ? p.photo.replace(/-(400|600)\.webp$/, '-800.webp') : p.photo)));
   const cell = (i) => ({ x: CX[i % 4], y: 208 + ROW[Math.floor(i / 4)] });
   list.forEach((p, i) => { const { x, y } = cell(i), im = imgs[i]; const g = PM_ING[p.id] || [0, 0, 0, 0];
     // пицца — круг с тенью
     c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 34; c.shadowOffsetY = 12; c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.fillStyle = '#3A2719'; c.fill(); c.restore();
-    if (im) { c.save(); c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.clip(); const sc = R / (0.418 * im.width); const w = im.width * sc, h = im.height * sc; c.drawImage(im, x - 0.502 * w, y - 0.493 * h, w, h); c.restore(); }
+    if (im) { c.save(); c.beginPath(); c.arc(x, y, R, 0, Math.PI * 2); c.clip(); const NEW = /\/pz\//.test(list[i].photo || ''); const sc = R / ((NEW ? 0.372 : 0.418) * im.width); const w = im.width * sc, h = im.height * sc; c.drawImage(im, x - (NEW ? 0.5 : 0.502) * w, y - (NEW ? 0.5 : 0.493) * h, w, h); c.restore(); }
     // цена
     const t = pmPrice(p.prices.base); c.font = '800 62px ' + FI; const pw = Math.max(176, c.measureText(t).width + 56), ph = 82, px = x + R + 14 - pw, py = y + R - 52;
     c.save(); c.shadowColor = 'rgba(0,0,0,.35)'; c.shadowBlur = 14; c.shadowOffsetY = 4; c.fillStyle = '#F5B82E'; tvRR(c, px, py, pw, ph, ph / 2); c.fill(); c.restore();
