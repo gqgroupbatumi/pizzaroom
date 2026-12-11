@@ -3696,7 +3696,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm125';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm126';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4522,6 +4522,11 @@ async function migrate(env) {
     if (!f) await D.batch(Object.entries({"espresso": "/img/pd/coffee-espresso-d1-600.webp", "wipes": "/img/pd/acc-wipes-d1-600.webp", "americano": "/img/pd/coffee-americano-d1-600.webp", "bag": "/img/pd/acc-bag-d1-600.webp", "cappuccino": "/img/pd/coffee-cappuccino-d1-600.webp", "latte": "/img/pd/coffee-latte-d1-600.webp", "tea_black": "/img/pd/tea-black-d1-600.webp", "tea_green": "/img/pd/tea-green-d1-600.webp", "tea_berry": "/img/pd/tea-berry-d1-600.webp", "water": "/img/pd/drink-water-d1-600.webp", "bakhmaro": "/img/pd/drink-bakhmaro2-d1-600.webp", "heineken": "/img/pd/beer-heineken-d1-600.webp", "borjomi": "/img/pd/drink-borjomi-d1-600.webp", "corona": "/img/pd/beer-corona-d1-600.webp", "cola": "/img/pd/drink-cola-d1-600.webp", "staropramen": "/img/pd/beer-staropramen-d1-600.webp", "estrella": "/img/pd/beer-estrella05-d1-600.webp", "sprite": "/img/pd/drink-sprite-d1-600.webp", "lowenbrau": "/img/pd/beer-lowenbrau-d1-600.webp", "fanta": "/img/pd/drink-fanta-d1-600.webp", "pepsi": "/img/pd/drink-pepsi-d1-600.webp", "pepsi_zero": "/img/pd/drink-pepsi_zero-d1-600.webp", "kvass": "/img/pd/drink-kvass-d1-600.webp", "burakhi": "/img/pd/drink-burakhi-d1-600.webp", "limon_fresh": "/img/pd/drink-limon_fresh-d1-600.webp", "buga": "/img/pd/drink-buga-d1-600.webp", "icetea_peach": "/img/pd/drink-icetea_peach-d1-600.webp", "icetea_lemon": "/img/pd/drink-icetea_lemon-d1-600.webp", "icetea_mango": "/img/pd/drink-icetea_mango-d1-600.webp", "icetea_berry": "/img/pd/drink-icetea_berry-d1-600.webp", "cappy_apple": "/img/pd/drink-cappy_apple-d1-600.webp", "cappy_cherry": "/img/pd/drink-cappy_cherry-d1-600.webp", "cappy_orange": "/img/pd/drink-cappy_orange-d1-600.webp", "cappy_berry": "/img/pd/drink-cappy_berry-d1-600.webp", "cappy_pineapple": "/img/pd/drink-cappy_pineapple-d1-600.webp", "juice": "/img/pd/drink-juice-cherry-d1-600.webp", "juice_orange": "/img/pd/drink-juice-orange-d1-600.webp", "juice_apple": "/img/pd/drink-juice-apple-d1-600.webp"}).map(([id, ph]) => D.stmt(`UPDATE products SET photo = ? WHERE id = ?`, ph, id))
       .concat(['prem2','fire','kids','sunday','meat2','evening','party-classic','party-office'].map((id) => D.stmt(`UPDATE combos SET photo = ? WHERE id = ?`, '/img/cmb/' + id + '-k2-1200.webp', id)))
       .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('photo_wood_d1', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('photo_wood_d1', e && e.message));
+  }
+  { // 11.12.2026: деревянный фон и для Coca-Cola Zero, Cappy персик, Argo (были выключены на демо, но есть на сайте)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'photo_wood_d1b'`).catch(() => null);
+    if (!f) await D.batch([[ 'zero', '/img/pd/drink-zero-d1-600.webp' ], [ 'cappy_peach', '/img/pd/drink-cappy_peach3-d1-600.webp' ], [ 'argo', '/img/pd/beer-argo-d1-600.webp' ]].map(([id, ph]) => D.stmt(`UPDATE products SET photo = ? WHERE id = ?`, ph, id))
+      .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('photo_wood_d1b', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('photo_wood_d1b', e && e.message));
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
