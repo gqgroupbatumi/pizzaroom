@@ -786,7 +786,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
           <div class="pr-card" style="display: flex; flex-direction: column; gap: 6px; min-width: 0; {{it.fade}}">
             <div class="pr-cimg" style="position: relative">
               <button onClick="{{it.open}}" aria-label="{{it.name}}" style="display: block; width: 100%; aspect-ratio: 1 / 1; border: 0; padding: 0; cursor: pointer; border-radius: var(--r-card); overflow: hidden; background: #31221A">
-                <img src="{{it.img}}" alt="" loading="lazy" style="width: 100%; height: 100%; object-fit: cover; display: block">
+                <img src="{{it.img}}" srcset="{{it.ss}}" sizes="(max-width: 599px) 50vw, (max-width: 899px) 34vw, 240px" width="400" height="400" alt="" loading="{{it.ld}}" fetchpriority="{{it.fp}}" decoding="async" style="width: 100%; height: 100%; object-fit: cover; display: block">
               </button>
               <sc-if value="{{it.hasDisc}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: #C8361F; color: #FFFFFF; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 999px">−{{it.pct}}%</span></sc-if><sc-if value="{{it.hot}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: rgba(49,34,26,.9); color: #FFC32B; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px"><i class="pi" data-i="cup"></i> {{it.hotLbl}}</span></sc-if><sc-if value="{{it.isNew}}" hint-placeholder-val="{{false}}"><span class="pr-newb">{{it.newLbl}}</span></sc-if>
               <sc-if value="{{it.stopped}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; bottom: 8px; background: #FBF5EA; color: #31221A; font-size: 12px; font-weight: 800; padding: 6px 10px; border-radius: 999px">{{it.stopLabel}}</span></sc-if>
@@ -1029,7 +1029,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
     <div class="pr-itemov" onClick="{{closeItemBg}}"><div class="pr-itemcard" role="dialog" aria-label="{{item.name}}" style="background: {{TH.bg}}; display: flex; flex-direction: column">
       <div style="flex: 1; overflow-y: auto">
         <div style="position: relative; background: #31221A">
-          <img class="pr-itemimg" src="{{item.big}}" alt="{{item.alt}}" style="display: block; width: 100%; object-fit: cover">
+          <img class="pr-itemimg" src="{{item.big}}" srcset="{{item.ss}}" sizes="(max-width: 899px) 100vw, 560px" width="800" height="800" alt="{{item.alt}}" style="display: block; width: 100%; object-fit: cover">
           <button class="pr-itemx" onClick="{{closeItem}}" aria-label="{{L.close}}" style="position: absolute; left: 14px; top: 14px; width: 44px; height: 44px; border: 0; border-radius: 999px; background: #FBF5EA; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #31221A">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="M6 6l12 12"></path></svg>
           </button>
@@ -1152,7 +1152,9 @@ function mountDC(Component, tpl, host, props) {
 }
 
 window.__LT = (u) => (u && /-(c|v3|v6|v7)-(600|360)\.webp$/.test(u) ? u.replace(/-(c|v3|v6|v7)-(600|360)\.webp$/, '-$1d-$2.webp') : u); // фото с осветлённым фоном var(--pbg,#31221A) (продукт не изменён)
-window.__TH = (u) => window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u);
+window.__TH = (u) => (u && /-w\d+-(800|1600)\.webp$/.test(u) ? u.replace(/-(800|1600)\.webp$/, '-400.webp') : window.__LT(u && /-(c|v3|v6|v7)-600\.webp$/.test(u) ? u.replace('-600.webp', '-360.webp') : u));
+// фото пицц 2026-12: /img/pz/<id>-w<версия>-{400,800,1600}.webp — адаптивные размеры для srcset; остальные фото — 360/600 как раньше
+window.__SS = (u) => { if (!u) return ''; const m = u.match(/^(.*-w\d+)-(400|800|1600)\.webp$/); if (m) return m[1] + '-400.webp 400w, ' + m[1] + '-600.webp 600w, ' + m[1] + '-800.webp 800w, ' + m[1] + '-1600.webp 1600w'; return /-(c|v3|v6|v7)-600\.webp$/.test(u) ? window.__TH(u) + ' 360w, ' + window.__LT(u) + ' 600w' : ''; };
 // Pizza Room — рабочий сайт: данные из базы, настоящие заказы, карта
 window.PR_TZ = 4;
 window.__PR_ISOPEN = function (open, close) {
@@ -1220,9 +1222,11 @@ window.PRData = {
       window.__PR_CATS = cat.categories;
       window.__PR_COMBOS = cat.combos || []; window.__PR_EXTRAS = cat.extras || { addons: [], rm: {} };
       var soonIds = cat.categories.filter(function (c) { return c.soon; }).map(function (c) { return c.id; });
+      window.__PZI = 0;
       window.__PR_MENU = cat.products.filter(function (p) { return soonIds.indexOf(p.category_id) < 0; }).map(function (p) {
         var ds = p.desc_ru || '';
-        return { id: p.id, price: p.price_tetri / 100, tags: [p.category_id], size: p.size || '', img: window.__TH(p.photo || '/img/hero-square-720.webp'), big: window.__LT(p.photo || '/img/hero-square-720.webp'),
+        var pi = p.category_id === 'pizza' ? (window.__PZI = (window.__PZI || 0) + 1) : 99; // первые карточки первого экрана грузим сразу
+        return { id: p.id, price: p.price_tetri / 100, tags: [p.category_id], size: p.size || '', img: window.__TH(p.photo || '/img/hero-square-720.webp'), big: window.__LT(p.photo || '/img/hero-square-720.webp'), ss: window.__SS(p.photo || ''), ld: pi <= 2 ? 'eager' : 'lazy', fp: pi <= 2 ? 'high' : 'auto',
           n: { ru: [p.name_ru, p.desc_ru || ''], en: [p.name_en || p.name_ru, p.desc_en || ""], ka: [p.name_ka || p.name_ru, p.desc_ka || p.desc_en || ""] }, inStock: !!p.in_stock };
       });
       var stop = {}; cat.products.forEach(function (p) { if (!p.in_stock) stop[p.id] = true; });
@@ -1749,7 +1753,7 @@ class Component extends DCLogic {
     const MODL = ({ ru: 'Изменить состав', en: 'Customize', ka: 'ინგრედიენტები' })[lang];
     const decorate = (m) => {
       const k = qty[m.id] || 0; const pct = discOf(m);
-      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
+      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
     };
     const query = this.state.q.trim().toLowerCase();
     const tag = this.state.tag;
@@ -1787,7 +1791,7 @@ class Component extends DCLogic {
     const cardOn = 'background: #31221A; color: #FBF5EA;';
     const cardOff = 'background: ' + TH.bg + '; color: #31221A;';
     const im = this.state.item ? byId[this.state.item] : null;
-    const item = im ? decorate(im) : { name: '', desc: '', size: '', big: '', alt: '', hasDisc: false, pct: 0, stopped: false };
+    const item = im ? decorate(im) : { name: '', desc: '', size: '', big: '', ss: '', alt: '', hasDisc: false, pct: 0, stopped: false };
     const f = this.state.f;
     const setF = (k) => (ev) => { const nf = Object.assign({}, this.state.f); nf[k] = ev.target.value; const ne = Object.assign({}, this.state.err); ne[k] = false; this.setState({ f: nf, err: ne }); };
     const er = this.state.err;
