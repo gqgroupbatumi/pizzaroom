@@ -494,6 +494,24 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 .pr-tabs button[aria-current="page"]::before{display:none}
 @media (max-width:359px){.pr-tabs button{font-size:9.5px!important}.pr-tabs button svg{padding:4px 12px}}
 </style>
+<style id="pr-mods-v2">
+/* «Добавить ингредиенты»: фирменная палитра с усиленным контрастом */
+.pr-root .pr-mod{background:#F1DFB9!important;background-color:#F1DFB9!important;border:1.5px solid #F1DFB9!important;transition:background-color .18s,border-color .18s,transform .12s}
+.pr-root .pr-mod:active{transform:scale(.97)}
+.pr-root .pr-mod .pr-mod-n{color:#302218;font-weight:800}
+.pr-root .pr-mod .pr-mod-p{color:#654923;font-weight:800}
+.pr-root .pr-mod .pr-mod-i{width:26px;height:26px;margin-top:-13px;background:#FFC52B;border:0}
+.pr-root .pr-mod .pr-mod-i::after{color:#302218;font-size:17px;font-weight:900}
+.pr-root .pr-mod[aria-pressed="true"]{background:#FFC52B!important;background-color:#FFC52B!important;border-color:#FFC52B!important;animation:prModPop .26s ease-out}
+.pr-root .pr-mod[aria-pressed="true"] .pr-mod-p{color:#302218}
+.pr-root .pr-mod[aria-pressed="true"] .pr-mod-i{background:#302218}
+.pr-root .pr-mod[aria-pressed="true"] .pr-mod-i::after{content:'✓';color:#FFC52B;font-size:14px}
+@keyframes prModPop{0%{transform:scale(.95)}60%{transform:scale(1.03)}100%{transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.pr-root .pr-mod[aria-pressed="true"]{animation:none}}
+/* фото в окне пиццы не сжимается ни в одном браузере (Safari) */
+.pr-root .pr-itemimg.pr-wood{flex-shrink:0!important;max-height:none!important;min-height:0}
+.pr-root div:has(>.pr-itemimg.pr-wood){flex-shrink:0!important}
+</style>
 <style id="pr-v5">
 /* окно пиццы с новыми фото (дерево + сланец): фото на всю ширину, без коричневых полей и без растушёвки.
    Высота 92 % ширины — пицца занимает 87 % кадра, поэтому её края никогда не обрезаются */
