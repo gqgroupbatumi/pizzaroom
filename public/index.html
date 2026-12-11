@@ -494,6 +494,32 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 .pr-tabs button[aria-current="page"]::before{display:none}
 @media (max-width:359px){.pr-tabs button{font-size:9.5px!important}.pr-tabs button svg{padding:4px 12px}}
 </style>
+<style id="pr-ux2">
+/* метки на пиццах */
+.pr-newb.pr-b-hit{background:#FFC52B;color:#302218;animation:none}
+.pr-newb.pr-b-hot{background:#C8361F;color:#fff;animation:none}
+.pr-newb.pr-b-chef{background:#302218;color:#FFC52B;animation:none}
+.pr-newb{font-size:11.5px!important;padding:4px 9px!important;box-shadow:0 2px 8px rgba(0,0,0,.25)!important}
+/* напиток сразу после пиццы */
+.pr-sug{position:absolute;left:var(--gut,12px);right:var(--gut,12px);bottom:calc(var(--tab-h,62px) + var(--gut-b,8px) + 74px);z-index:45;background:#FFF9ED;border-radius:var(--r-xl,24px);padding:12px;box-shadow:0 12px 30px rgba(49,34,26,.28);animation:prSugIn .25s ease-out}
+.pr-sug-h{display:flex;align-items:center;justify-content:space-between;margin:0 2px 10px}.pr-sug-h b{font:800 15px Inter,'Noto Sans Georgian',sans-serif;color:#302218}
+.pr-sug-x{border:0;background:#F1DFB9;color:#302218;width:30px;height:30px;border-radius:999px;font:700 18px/1 Inter,sans-serif;cursor:pointer}
+.pr-sug-r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pr-sug-i{border:0;cursor:pointer;background:#F1DFB9;border-radius:var(--r-md,16px);padding:6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-family:Inter,'Noto Sans Georgian',sans-serif;color:#302218}
+.pr-sug-i img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px}
+.pr-sug-i span{display:flex;flex-direction:column;align-items:center;min-width:0;width:100%}.pr-sug-i b{font-size:12px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.pr-sug-i i{font-style:normal;font-size:12px;font-weight:800;color:#654923}
+.pr-sug-i:active{transform:scale(.96)}
+@media (min-width:900px){.pr-sug{left:auto;right:max(16px,calc((100% - 1180px)/2 + 16px));width:420px;bottom:96px}}
+@keyframes prSugIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+/* компактный верх на телефоне (−12 %) */
+@media (max-width:599px){
+  :root{--head-in:56px}
+  .pr-root .pr-head .pr-hlogo img,.pr-root .pr-head>button:first-child img{max-height:46px}
+  .pr-root .pr-mseg button{min-height:44px!important;padding:5px 10px!important}
+  .pr-root .pr-minfo{padding-top:8px!important}
+  .pr-root .pr-msticky>div>.pr-chip{height:48px!important}
+}
+</style>
 <style id="pr-mods-v2">
 /* «Добавить ингредиенты»: фирменная палитра с усиленным контрастом */
 .pr-root .pr-mod{background:#F1DFB9!important;background-color:#F1DFB9!important;border:1.5px solid #F1DFB9!important;transition:background-color .18s,border-color .18s,transform .12s}
@@ -717,7 +743,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
                 <button onClick="{{it.open}}" aria-label="{{it.name}}" style="display: block; border: 0; padding: 0; cursor: pointer; border-radius: var(--r-card); overflow: hidden; width: 168px; height: 168px; background: #31221A">
                   <img src="{{it.img}}" alt="" loading="lazy" style="width: 168px; height: 168px; object-fit: cover; display: block">
                 </button>
-                <sc-if value="{{it.hasDisc}}" hint-placeholder-val="{{true}}"><span style="position: absolute; left: 8px; top: 8px; background: #C8361F; color: #FFFFFF; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 999px">−{{it.pct}}%</span></sc-if><sc-if value="{{it.hot}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: rgba(49,34,26,.9); color: #FFC32B; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px"><i class="pi" data-i="cup"></i> {{it.hotLbl}}</span></sc-if><sc-if value="{{it.isNew}}" hint-placeholder-val="{{false}}"><span class="pr-newb">{{it.newLbl}}</span></sc-if>
+                <sc-if value="{{it.hasDisc}}" hint-placeholder-val="{{true}}"><span style="position: absolute; left: 8px; top: 8px; background: #C8361F; color: #FFFFFF; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 999px">−{{it.pct}}%</span></sc-if><sc-if value="{{it.hot}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: rgba(49,34,26,.9); color: #FFC32B; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px"><i class="pi" data-i="cup"></i> {{it.hotLbl}}</span></sc-if><sc-if value="{{it.isNew}}" hint-placeholder-val="{{false}}"><span class="pr-newb {{it.bcls}}">{{it.newLbl}}</span></sc-if>
                 <sc-if value="{{it.canAdd}}" hint-placeholder-val="{{true}}">
                   <button class="pr-add" onClick="{{it.add}}" aria-label="{{it.addAria}}" style="position: absolute; right: 8px; bottom: 8px; border: 0; cursor: pointer; width: 44px; height: 44px; border-radius: var(--r-sm); background: #FFC32B; color: #31221A; font: 800 22px Inter, sans-serif; box-shadow: 0 4px 12px rgba(0,0,0,0.25)">{{it.addMark}}</button>
                 </sc-if>
@@ -809,7 +835,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
               <button onClick="{{it.open}}" aria-label="{{it.name}}" style="display: block; width: 100%; aspect-ratio: 1 / 1; border: 0; padding: 0; cursor: pointer; border-radius: var(--r-card); overflow: hidden; background: #31221A">
                 <img src="{{it.img}}" srcset="{{it.ss}}" sizes="(max-width: 599px) 50vw, (max-width: 899px) 34vw, 240px" width="400" height="400" alt="" loading="{{it.ld}}" fetchpriority="{{it.fp}}" decoding="async" style="width: 100%; height: 100%; object-fit: cover; display: block">
               </button>
-              <sc-if value="{{it.hasDisc}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: #C8361F; color: #FFFFFF; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 999px">−{{it.pct}}%</span></sc-if><sc-if value="{{it.hot}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: rgba(49,34,26,.9); color: #FFC32B; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px"><i class="pi" data-i="cup"></i> {{it.hotLbl}}</span></sc-if><sc-if value="{{it.isNew}}" hint-placeholder-val="{{false}}"><span class="pr-newb">{{it.newLbl}}</span></sc-if>
+              <sc-if value="{{it.hasDisc}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: #C8361F; color: #FFFFFF; font-size: 12px; font-weight: 800; padding: 4px 8px; border-radius: 999px">−{{it.pct}}%</span></sc-if><sc-if value="{{it.hot}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; top: 8px; background: rgba(49,34,26,.9); color: #FFC32B; font-size: 11px; font-weight: 800; padding: 4px 8px; border-radius: 999px"><i class="pi" data-i="cup"></i> {{it.hotLbl}}</span></sc-if><sc-if value="{{it.isNew}}" hint-placeholder-val="{{false}}"><span class="pr-newb {{it.bcls}}">{{it.newLbl}}</span></sc-if>
               <sc-if value="{{it.stopped}}" hint-placeholder-val="{{false}}"><span style="position: absolute; left: 8px; bottom: 8px; background: #FBF5EA; color: #31221A; font-size: 12px; font-weight: 800; padding: 6px 10px; border-radius: 999px">{{it.stopLabel}}</span></sc-if>
               <sc-if value="{{it.canAddNew}}" hint-placeholder-val="{{true}}">
                 <button class="pr-add" onClick="{{it.add}}" aria-label="{{it.addAria}}" style="position: absolute; right: 8px; bottom: 8px; border: 0; cursor: pointer; width: 44px; height: 44px; border-radius: var(--r-sm); background: #FFC32B; color: #31221A; font: 800 22px Inter, sans-serif; box-shadow: 0 4px 12px rgba(0,0,0,0.25)">+</button>
@@ -1110,6 +1136,11 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
     </div>
   </sc-if>
 
+  <sc-if value="{{sugOn}}" hint-placeholder-val="{{false}}">
+    <div class="pr-sug" role="dialog" aria-label="{{sugT}}"><div class="pr-sug-h"><b>{{sugT}}</b><button class="pr-sug-x" onClick="{{sugClose}}" aria-label="×">×</button></div><div class="pr-sug-r">
+      <sc-for list="{{sugItems}}" as="d" hint-placeholder-count="3"><button class="pr-sug-i" onClick="{{d.add}}"><img src="{{d.img}}" alt=""><span><b>{{d.name}}</b><i>+ {{d.price}}</i></span></button></sc-for>
+    </div></div>
+  </sc-if>
   <sc-if value="{{toast}}" hint-placeholder-val="{{false}}">
     <div role="status" style="position: absolute; left: 50%; top: 64px; transform: translateX(-50%); background: #31221A; color: #FBF5EA; border-radius: 999px; padding: 10px 16px; font-size: 13px; font-weight: 700; z-index: 50; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,0.25)">{{toastText}}</div>
   </sc-if>
@@ -1236,6 +1267,8 @@ window.PR_PAY = (function () {
 })();
 window.PR_CARTO_KEY = ''; // ключ CARTO Basemaps (бесплатно до 1 млн тайлов/мес для бизнеса); пусто — стандартная карта OpenStreetMap
 window.PR_NEW = ['tuna']; // «Новинка» на карточке (ka/ru/en)
+window.PR_BADGE = { pep: 'hit', diablo: 'hot', premium: 'chef', tuna: 'new' }; // метки на карточках: hit — Хит, hot — Острая, chef — Выбор шефа, new — Новинка
+window.PR_BADGE_L = { hit: { ru: 'Хит', en: 'Bestseller', ka: 'ჰიტი' }, hot: { ru: 'Острая', en: 'Spicy', ka: 'ცხარე' }, chef: { ru: 'Выбор шефа', en: "Chef's pick", ka: 'შეფის არჩევანი' }, new: { ru: 'Новинка', en: 'NEW', ka: 'ახალი' } };
 window.PRData = {
   load: function () {
     return Promise.all([fetch('/api/public/catalog?t=' + Math.floor(Date.now() / 15000), { cache: 'no-store' }).then(function (r) { return r.json(); }), fetch('/api/public/settings?t=' + Math.floor(Date.now() / 15000), { cache: 'no-store' }).then(function (r) { return r.json(); })]).then(function (res) {
@@ -1752,7 +1785,7 @@ class Component extends DCLogic {
     const CATS = window.__PR_CATS || [];
     const catOf = (id) => CATS.find((c) => c.id === id) || {};
     const needAge = (m) => m.tags.some((t) => catOf(t).age18);
-    const addOne = (m, n) => { if (m.stopped) return; if (needAge(m) && !this.state.adult) { this.setState({ ageAsk: { id: m.id, n } }); return; } setQty(m.id, n); this.flash(HOT(m) && this.state.mode === 'delivery' ? HOTL.add : m.n[lang][0] + ' — ' + L.added); };
+    const addOne = (m, n) => { if (m.stopped) return; if (needAge(m) && !this.state.adult) { this.setState({ ageAsk: { id: m.id, n } }); return; } setQty(m.id, n); if ((m.tags || [])[0] === 'pizza' && !this._sugDone && !Object.keys(this.state.qty || {}).some((id) => { const x = (window.__PR_MENU || []).find((y) => y.id === id); return x && x.tags[0] === 'drinks'; })) { this._sugDone = true; clearTimeout(this._sugT); this.setState({ sug: true }); this._sugT = setTimeout(() => this.setState({ sug: false }), 7000); } this.flash(HOT(m) && this.state.mode === 'delivery' ? HOTL.add : m.n[lang][0] + ' — ' + L.added); };
     const removeId = (id) => { const q = Object.assign({}, this.state.qty); delete q[id]; this.setState({ qty: q }); };
     { // своя аналитика сайта: что смотрят, что добавляют, где уходят (без имён и телефонов)
       const st = this.state, E = window.PR_EV || (() => {}), prev = this._ta || { qty: {} };
@@ -1774,7 +1807,7 @@ class Component extends DCLogic {
     const MODL = ({ ru: 'Изменить состав', en: 'Customize', ka: 'ინგრედიენტები' })[lang];
     const decorate = (m) => {
       const k = qty[m.id] || 0; const pct = discOf(m);
-      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', pcls: /-[wd]\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
+      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', pcls: /-[wd]\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: !!(window.PR_BADGE || {})[m.id], newLbl: (((window.PR_BADGE_L || {})[(window.PR_BADGE || {})[m.id]] || {})[lang]) || '', bcls: 'pr-b-' + ((window.PR_BADGE || {})[m.id] || 'new'), addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
     };
     const query = this.state.q.trim().toLowerCase();
     const tag = this.state.tag;
@@ -1898,7 +1931,8 @@ class Component extends DCLogic {
     const MY = ({ ru: { t: 'Мои заказы', p: 'Не видите заказ? Введите телефон и имя, на которые заказывали. Номер заказа — если помните.', ph: 'Телефон', nm: 'Имя, на которое заказывали', id: 'Номер заказа (если помните)', go: 'Найти заказ', recent: 'Заказы с этого телефона', none: 'На этом телефоне заказов пока нет.', err: 'Не получилось — проверьте интернет' }, en: { t: 'My orders', p: 'Can’t see your order? Enter the phone and name you used. Order number — if you remember it.', ph: 'Phone', nm: 'Name on the order', id: 'Order number (optional)', go: 'Find order', recent: 'Orders from this device', none: 'No orders on this device yet.', err: 'Something went wrong — check your connection' }, ka: { t: 'ჩემი შეკვეთები', p: 'ვერ ხედავთ შეკვეთას? შეიყვანეთ ტელეფონი და სახელი, რომლითაც შეუკვეთეთ. ნომერი — თუ გახსოვთ.', ph: 'ტელეფონი', nm: 'სახელი შეკვეთაზე', id: 'შეკვეთის ნომერი (თუ გახსოვთ)', go: 'შეკვეთის მოძებნა', recent: 'შეკვეთები ამ ტელეფონიდან', none: 'ამ ტელეფონზე შეკვეთები ჯერ არ არის.', err: 'ვერ მოხერხდა — შეამოწმეთ ინტერნეტი' } })[lang] || ({ ru: { t: 'Мои заказы', p: 'Не видите заказ? Введите телефон и имя, на которые заказывали. Номер заказа — если помните.', ph: 'Телефон', nm: 'Имя, на которое заказывали', id: 'Номер заказа (если помните)', go: 'Найти заказ', recent: 'Заказы с этого телефона', none: 'На этом телефоне заказов пока нет.', err: 'Не получилось — проверьте интернет' }, en: { t: 'My orders', p: 'Can’t see your order? Enter the phone and name you used. Order number — if you remember it.', ph: 'Phone', nm: 'Name on the order', id: 'Order number (optional)', go: 'Find order', recent: 'Orders from this device', none: 'No orders on this device yet.', err: 'Something went wrong — check your connection' }, ka: { t: 'ჩემი შეკვეთები', p: 'ვერ ხედავთ შეკვეთას? შეიყვანეთ ტელეფონი და სახელი, რომლითაც შეუკვეთეთ. ნომერი — თუ გახსოვთ.', ph: 'ტელეფონი', nm: 'სახელი შეკვეთაზე', id: 'შეკვეთის ნომერი (თუ გახსოვთ)', go: 'შეკვეთის მოძებნა', recent: 'შეკვეთები ამ ტელეფონიდან', none: 'ამ ტელეფონზე შეკვეთები ჯერ არ არის.', err: 'ვერ მოხერხდა — შეამოწმეთ ინტერნეტი' } }).ru; const titles = { menu: L.tabMenu, cart: L.cart, checkout: L.checkout, status: L.orderNo, map: ({ ru: 'Как добраться', en: 'Find us', ka: 'როგორ მოვიდეთ' })[lang], my: MY.t };
     const tabDefs = [['menu', L.tabMenu], ['cart', L.tabCart], ['my', ({ ru: 'Мои заказы', en: 'My orders', ka: 'ჩემი შეკვეთები' })[lang] || 'My orders'], ['map', L.tabMap], ['home', ({ ru: 'О нас', en: 'About', ka: 'ჩვენ შესახებ' })[lang] || L.tabHome]];
     const activeTab = scr === 'checkout' ? 'cart' : scr === 'status' ? 'my' : scr; let myTk = null; try { myTk = JSON.parse(localStorage.getItem('pr_track') || 'null'); } catch (e) {}
-    const tabs = tabDefs.map(([k, label]) => ({ label, isHome: k === 'home', isMenu: k === 'menu', isCart: k === 'cart', isMap: k === 'map', isMy: k === 'my', current: k === activeTab ? 'page' : 'false', style: k === activeTab ? 'color: #31221A;' : 'color: #7A6450;', badge: (k === 'cart' && count > 0) || (k === 'my' && !!(myTk && myTk.token)), badgeText: k === 'my' ? '1' : String(count), go: k === 'my' ? () => window.__PR_FIND() : () => go(k) }));
+    const SUGIDS = ['cola', 'fanta', 'sprite', 'icetea_peach']; const sugItems = (window.__PR_MENU || []).filter((x) => SUGIDS.includes(x.id) && x.inStock).sort((a, b) => SUGIDS.indexOf(a.id) - SUGIDS.indexOf(b.id)).slice(0, 3).map((x) => ({ name: x.n[lang][0], img: x.img, price: fmt(priceOf(x)), add: () => { setQty(x.id, 1); clearTimeout(this._sugT); this.setState({ sug: false }); this.flash(x.n[lang][0] + ' — ' + L.added); } })); const sugOn = !!this.state.sug && sugItems.length > 0 && scr === 'menu'; const sugT = ({ ru: 'К пицце напиток?', en: 'A drink with your pizza?', ka: 'პიცას სასმელი?' })[lang]; const sugClose = () => { clearTimeout(this._sugT); this.setState({ sug: false }); };
+    const tabs = tabDefs.map(([k, label]) => ({ label: k === 'cart' && count > 0 ? fmt(subtotal) : label, isHome: k === 'home', isMenu: k === 'menu', isCart: k === 'cart', isMap: k === 'map', isMy: k === 'my', current: k === activeTab ? 'page' : 'false', style: k === activeTab ? 'color: #31221A;' : 'color: #7A6450;', badge: (k === 'cart' && count > 0) || (k === 'my' && !!(myTk && myTk.token)), badgeText: k === 'my' ? '1' : String(count), go: k === 'my' ? () => window.__PR_FIND() : () => go(k) }));
     const wa = String(A.wa || '995514888800').replace(/\D/g, '');
     const tel = '+' + String(A.phone || '+995514888800').replace(/\D/g, '');
     const hoursLabel = L.daily + ' ' + (A.open || '11:00') + '–' + (A.close || '23:00');
@@ -1914,7 +1948,7 @@ class Component extends DCLogic {
     }
     if (me && window.PRMap && window.PRMap.route) { const rr = window.PRMap.route; distLabel = (rr.km < 10 ? rr.km.toFixed(1) : Math.round(rr.km)) + ' ' + L.km; timeLabel = '≈' + rr.min + ' ' + L.min; }
     const popupOpen = promoOn && !!P.popup && !this.state.popupSeen && (scr === 'home' || scr === 'menu');
-    return {
+    return { sugOn, sugItems, sugT, sugClose,
       hotConflict: this.state.mode === 'delivery' && MENU.some((m) => qty[m.id] && HOT(m)), HOTL, hotPick: () => this.setState({ mode: 'pickup' }),
       hotRm: () => { const q = Object.assign({}, this.state.qty); MENU.forEach((m) => { if (HOT(m)) delete q[m.id]; }); this.setState({ qty: q }); },
       TH, L, promo, isHome: scr === 'home', isMenu: scr === 'menu', isCart: scr === 'cart', isCheckout: scr === 'checkout', isStatus: scr === 'status', isMap: scr === 'map',
