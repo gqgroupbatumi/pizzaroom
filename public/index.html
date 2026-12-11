@@ -495,6 +495,9 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 @media (max-width:359px){.pr-tabs button{font-size:9.5px!important}.pr-tabs button svg{padding:4px 12px}}
 </style>
 <style id="pr-v5">
+/* окно пиццы с новыми фото (дерево + сланец): фото на всю ширину, без коричневых полей и без растушёвки.
+   Высота 92 % ширины — пицца занимает 87 % кадра, поэтому её края никогда не обрезаются */
+.pr-root .pr-itemimg.pr-wood,.pr-itemimg.pr-wood{width:100%!important;height:auto!important;aspect-ratio:1/.92;object-fit:cover!important;object-position:50% 50%;padding:0!important;-webkit-mask-image:none!important;mask-image:none!important;background:#2a1d15!important}
 /* ═══ Дизайн-система клиентского сайта: единые радиусы, отступы и размеры ═══
    Все радиусы на сайте берутся отсюда: var(--r-…). Палитра не меняется. */
 :root{
@@ -1029,7 +1032,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
     <div class="pr-itemov" onClick="{{closeItemBg}}"><div class="pr-itemcard" role="dialog" aria-label="{{item.name}}" style="background: {{TH.bg}}; display: flex; flex-direction: column">
       <div style="flex: 1; overflow-y: auto">
         <div style="position: relative; background: #31221A">
-          <img class="pr-itemimg" src="{{item.big}}" srcset="{{item.ss}}" sizes="(max-width: 899px) 100vw, 560px" width="800" height="800" alt="{{item.alt}}" style="display: block; width: 100%; object-fit: cover">
+          <img class="pr-itemimg {{item.pcls}}" src="{{item.big}}" srcset="{{item.ss}}" sizes="(max-width: 899px) 100vw, 560px" width="800" height="800" alt="{{item.alt}}" style="display: block; width: 100%; object-fit: cover">
           <button class="pr-itemx" onClick="{{closeItem}}" aria-label="{{L.close}}" style="position: absolute; left: 14px; top: 14px; width: 44px; height: 44px; border: 0; border-radius: 999px; background: #FBF5EA; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #31221A">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="M6 6l12 12"></path></svg>
           </button>
@@ -1753,7 +1756,7 @@ class Component extends DCLogic {
     const MODL = ({ ru: 'Изменить состав', en: 'Customize', ka: 'ინგრედიენტები' })[lang];
     const decorate = (m) => {
       const k = qty[m.id] || 0; const pct = discOf(m);
-      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
+      return { name: m.n[lang][0], desc: m.n[lang][1], price: fmt(priceOf(m)), oldPrice: fmt(m.price), hasDisc: pct > 0, pct, size: window.PR_SZ(m.size, lang) || (m.tags && m.tags[0] === 'pizza' ? L.size : ''), img: m.img, big: m.big, ss: m.ss || '', pcls: /-w\d+-\d+\.webp/.test(m.ss || '') ? 'pr-wood' : '', ld: m.ld || 'lazy', fp: m.fp || 'auto', alt: L.altPizza + ' ' + m.n[lang][0], qty: k, inCart: k > 0 && !m.stopped, canAddNew: k === 0 && !m.stopped, canAdd: !m.stopped, stopped: m.stopped, stopLabel: L.stop, fade: m.stopped ? 'opacity: 0.55;' : '', isNew: (window.PR_NEW || []).includes(m.id), newLbl: ({ ru: 'Новинка', en: 'NEW', ka: 'ახალი' })[lang] || 'New', addMark: k > 0 ? String(k) : '+', addAria: L.addAria + ': ' + m.n[lang][0], add: () => addOne(m, 1), dec: () => setQty(m.id, -1), open: () => this.setState({ item: m.id, itemQty: 1, mAdd: [], mRm: [], editC: null, editStd: null }), canMod: !m.stopped && modsFor(m), modLbl: MODL, hot: HOT(m), hotLbl: HOTL.short };
     };
     const query = this.state.q.trim().toLowerCase();
     const tag = this.state.tag;
@@ -1791,7 +1794,7 @@ class Component extends DCLogic {
     const cardOn = 'background: #31221A; color: #FBF5EA;';
     const cardOff = 'background: ' + TH.bg + '; color: #31221A;';
     const im = this.state.item ? byId[this.state.item] : null;
-    const item = im ? decorate(im) : { name: '', desc: '', size: '', big: '', ss: '', alt: '', hasDisc: false, pct: 0, stopped: false };
+    const item = im ? decorate(im) : { name: '', desc: '', size: '', big: '', ss: '', pcls: '', alt: '', hasDisc: false, pct: 0, stopped: false };
     const f = this.state.f;
     const setF = (k) => (ev) => { const nf = Object.assign({}, this.state.f); nf[k] = ev.target.value; const ne = Object.assign({}, this.state.err); ne[k] = false; this.setState({ f: nf, err: ne }); };
     const er = this.state.err;
