@@ -3696,7 +3696,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm115';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm116';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4471,6 +4471,11 @@ async function migrate(env) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'pzphoto_w1'`).catch(() => null);
     if (!f) await D.batch([...['pep','chorizo','marg','diablo','hawaii','ranch','pepgrill','bbq','five','carb','burger','tuna','premium','salmon'].map((id) => D.stmt(`UPDATE products SET photo = ? WHERE id = ?`, '/img/pz/' + id + '-w1-800.webp', id)),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_w1', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('pzphoto_w1', e && e.message));
+  }
+  { // 11.12.2026: новое фото Гавайской (серия w2, IMG_1784)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'pzphoto_hawaii_w2'`).catch(() => null);
+    if (!f) await D.batch([D.stmt(`UPDATE products SET photo = '/img/pz/hawaii-w2-800.webp' WHERE id = 'hawaii'`),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_hawaii_w2', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('pzphoto_hawaii_w2', e && e.message));
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
