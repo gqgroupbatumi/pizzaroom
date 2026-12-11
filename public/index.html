@@ -523,6 +523,14 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 .pr-ig-i{width:46px;height:46px;border-radius:14px;flex-shrink:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 30% 110%,#FDD56B 0%,#F58529 30%,#DD2A7B 60%,#8134AF 85%)}
 .pr-ig-t{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}.pr-ig-t b{font-size:16px;font-weight:800;color:#FFC52B}.pr-ig-t span{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pr-ig-go{font-weight:800;font-size:18px;color:#FFC52B}
+.pr-kh{margin:6px var(--pad,12px) 24px;background:#302218;border-radius:var(--r-xl,24px);padding:18px 14px 16px;color:#FFF9ED}
+.pr-kh-h{display:flex;flex-direction:column;gap:6px;margin:0 4px 14px}.pr-kh-b{align-self:flex-start;background:#FFC52B;color:#302218;font:900 11px Inter,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:5px 10px;border-radius:999px}
+.pr-kh-h h2{margin:2px 0 0;font:900 22px/1.1 Montserrat,Inter,'Noto Sans Georgian',sans-serif;color:#FFC52B}.pr-kh-h p{margin:0;font-size:13.5px;line-height:1.4;color:#E8DCC8}
+.pr-kh-r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.pr-kh-i{display:flex;flex-direction:column;gap:3px;min-width:0}.pr-kh-im{position:relative;border-radius:var(--r-card,20px);overflow:hidden;aspect-ratio:1}.pr-kh-im img{width:100%;height:100%;object-fit:cover;display:block}
+.pr-kh-im span{position:absolute;left:6px;top:6px;background:rgba(48,34,24,.88);color:#FFC52B;font:800 10.5px Inter,'Noto Sans Georgian',sans-serif;padding:3px 7px;border-radius:999px}
+.pr-kh-i b{font:800 14px Inter,'Noto Sans Georgian',sans-serif;margin-top:4px;color:#FFF9ED}.pr-kh-i i{font-style:normal;font-size:11.5px;line-height:1.3;color:#CDBBA0}
+@media (min-width:900px){.pr-kh{margin:6px 16px 28px;padding:24px}.pr-kh-r{gap:18px}.pr-kh-h h2{font-size:28px}}
 </style>
 <style id="pr-mods-v2">
 /* «Добавить ингредиенты»: фирменная палитра с усиленным контрастом */
@@ -860,6 +868,10 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
           </div>
         </sc-for>
       </section>
+      <sc-if value="{{khOn}}" hint-placeholder-val="{{false}}"><section class="pr-kh" aria-label="{{khT}}">
+        <div class="pr-kh-h"><span class="pr-kh-b">Coming soon</span><h2>{{khT}}</h2><p>{{khS}}</p></div>
+        <div class="pr-kh-r"><sc-for list="{{khItems}}" as="k" hint-placeholder-count="3"><div class="pr-kh-i"><div class="pr-kh-im"><img src="{{k.img}}" srcset="{{k.ss}}" sizes="(max-width: 599px) 31vw, 220px" width="400" height="400" alt="{{k.n}}" loading="lazy" decoding="async"><span>{{khSoon}}</span></div><b>{{k.n}}</b><i>{{k.d}}</i></div></sc-for></div>
+      </section></sc-if>
     </sc-if>
 
     <sc-if value="{{isCart}}" hint-placeholder-val="{{false}}">
@@ -1953,7 +1965,9 @@ class Component extends DCLogic {
     }
     if (me && window.PRMap && window.PRMap.route) { const rr = window.PRMap.route; distLabel = (rr.km < 10 ? rr.km.toFixed(1) : Math.round(rr.km)) + ' ' + L.km; timeLabel = '≈' + rr.min + ' ' + L.min; }
     const popupOpen = promoOn && !!P.popup && !this.state.popupSeen && (scr === 'home' || scr === 'menu');
-    return { igSub: ({ ru: 'фото, новинки и акции', en: 'photos, news and offers', ka: 'ფოტოები, სიახლეები და აქციები' })[lang], sugOn, sugItems, sugT, sugClose,
+    const KH = [['adjaruli', { ru: 'Аджарули', en: 'Adjaruli', ka: 'აჭარული' }, { ru: 'лодочка, сулугуни, яйцо, масло', en: 'boat, sulguni, egg, butter', ka: 'ნავი, სულგუნი, კვერცხი, კარაქი' }], ['imeruli', { ru: 'Имерули', en: 'Imeruli', ka: 'იმერული' }, { ru: 'сыр внутри, тонкое тесто', en: 'cheese inside, thin dough', ka: 'ყველი შიგნით, თხელი ცომი' }], ['megruli', { ru: 'Мегрули', en: 'Megruli', ka: 'მეგრული' }, { ru: 'сыр внутри и сверху', en: 'cheese inside and on top', ka: 'ყველი შიგნით და ზემოდან' }]];
+    const khItems = KH.map(([id, n, d]) => ({ n: n[lang] || n.ru, d: d[lang] || d.ru, img: '/img/kh/' + id + '-k1-400.webp', ss: '/img/kh/' + id + '-k1-400.webp 400w, /img/kh/' + id + '-k1-800.webp 800w' }));
+    return { khOn: scr === 'menu' && !query && (tag === 'all' || tag === 'pizza'), khItems, khT: ({ ru: 'Хачапури из нашей печи', en: 'Khachapuri from our oven', ka: 'ხაჭაპური ჩვენი ღუმელიდან' })[lang], khS: ({ ru: 'Скоро в меню — та же печь, тот же сыр, грузинская классика', en: 'Soon on the menu — same oven, same cheese, Georgian classics', ka: 'მალე მენიუში — იგივე ღუმელი, იგივე ყველი, ქართული კლასიკა' })[lang], khSoon: ({ ru: 'Скоро', en: 'Soon', ka: 'მალე' })[lang], igSub: ({ ru: 'фото, новинки и акции', en: 'photos, news and offers', ka: 'ფოტოები, სიახლეები და აქციები' })[lang], sugOn, sugItems, sugT, sugClose,
       hotConflict: this.state.mode === 'delivery' && MENU.some((m) => qty[m.id] && HOT(m)), HOTL, hotPick: () => this.setState({ mode: 'pickup' }),
       hotRm: () => { const q = Object.assign({}, this.state.qty); MENU.forEach((m) => { if (HOT(m)) delete q[m.id]; }); this.setState({ qty: q }); },
       TH, L, promo, isHome: scr === 'home', isMenu: scr === 'menu', isCart: scr === 'cart', isCheckout: scr === 'checkout', isStatus: scr === 'status', isMap: scr === 'map',
