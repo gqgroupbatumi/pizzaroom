@@ -3696,7 +3696,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm113';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm114';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4445,6 +4445,27 @@ async function migrate(env) {
     if (!f && await D.one(`SELECT id FROM products WHERE id = 'chorizo'`)) await D.batch([
       D.stmt(`UPDATE products SET photo = '/img/pizza-chorizo3-c-600.webp' WHERE id = 'chorizo'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_ph3', '1') ON CONFLICT(key) DO NOTHING`)]).catch(() => {});
+  }
+  { // 11.12.2026: Cappy ананас 0,5 л вместо Cappy грейпфрут — та же цена, себестоимость и место в меню; грейпфрут в архив (история продаж сохраняется)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'pineapple_v1'`).catch(() => null);
+    const g = !f && await D.one(`SELECT * FROM products WHERE id = 'cappy_grapefruit'`).catch(() => null);
+    if (g && !(await D.one(`SELECT id FROM products WHERE id = 'cappy_pineapple'`))) {
+      const row = Object.assign({}, g, { id: 'cappy_pineapple', name_ka: 'კაპი ანანასი', name_ru: 'Cappy ананас', name_en: 'Cappy pineapple',
+        desc_ka: 'ანანასის წვენი Cappy', desc_ru: 'Ананасовый сок Cappy', desc_en: 'Cappy pineapple juice', photo: '/img/drink-cappy_pineapple-c-600.webp',
+        active: 1, in_stock: 1, archived: 0, stop_reason: null, stop_at: null });
+      const cols = Object.keys(row);
+      const gi = await D.one(`SELECT * FROM ingredients WHERE id = 'st_cappy_grapefruit'`).catch(() => null);
+      const st = [D.stmt(`INSERT INTO products (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, ...cols.map((k) => row[k])),
+        D.stmt(`INSERT OR IGNORE INTO prices (product_id, price_list, price_tetri) SELECT 'cappy_pineapple', price_list, price_tetri FROM prices WHERE product_id = 'cappy_grapefruit'`)];
+      if (gi) { const ir = Object.assign({}, gi, { id: 'st_cappy_pineapple', name: 'კაპი ანანასი 0,5 ლ · Cappy ананас 0,5 л', archived: 0 }); const ic = Object.keys(ir);
+        st.push(D.stmt(`INSERT OR IGNORE INTO ingredients (${ic.join(', ')}) VALUES (${ic.map(() => '?').join(', ')})`, ...ic.map((k) => ir[k])),
+          D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) VALUES ('cappy_pineapple', 'st_cappy_pineapple', 1)`),
+          D.stmt(`UPDATE ingredients SET archived = 1 WHERE id = 'st_cappy_grapefruit'`)); }
+      else st.push(D.stmt(`INSERT OR IGNORE INTO recipes (product_id, ingredient_id, qty) SELECT 'cappy_pineapple', ingredient_id, qty FROM recipes WHERE product_id = 'cappy_grapefruit'`));
+      st.push(D.stmt(`UPDATE products SET archived = 1, active = 0 WHERE id = 'cappy_grapefruit'`),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('pineapple_v1', '1') ON CONFLICT(key) DO NOTHING`));
+      await D.batch(st).catch((e) => console.log('pineapple_v1', e && e.message));
+    } else if (!f && !g) await D.run(`INSERT INTO settings (key, value) VALUES ('pineapple_v1', '1') ON CONFLICT(key) DO NOTHING`).catch(() => {});
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
