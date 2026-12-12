@@ -5099,6 +5099,9 @@ const SEO_T = {
     cm: 'cm', other: 'Other pizzas', ptitle: (n, p) => `${n} pizza — ${p} GEL | delivery in Batumi | Pizza Room`, pdesc: (n, d) => `${n} pizza: ${d}. 33 cm. Delivery across Batumi in 35–40 minutes or pick-up at Batumi Mall. Order online at pizzaroom.ge.`,
     mtitle: 'Menu and prices — pizza in Batumi | Pizza Room', mdesc: 'Pizza Room menu: 33 cm pizza, combos, drinks. Prices in GEL, delivery across Batumi in 35–40 minutes, pick-up at Batumi Mall.', nf: 'Page not found', nfp: 'The address may have changed after the site update. Here is where you can go:' },
 };
+// цена «от …» в описаниях — всегда по самой дешёвой пицце из базы, а не вписанная руками
+const seoT = (l, pizzas) => { const T = SEO_T[l]; const pr = (pizzas || []).map((p) => p.price_tetri).filter((x) => x > 0); if (!pr.length) return T;
+  const m = gelS(Math.min(...pr)); return Object.assign({}, T, { desc: T.desc.replace(/(от |from )\d+( ₾| GEL)/, `$1${m}$2`) }); };
 const NM = (p, l) => p['name_' + l] || p.name_en || p.name_ka;
 const DS = (p, l) => String(p['desc_' + l] || p.desc_ru || p.desc_en || '').trim();
 const gelS = (t) => { const v = (t || 0) / 100; return Number.isInteger(v) ? String(v) : v.toFixed(2); };
@@ -5115,7 +5118,7 @@ const SEO_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://m
 const SEO_GMAP = 'https://www.google.com/maps/search/?api=1&query=Pizza+Room+Batumi&query_place_id=ChIJC_0skNKHZ0ARK-LIGrZubc4';
 const SEO_SAME_AS = ['https://www.instagram.com/pizzaroom.batumi/', 'https://www.facebook.com/pizzaroombatumi/', 'https://madloba.info/batumi/pizzerias/pizza-room', SEO_GMAP];
 function restaurantLd(S, pizzas, l) {
-  const info = (S && S.info) || {}; const T = SEO_T[l];
+  const info = (S && S.info) || {}; const T = seoT(l, pizzas);
   return { '@context': 'https://schema.org', '@type': 'Restaurant', '@id': SITE + '/#restaurant', name: 'Pizza Room', alternateName: ['Пицца Рум', 'პიცა რუმი', 'Pizza Room Batumi'], url: homeUrl(l),
     description: T.desc, image: [SITE + '/img/og-1200.jpg'], logo: SITE + '/icon-v2-512.png', telephone: '+995514888800', email: 'pizzaroombatumi@gmail.com', priceRange: '₾₾', servesCuisine: ['Pizza', 'Italian'],
     currenciesAccepted: 'GEL', paymentAccepted: 'Cash, Credit Card', acceptsReservations: false,
@@ -5135,7 +5138,7 @@ async function seoHome(request, env, l) {
   if (!env.ASSETS) return null;
   const u = new URL(request.url); const res = await env.ASSETS.fetch(new Request(u.origin + '/', { headers: request.headers }));
   if (res.status !== 200) return res;
-  const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]); const T = SEO_T[l]; const url = homeUrl(l);
+  const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]); const T = seoT(l, cat.pizzas); const url = homeUrl(l);
   const ld = JSON.stringify([restaurantLd(S, cat.pizzas, l), { '@context': 'https://schema.org', '@type': 'WebSite', '@id': SITE + '/#website', url: SITE + '/', name: 'Pizza Room', inLanguage: ['ka', 'ru', 'en'] }]).replace(/</g, '\\u003c');
   // подставляем язык, заголовки и актуальные цены прямо в текст страницы (разметку делает tools/site/port_live.py)
   let html = await res.text(); const ea = (s) => escH(s);
