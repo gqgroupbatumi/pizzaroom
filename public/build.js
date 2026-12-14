@@ -6,11 +6,11 @@
   'use strict';
   var TX = {
     ru: { t: 'Собери свою пиццу', base: 'Основа', add: 'Добавить', rm: 'Убрать — бесплатно', bake: 'Испечь 🔥', baking: 'Печём…', cart: 'В корзину', close: 'Закрыть',
-      s0: 'Выберите основу и добавки', s1: 'В печи… 🔥', s2: 'Готово! Горячая и ароматная', added: 'в корзине', stop: 'Сейчас нет в наличии', none: 'Для этой пиццы добавок нет', hint: 'Нажимайте — ингредиенты сами лягут на пиццу', max: 'до' },
+      s0: 'Выберите основу и добавки', s1: 'В печи… 🔥', s2: 'Готово! Горячая и ароматная', added: 'в корзине', stop: 'Сейчас нет в наличии', none: 'Для этой пиццы добавок нет', hint: 'Нажимайте — ингредиенты сами лягут на пиццу', max: 'до', wo: 'Без:' },
     ka: { t: 'ააწყვეთ თქვენი პიცა', base: 'ფუძე', add: 'დამატება', rm: 'ამოღება — უფასოდ', bake: 'გამოცხობა 🔥', baking: 'ვაცხობთ…', cart: 'კალათაში', close: 'დახურვა',
-      s0: 'აირჩიეთ ფუძე და დამატებები', s1: 'ღუმელშია… 🔥', s2: 'მზადაა! ცხელი და არომატული', added: 'კალათაშია', stop: 'ახლა არ გვაქვს', none: 'ამ პიცისთვის დამატებები არ არის', hint: 'დააჭირეთ — ინგრედიენტები თავად დაეწყობა პიცაზე', max: 'მაქს.' },
+      s0: 'აირჩიეთ ფუძე და დამატებები', s1: 'ღუმელშია… 🔥', s2: 'მზადაა! ცხელი და არომატული', added: 'კალათაშია', stop: 'ახლა არ გვაქვს', none: 'ამ პიცისთვის დამატებები არ არის', hint: 'დააჭირეთ — ინგრედიენტები თავად დაეწყობა პიცაზე', max: 'მაქს.', wo: 'გარეშე:' },
     en: { t: 'Build your pizza', base: 'Base', add: 'Add', rm: 'Remove — free', bake: 'Bake 🔥', baking: 'Baking…', cart: 'Add to cart', close: 'Close',
-      s0: 'Pick a base and extras', s1: 'In the oven… 🔥', s2: 'Done! Hot and fragrant', added: 'in your cart', stop: 'Out of stock now', none: 'No extras for this pizza', hint: 'Tap — ingredients land on the pizza by themselves', max: 'up to' }
+      s0: 'Pick a base and extras', s1: 'In the oven… 🔥', s2: 'Done! Hot and fragrant', added: 'in your cart', stop: 'Out of stock now', none: 'No extras for this pizza', hint: 'Tap — ingredients land on the pizza by themselves', max: 'up to', wo: 'Without:' }
   };
   // ингредиент → как рисуем (по русскому/английскому/грузинскому названию)
   var KIND = [
@@ -116,6 +116,7 @@
     var seen = {}; d.split(/,\s*/).forEach(function (part, i) { var k = kindOf(part); if (k === 'mozz' || k === 'other' || /тесто|соус$|пицца-соус|белый соус|сливки/i.test(part) && !DRIZ[k]) return; if (seen[k]) return; seen[k] = 1;
       var rmIng = rmFor(p).find(function (r) { return kindOf(r.ru) === k || kindOf(r.ing) === k; });
       items['b:' + k] = { kind: k, v: 0, on: true, t0: tBase + 900 + i * 120, rmIng: rmIng ? rmIng.ing : null, after: !!AFTER[k] }; });
+    var im = root && root.querySelector('#prbI'); if (im) { im.classList.remove('in'); im.onload = function () { void im.offsetWidth; im.classList.add('in'); }; im.src = p.big || p.img; if (im.complete) setTimeout(function () { im.classList.add('in'); }, 30); }
     ui(); kick(2600);
   }
   function toggleAdd(a) { var now = performance.now(), k = kindOf(a.id + ' ' + a.name_ru + ' ' + a.name_en); var key = 'a:' + a.id;
@@ -141,15 +142,27 @@
     P.forEach(function (p, i) { var a = 1, sc = 1, dy = 0, pr;
       if (it.on) { pr = cl((now - start - i * (P.length > 30 ? 12 : 40)) / 380); if (pr <= 0) { anim = true; return; } if (pr < 1) anim = true; var e = ease(pr); a = e; sc = 1 + (1 - e) * .9; dy = -(1 - e) * R * .18; }
       else { pr = cl((now - it.t1) / 260); if (pr >= 1) return; anim = true; a = 1 - pr; sc = 1 + pr * .3; }
-      var r = (SZ[kind] || .07) * R * p.s * (1 - b * .05), bb = it.after ? 0 : b; cx.save(); cx.globalAlpha = a; cx.translate(C + p.x * R, C + p.y * R + dy); cx.rotate(p.rot); cx.scale(sc, sc);
+      var r = (SZ[kind] || .07) * R * 1.2 * p.s * (1 - b * .05), bb = it.after ? 0 : b; cx.save(); cx.globalAlpha = a; cx.translate(C + p.x * R, C + p.y * R + dy); cx.rotate(p.rot); cx.scale(sc, sc);
       if (/^(pepperoni|chorizo|salami|tomato|cucumber)$/.test(kind)) { cx.save(); cx.translate(R * .008, R * .012); cx.globalAlpha = a * .25; cx.fillStyle = '#000'; circ(cx, 0, 0, r * .9); cx.fill(); cx.restore(); }
       (SPR[kind] || SPR.other)(cx, r, bb); cx.restore(); });
     return anim; }
   function draw(now) {
     cx.clearRect(0, 0, S, S); var anim = false, b = bake, t = now - tBase;
-    cx.save(); cx.shadowColor = 'rgba(0,0,0,.55)'; cx.shadowBlur = S * .04; cx.shadowOffsetY = S * .012; cx.fillStyle = '#232125'; circ(cx, C, C, R * 1.1); cx.fill(); cx.restore();
-    var sg = cx.createRadialGradient(C - R * .3, C - R * .3, R * .2, C, C, R * 1.1); sg.addColorStop(0, '#3A383D'); sg.addColorStop(1, '#1E1C20'); cx.fillStyle = sg; circ(cx, C, C, R * 1.1); cx.fill();
     if (!pz) return false;
+    // база — настоящее фото нашей пиццы (слой <img> под холстом); на холсте только добавки, печь и пар
+    var extraMozz = add.some(function (id) { return /mozz|моцар/i.test(id); });
+    if (extraMozz) { var mi = items['a:' + add.filter(function (id) { return /mozz|моцар/i.test(id); })[0]], m0 = mi ? mi.t0 : now, melt = ease(cl(b * 1.4));
+      G.shred2.forEach(function (p, i) { var pr = cl((now - m0 - i * 3) / 300); if (pr < 1) anim = true; if (pr <= 0) return; var x = C + p.x * R * .95, y = C + p.y * R * .95 - (1 - pr) * R * .08;
+        if (melt > 0) { cx.fillStyle = 'rgba(250,228,165,' + (.55 * melt) + ')'; cx.beginPath(); cx.ellipse(x, y, R * .045, R * .035, p.rot, 0, 7); cx.fill(); }
+        if (melt < 1) { cx.save(); cx.translate(x, y); cx.rotate(p.rot); cx.globalAlpha = pr * (1 - melt); cx.fillStyle = 'rgba(0,0,0,.2)'; cx.beginPath(); cx.ellipse(R * .003, R * .005, R * (.03 + p.k * .02), R * .011, 0, 0, 7); cx.fill(); cx.fillStyle = p.k > .5 ? '#FFF8E3' : '#F6EBCB'; cx.beginPath(); cx.ellipse(0, 0, R * (.03 + p.k * .02), R * .011, 0, 0, 7); cx.fill(); cx.restore(); } }); }
+    var ORDER = ['salami', 'pepperoni', 'chorizo', 'ham', 'bacon', 'chicken', 'beef', 'tuna', 'salmon', 'tomato', 'mushrooms', 'onion', 'pineapple', 'cucumber', 'jalapeno', 'olives', 'olives_black', 'other', 'basil', 'feta', 'dorblu', 'cheddar', 'cream', 'parmesan', 'sesame', 'arugula', 'dill', 'bbq', 'ranch', 'grill'];
+    Object.keys(items).filter(function (k) { return k.indexOf('a:') === 0 && items[k].kind !== 'mozz'; }).sort(function (a, b2) { return ORDER.indexOf(items[a].kind) - ORDER.indexOf(items[b2].kind); })
+      .forEach(function (k) { if (drawItem(items[k], now, b)) anim = true; });
+    if (state === 1) { var tt = cl((now - bakeStart) / 2600), gl = Math.sin(tt * Math.PI), og = cx.createRadialGradient(C, C, R * .2, C, C, S * .75); og.addColorStop(0, 'rgba(255,140,40,' + (.12 * gl) + ')'); og.addColorStop(1, 'rgba(255,80,10,' + (.5 * gl) + ')'); cx.fillStyle = og; cx.fillRect(0, 0, S, S); anim = true; }
+    if (state === 2) { var st = (now - bakeStart - 2600) / 1000; if (st < 4.5) { anim = true; G.steam.forEach(function (p) { var life = (st * p.sp + p.d) % 1, fade = Math.sin(life * Math.PI) * cl(4.5 - st), x = C + p.x * R * .7 + Math.sin(life * 6 + p.d * 9) * R * .05, y = C + R * .3 - life * R * 1.1, rr = p.s * R * (1 + life);
+      var g = cx.createRadialGradient(x, y, 1, x, y, rr); g.addColorStop(0, 'rgba(255,255,255,' + (.3 * fade) + ')'); g.addColorStop(1, 'rgba(255,255,255,0)'); cx.fillStyle = g; circ(cx, x, y, rr); cx.fill(); }); } }
+    return anim;
+    /* старый вариант (нарисованная основа) оставлен ниже на случай, если вернём */
     // тесто
     var dr = ease(cl(t / 450)); if (dr < 1) anim = true;
     cx.save(); cx.shadowColor = 'rgba(0,0,0,.4)'; cx.shadowBlur = S * .02; cx.shadowOffsetY = S * .006;
@@ -186,7 +199,7 @@
     if (state === 1) { bake = cl((now - bakeStart) / 2600); if (bake >= 1) { state = 2; ui(); } }
     var a = draw(now); if (a || now < dirty || state === 1) requestAnimationFrame(loop); else running = false; }
   function kick(ms) { dirty = performance.now() + (ms || 100); if (!running) { running = true; requestAnimationFrame(loop); } }
-  function size() { if (!cv) return; var w = cv.clientWidth, d = Math.min(window.devicePixelRatio || 1, 2.5); S = Math.round(w * d); cv.width = cv.height = S; C = S / 2; R = S * .4; kick(60); }
+  function size() { if (!cv) return; var w = cv.clientWidth, d = Math.min(window.devicePixelRatio || 1, 2.5); S = Math.round(w * d); cv.width = cv.height = S; C = S / 2; R = S * .375; kick(60); }
 
   // ---------- интерфейс ----------
   var CSS = '#prb{position:fixed;inset:0;z-index:2147483000;background:#FFF3D9;color:#31221A;font-family:Montserrat,"Noto Sans Georgian",Inter,-apple-system,sans-serif;display:flex;flex-direction:column;overflow:hidden}' +
@@ -196,6 +209,7 @@
     '#prb .x{width:42px;height:42px;flex:none;border-radius:50%;border:0;background:#31221A;color:#FFC32B;font-size:18px;font-weight:800;cursor:pointer}' +
     '#prb .sc{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 16px}#prb .stg{position:sticky;top:0;z-index:2;background:#FFF3D9;padding:2px 0 10px}' +
     '#prb .st{position:relative;width:min(100%,42vh);margin:0 auto;aspect-ratio:1;border-radius:26px;overflow:hidden;background:url(/img/wood-800.jpg) center/cover #2A1D13;box-shadow:0 14px 30px rgba(49,34,26,.3)}' +
+    '#prb .ph{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.3) rotate(-35deg);transition:transform .8s cubic-bezier(.2,.9,.25,1.15),opacity .35s}#prb .ph.in{opacity:1;transform:none}' +
     '#prb canvas{position:absolute;inset:0;width:100%;height:100%}#prb .msg{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(49,34,26,.82);color:#FFF3D9;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:600;white-space:nowrap}' +
     '#prb h4{margin:16px 2px 8px;font-size:18px;font-weight:800;color:#31221A;display:flex;justify-content:space-between;align-items:baseline}#prb h4 small{font-size:12px;font-weight:600;color:#8A7158}' +
     '#prb .row{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x proximity}#prb .row::-webkit-scrollbar{display:none}' +
@@ -215,7 +229,7 @@
   function build() {
     if (root) return; var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
     root = el('<div id="prb" role="dialog" aria-modal="true"><div class="hd"><img src="/img/logo-dark.png" alt="Pizza Room"><b id="prbT"></b><button class="x" id="prbX" aria-label="close">✕</button></div>' +
-      '<div class="sc"><div class="stg"><div class="st"><canvas id="prbC"></canvas><div class="msg" id="prbM"></div></div></div><div id="prbU"></div></div>' +
+      '<div class="sc"><div class="stg"><div class="st"><img class="ph" id="prbI" alt=""><canvas id="prbC"></canvas><div class="msg" id="prbM"></div></div></div><div id="prbU"></div></div>' +
       '<div class="bar"><button class="bk" id="prbB"></button><button class="go" id="prbG"></button></div></div>');
     document.body.appendChild(root); cv = root.querySelector('#prbC'); cx = cv.getContext('2d');
     root.querySelector('#prbX').onclick = close;
@@ -236,7 +250,8 @@
     U.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { var r = rmFor(pz).find(function (x) { return x.ing === b.dataset.r; }); if (r) toggleRm(r); }; });
     var bk = root.querySelector('#prbB'); bk.textContent = state === 0 ? T.bake : state === 1 ? T.baking : '✓'; bk.disabled = state !== 0; bk.style.display = state === 2 ? 'none' : '';
     var go = root.querySelector('#prbG'); go.innerHTML = '<span>' + esc(T.cart) + '</span>' + (pz ? '<b>' + fmt(total()) + ' ₾</b>' : ''); go.disabled = !pz || state === 1 || !pz.inStock;
-    root.querySelector('#prbM').textContent = !pz ? T.hint : state === 0 ? T.s0 : state === 1 ? T.s1 : T.s2;
+    var rmT = pz && rm.length ? T.wo + ' ' + rmFor(pz).filter(function (r) { return rm.indexOf(r.ing) >= 0; }).map(function (r) { return (lang === 'ka' ? r.ka : r.ru).toLowerCase(); }).join(', ') : '';
+    root.querySelector('#prbM').textContent = !pz ? T.hint : state === 1 ? T.s1 : state === 2 ? T.s2 : (rmT || T.s0);
   }
   function toCart() {
     var c = window.__PR_COMP; if (!c || !pz) return; var s = c.state || {};
