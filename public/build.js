@@ -6,11 +6,11 @@
   'use strict';
   var TX = {
     ru: { t: 'Собери свою пиццу', base: 'Основа', add: 'Добавить', rm: 'Убрать — бесплатно', bake: 'Испечь 🔥', baking: 'Печём…', cart: 'В корзину', close: 'Закрыть',
-      s0: 'Выберите основу и добавки', s1: 'В печи… 🔥', s2: 'Готово! Горячая и ароматная', added: 'в корзине', stop: 'Сейчас нет в наличии', none: 'Для этой пиццы добавок нет', hint: 'Нажимайте — ингредиенты сами лягут на пиццу' },
+      s0: 'Выберите основу и добавки', s1: 'В печи… 🔥', s2: 'Готово! Горячая и ароматная', added: 'в корзине', stop: 'Сейчас нет в наличии', none: 'Для этой пиццы добавок нет', hint: 'Нажимайте — ингредиенты сами лягут на пиццу', max: 'до' },
     ka: { t: 'ააწყვეთ თქვენი პიცა', base: 'ფუძე', add: 'დამატება', rm: 'ამოღება — უფასოდ', bake: 'გამოცხობა 🔥', baking: 'ვაცხობთ…', cart: 'კალათაში', close: 'დახურვა',
-      s0: 'აირჩიეთ ფუძე და დამატებები', s1: 'ღუმელშია… 🔥', s2: 'მზადაა! ცხელი და არომატული', added: 'კალათაშია', stop: 'ახლა არ გვაქვს', none: 'ამ პიცისთვის დამატებები არ არის', hint: 'დააჭირეთ — ინგრედიენტები თავად დაეწყობა პიცაზე' },
+      s0: 'აირჩიეთ ფუძე და დამატებები', s1: 'ღუმელშია… 🔥', s2: 'მზადაა! ცხელი და არომატული', added: 'კალათაშია', stop: 'ახლა არ გვაქვს', none: 'ამ პიცისთვის დამატებები არ არის', hint: 'დააჭირეთ — ინგრედიენტები თავად დაეწყობა პიცაზე', max: 'მაქს.' },
     en: { t: 'Build your pizza', base: 'Base', add: 'Add', rm: 'Remove — free', bake: 'Bake 🔥', baking: 'Baking…', cart: 'Add to cart', close: 'Close',
-      s0: 'Pick a base and extras', s1: 'In the oven… 🔥', s2: 'Done! Hot and fragrant', added: 'in your cart', stop: 'Out of stock now', none: 'No extras for this pizza', hint: 'Tap — ingredients land on the pizza by themselves' }
+      s0: 'Pick a base and extras', s1: 'In the oven… 🔥', s2: 'Done! Hot and fragrant', added: 'in your cart', stop: 'Out of stock now', none: 'No extras for this pizza', hint: 'Tap — ingredients land on the pizza by themselves', max: 'up to' }
   };
   // ингредиент → как рисуем (по русскому/английскому/грузинскому названию)
   var KIND = [
@@ -96,6 +96,7 @@
   };
 
   // ---------- состояние ----------
+  var MAXA = 3; // не больше 3 добавок на пиццу — чтобы пицца оставалась нашей
   var root, cv, cx, S = 0, R = 0, C = 0, lang = 'ka', pz = null, sauce = 'tomato', dbl = false;
   var items = {}; // ключ → {kind, v, on, t0, t1, after}
   var add = [], rm = [], state = 0, bake = 0, bakeStart = 0, tBase = 0, running = false, dirty = 0;
@@ -118,6 +119,7 @@
     ui(); kick(2600);
   }
   function toggleAdd(a) { var now = performance.now(), k = kindOf(a.id + ' ' + a.name_ru + ' ' + a.name_en); var key = 'a:' + a.id;
+    if (add.indexOf(a.id) < 0 && add.length >= MAXA) return;
     if (add.indexOf(a.id) >= 0) { add = add.filter(function (x) { return x !== a.id; }); if (items[key]) { items[key].on = false; items[key].t1 = now; } }
     else { add.push(a.id); items[key] = { kind: k, v: items['b:' + k] ? 1 : 0, on: true, t0: now, after: !!AFTER[k], addon: 1 }; }
     unbake(); ui(); kick(1400); }
@@ -140,7 +142,7 @@
       if (it.on) { pr = cl((now - start - i * (P.length > 30 ? 12 : 40)) / 380); if (pr <= 0) { anim = true; return; } if (pr < 1) anim = true; var e = ease(pr); a = e; sc = 1 + (1 - e) * .9; dy = -(1 - e) * R * .18; }
       else { pr = cl((now - it.t1) / 260); if (pr >= 1) return; anim = true; a = 1 - pr; sc = 1 + pr * .3; }
       var r = (SZ[kind] || .07) * R * p.s * (1 - b * .05), bb = it.after ? 0 : b; cx.save(); cx.globalAlpha = a; cx.translate(C + p.x * R, C + p.y * R + dy); cx.rotate(p.rot); cx.scale(sc, sc);
-      if (r > R * .02 && !/onion|olives|dill|arugula/.test(kind)) { cx.save(); cx.translate(R * .008, R * .012); cx.globalAlpha = a * .25; cx.fillStyle = '#000'; circ(cx, 0, 0, r * .9); cx.fill(); cx.restore(); }
+      if (/^(pepperoni|chorizo|salami|tomato|cucumber)$/.test(kind)) { cx.save(); cx.translate(R * .008, R * .012); cx.globalAlpha = a * .25; cx.fillStyle = '#000'; circ(cx, 0, 0, r * .9); cx.fill(); cx.restore(); }
       (SPR[kind] || SPR.other)(cx, r, bb); cx.restore(); });
     return anim; }
   function draw(now) {
@@ -187,31 +189,34 @@
   function size() { if (!cv) return; var w = cv.clientWidth, d = Math.min(window.devicePixelRatio || 1, 2.5); S = Math.round(w * d); cv.width = cv.height = S; C = S / 2; R = S * .4; kick(60); }
 
   // ---------- интерфейс ----------
-  var CSS = '#prb{position:fixed;inset:0;z-index:2147483000;background:#FBF1DE;color:#31221A;font-family:Inter,-apple-system,"Noto Sans Georgian",sans-serif;display:flex;flex-direction:column;overflow:hidden}' +
-    '#prb *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}#prb .hd{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 8px}#prb .hd b{flex:1;font-size:20px;font-weight:800}' +
-    '#prb .x{width:42px;height:42px;border-radius:50%;border:0;background:#31221A;color:#FFC32B;font-size:20px;font-weight:800;cursor:pointer}' +
-    '#prb .sc{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 14px 16px}#prb .stg{position:sticky;top:0;z-index:2;background:#FBF1DE;padding-bottom:10px}' +
-    '#prb .st{position:relative;width:min(100%,44vh);margin:0 auto;aspect-ratio:1;border-radius:22px;overflow:hidden;background:url(/img/wood-800.jpg) center/cover #2A1D13;box-shadow:0 14px 34px rgba(49,34,26,.35)}' +
-    '#prb canvas{position:absolute;inset:0;width:100%;height:100%}#prb .msg{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(28,19,12,.75);color:#FFF6E6;border-radius:999px;padding:7px 14px;font-size:12.5px;white-space:nowrap}' +
-    '#prb h4{margin:14px 0 8px;font-size:13px;font-weight:800;color:#7A6450;text-transform:uppercase;letter-spacing:.5px}' +
-    '#prb .row{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity}#prb .row::-webkit-scrollbar{display:none}' +
-    '#prb .pb{flex:none;scroll-snap-align:start;width:92px;border:2px solid transparent;background:#FFF8EA;border-radius:16px;padding:6px;cursor:pointer;text-align:center;font:inherit;color:#31221A}' +
-    '#prb .pb img{width:76px;height:76px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 4px}#prb .pb span{display:block;font-size:12px;font-weight:700;line-height:1.15;min-height:28px}#prb .pb i{font-style:normal;font-size:12px;color:#7A6450}' +
-    '#prb .pb.on{border-color:#FFC32B;background:#31221A;color:#FFF6E6}#prb .pb.on i{color:#FFC32B}' +
-    '#prb .ch{display:flex;flex-wrap:wrap;gap:8px}#prb .c{border:2px solid #E7D7BC;background:#FFF8EA;border-radius:999px;padding:9px 14px;font:inherit;font-size:14px;font-weight:700;color:#31221A;cursor:pointer;transition:transform .12s}' +
-    '#prb .c:active{transform:scale(.95)}#prb .c.on{background:#2F6B3A;border-color:#2F6B3A;color:#fff}#prb .c.rmv.on{background:#C0392B;border-color:#C0392B}#prb .c small{font-weight:600;opacity:.75;margin-left:4px}' +
-    '#prb .nn{font-size:13px;color:#7A6450}#prb .ds{font-size:13px;color:#7A6450;margin-top:6px;line-height:1.4}' +
-    '#prb .bar{display:flex;align-items:center;gap:10px;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:#FFF8EA;border-top:1px solid #EAD9BC}' +
-    '#prb .pr{font-size:24px;font-weight:800;white-space:nowrap}#prb .go{flex:1;border:0;border-radius:999px;background:#FFC32B;color:#31221A;font-weight:800;font-size:16px;padding:15px;cursor:pointer}#prb .go:disabled{opacity:.6}' +
-    '#prb .bk{border:2px solid #31221A;background:none;color:#31221A;border-radius:999px;padding:13px 14px;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap}' +
-    '@media(min-width:900px){#prb .sc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;max-width:1100px;margin:0 auto;width:100%}#prb .stg{top:0}#prb .st{width:100%}}';
+  var CSS = '#prb{position:fixed;inset:0;z-index:2147483000;background:#FFF3D9;color:#31221A;font-family:Montserrat,"Noto Sans Georgian",Inter,-apple-system,sans-serif;display:flex;flex-direction:column;overflow:hidden}' +
+    '#prb *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}' +
+    '#prb .hd{margin:calc(8px + env(safe-area-inset-top)) 12px 8px;background:#FFC32B;border-radius:24px;display:flex;align-items:center;gap:10px;padding:8px 8px 8px 12px;box-shadow:0 6px 18px rgba(49,34,26,.12)}' +
+    '#prb .hd img{height:38px}#prb .hd b{flex:1;font-size:17px;font-weight:800;line-height:1.15}' +
+    '#prb .x{width:42px;height:42px;flex:none;border-radius:50%;border:0;background:#31221A;color:#FFC32B;font-size:18px;font-weight:800;cursor:pointer}' +
+    '#prb .sc{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:0 12px 16px}#prb .stg{position:sticky;top:0;z-index:2;background:#FFF3D9;padding:2px 0 10px}' +
+    '#prb .st{position:relative;width:min(100%,42vh);margin:0 auto;aspect-ratio:1;border-radius:26px;overflow:hidden;background:url(/img/wood-800.jpg) center/cover #2A1D13;box-shadow:0 14px 30px rgba(49,34,26,.3)}' +
+    '#prb canvas{position:absolute;inset:0;width:100%;height:100%}#prb .msg{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);background:rgba(49,34,26,.82);color:#FFF3D9;border-radius:999px;padding:7px 14px;font-size:12px;font-weight:600;white-space:nowrap}' +
+    '#prb h4{margin:16px 2px 8px;font-size:18px;font-weight:800;color:#31221A;display:flex;justify-content:space-between;align-items:baseline}#prb h4 small{font-size:12px;font-weight:600;color:#8A7158}' +
+    '#prb .row{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 6px;scroll-snap-type:x proximity}#prb .row::-webkit-scrollbar{display:none}' +
+    '#prb .pb{flex:none;scroll-snap-align:start;width:104px;border:0;background:#FFF9ED;border-radius:22px;padding:8px 6px 10px;cursor:pointer;text-align:center;font:inherit;color:#31221A;box-shadow:0 0 0 1px #EAD9B8 inset}' +
+    '#prb .pb img{width:84px;height:84px;border-radius:50%;object-fit:cover;display:block;margin:0 auto 6px}#prb .pb span{display:block;font-size:12px;font-weight:800;line-height:1.15;min-height:28px}#prb .pb i{font-style:normal;font-size:13px;font-weight:800}' +
+    '#prb .pb.on{background:#31221A;color:#FFF3D9;box-shadow:0 6px 14px rgba(49,34,26,.25)}#prb .pb.on i{color:#FFC32B}' +
+    '#prb .ch{display:flex;flex-wrap:wrap;gap:8px}#prb .c{border:0;background:#EAD9B8;border-radius:999px;padding:10px 15px;font:inherit;font-size:14px;font-weight:700;color:#31221A;cursor:pointer;transition:transform .12s}' +
+    '#prb .c:active{transform:scale(.95)}#prb .c.on{background:#31221A;color:#FFC32B}#prb .c.rmv.on{background:#C0392B;color:#fff}#prb .c[disabled]{opacity:.4}#prb .c small{font-weight:700;opacity:.8;margin-left:4px}' +
+    '#prb .nn{font-size:13px;color:#8A7158}#prb .ds{font-size:13px;color:#6B5643;margin:8px 2px 0;line-height:1.4}' +
+    '#prb .bar{display:flex;align-items:center;gap:8px;margin:0 12px calc(10px + env(safe-area-inset-bottom));padding:8px;background:#FFC32B;border-radius:26px;box-shadow:0 -4px 18px rgba(49,34,26,.12)}' +
+    '#prb .go{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-radius:20px;background:#FFC32B;color:#31221A;font:inherit;font-weight:800;font-size:15px;padding:8px 8px 8px 12px;cursor:pointer}#prb .go:disabled{opacity:.55}' +
+    '#prb .go b{background:#31221A;color:#FFC32B;border-radius:14px;padding:10px 12px;white-space:nowrap}' +
+    '#prb .bk{border:0;background:#31221A;color:#FFC32B;border-radius:18px;padding:14px 14px;font:inherit;font-weight:800;font-size:14px;cursor:pointer;white-space:nowrap}#prb .bk:disabled{opacity:.7}' +
+    '@media(min-width:900px){#prb .sc{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;max-width:1100px;margin:0 auto;width:100%}#prb .st{width:100%}#prb .hd,#prb .bar{width:calc(100% - 24px);max-width:1076px;margin-left:auto;margin-right:auto}}';
   function el(h) { var d = document.createElement('div'); d.innerHTML = h; return d.firstChild; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function build() {
     if (root) return; var st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
-    root = el('<div id="prb" role="dialog" aria-modal="true"><div class="hd"><b id="prbT"></b><button class="x" id="prbX" aria-label="close">✕</button></div>' +
+    root = el('<div id="prb" role="dialog" aria-modal="true"><div class="hd"><img src="/img/logo-dark.png" alt="Pizza Room"><b id="prbT"></b><button class="x" id="prbX" aria-label="close">✕</button></div>' +
       '<div class="sc"><div class="stg"><div class="st"><canvas id="prbC"></canvas><div class="msg" id="prbM"></div></div></div><div id="prbU"></div></div>' +
-      '<div class="bar"><div class="pr" id="prbP"></div><button class="bk" id="prbB"></button><button class="go" id="prbG"></button></div></div>');
+      '<div class="bar"><button class="bk" id="prbB"></button><button class="go" id="prbG"></button></div></div>');
     document.body.appendChild(root); cv = root.querySelector('#prbC'); cx = cv.getContext('2d');
     root.querySelector('#prbX').onclick = close;
     root.querySelector('#prbB').onclick = function () { if (state === 0) { state = 1; bakeStart = performance.now(); ui(); kick(); } };
@@ -222,16 +227,15 @@
     if (!root) return; var T = L(), P = pizzas(); root.querySelector('#prbT').textContent = T.t;
     var h = '<h4>' + esc(T.base) + '</h4><div class="row">' + P.map(function (p) { return '<button class="pb' + (pz && pz.id === p.id ? ' on' : '') + '" data-p="' + esc(p.id) + '"' + (p.inStock ? '' : ' disabled style="opacity:.45"') + '><img loading="lazy" alt="" src="' + esc(p.img) + '"><span>' + esc(p.n[lang][0]) + '</span><i>' + fmt(p.price) + ' ₾</i></button>'; }).join('') + '</div>';
     if (pz) { h += '<div class="ds">' + esc(pz.n[lang][1]) + '</div>';
-      var A = addonsFor(pz), Rm = rmFor(pz);
-      h += '<h4>' + esc(T.add) + '</h4>' + (A.length ? '<div class="ch">' + A.map(function (a) { var on = add.indexOf(a.id) >= 0; return '<button class="c' + (on ? ' on' : '') + '" data-a="' + esc(a.id) + '">' + (on ? '✓ ' : '+ ') + esc(nm(a)) + '<small>+' + fmt(a.price_tetri / 100) + ' ₾</small></button>'; }).join('') + '</div>' : '<div class="nn">' + esc(T.none) + '</div>');
+      var A = addonsFor(pz), Rm = rmFor(pz), full = add.length >= MAXA;
+      h += '<h4>' + esc(T.add) + '<small>' + esc(T.max) + ' ' + add.length + '/' + MAXA + '</small></h4>' + (A.length ? '<div class="ch">' + A.map(function (a) { var on = add.indexOf(a.id) >= 0; return '<button class="c' + (on ? ' on' : '') + '" data-a="' + esc(a.id) + '"' + (!on && full ? ' disabled' : '') + '>' + (on ? '✓ ' : '+ ') + esc(nm(a)) + '<small>+' + fmt(a.price_tetri / 100) + ' ₾</small></button>'; }).join('') + '</div>' : '<div class="nn">' + esc(T.none) + '</div>');
       if (Rm.length) h += '<h4>' + esc(T.rm) + '</h4><div class="ch">' + Rm.map(function (r) { var on = rm.indexOf(r.ing) >= 0; return '<button class="c rmv' + (on ? ' on' : '') + '" data-r="' + esc(r.ing) + '">' + (on ? '✓ ' : '− ') + esc(lang === 'ka' ? r.ka : r.ru) + '</button>'; }).join('') + '</div>'; }
     var U = root.querySelector('#prbU'); U.innerHTML = h;
     U.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { var p = P.find(function (x) { return x.id === b.dataset.p; }); if (p && p.inStock) setBase(p); }; });
     U.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { var a = EX().addons.find(function (x) { return x.id === b.dataset.a; }); if (a) toggleAdd(a); }; });
     U.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { var r = rmFor(pz).find(function (x) { return x.ing === b.dataset.r; }); if (r) toggleRm(r); }; });
-    root.querySelector('#prbP').textContent = pz ? fmt(total()) + ' ₾' : '';
     var bk = root.querySelector('#prbB'); bk.textContent = state === 0 ? T.bake : state === 1 ? T.baking : '✓'; bk.disabled = state !== 0; bk.style.display = state === 2 ? 'none' : '';
-    var go = root.querySelector('#prbG'); go.textContent = T.cart + (pz ? ' · ' + fmt(total()) + ' ₾' : ''); go.disabled = !pz || state === 1 || !pz.inStock;
+    var go = root.querySelector('#prbG'); go.innerHTML = '<span>' + esc(T.cart) + '</span>' + (pz ? '<b>' + fmt(total()) + ' ₾</b>' : ''); go.disabled = !pz || state === 1 || !pz.inStock;
     root.querySelector('#prbM').textContent = !pz ? T.hint : state === 0 ? T.s0 : state === 1 ? T.s1 : T.s2;
   }
   function toCart() {
