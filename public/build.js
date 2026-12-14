@@ -243,14 +243,14 @@
     if (pz) { h += '<div class="ds">' + esc(pz.n[lang][1]) + '</div>';
       var A = addonsFor(pz), Rm = rmFor(pz), full = add.length >= MAXA;
       h += '<h4>' + esc(T.add) + '<small>' + esc(T.max) + ' ' + add.length + '/' + MAXA + '</small></h4>' + (A.length ? '<div class="ch">' + A.map(function (a) { var on = add.indexOf(a.id) >= 0; return '<button class="c' + (on ? ' on' : '') + '" data-a="' + esc(a.id) + '"' + (!on && full ? ' disabled' : '') + '>' + (on ? '✓ ' : '+ ') + esc(nm(a)) + '<small>+' + fmt(a.price_tetri / 100) + ' ₾</small></button>'; }).join('') + '</div>' : '<div class="nn">' + esc(T.none) + '</div>');
-      if (Rm.length) h += '<h4>' + esc(T.rm) + '</h4><div class="ch">' + Rm.map(function (r) { var on = rm.indexOf(r.ing) >= 0; return '<button class="c rmv' + (on ? ' on' : '') + '" data-r="' + esc(r.ing) + '">' + (on ? '✓ ' : '− ') + esc(lang === 'ka' ? r.ka : r.ru) + '</button>'; }).join('') + '</div>'; }
+      if (Rm.length) h += '<h4>' + esc(T.rm) + '</h4><div class="ch">' + Rm.map(function (r) { var on = rm.indexOf(r.ing) >= 0; return '<button class="c rmv' + (on ? ' on' : '') + '" data-r="' + esc(r.ing) + '">' + (on ? '✓ ' : '− ') + esc(lang === 'ka' ? r.ka : lang === 'en' ? (r.en || r.ru) : r.ru) + '</button>'; }).join('') + '</div>'; }
     var U = root.querySelector('#prbU'); U.innerHTML = h;
     U.querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { var p = P.find(function (x) { return x.id === b.dataset.p; }); if (p && p.inStock) setBase(p); }; });
     U.querySelectorAll('[data-a]').forEach(function (b) { b.onclick = function () { var a = EX().addons.find(function (x) { return x.id === b.dataset.a; }); if (a) toggleAdd(a); }; });
     U.querySelectorAll('[data-r]').forEach(function (b) { b.onclick = function () { var r = rmFor(pz).find(function (x) { return x.ing === b.dataset.r; }); if (r) toggleRm(r); }; });
     var bk = root.querySelector('#prbB'); bk.textContent = state === 0 ? T.bake : state === 1 ? T.baking : '✓'; bk.disabled = state !== 0; bk.style.display = state === 2 ? 'none' : '';
     var go = root.querySelector('#prbG'); go.innerHTML = '<span>' + esc(T.cart) + '</span>' + (pz ? '<b>' + fmt(total()) + ' ₾</b>' : ''); go.disabled = !pz || state === 1 || !pz.inStock;
-    var rmT = pz && rm.length ? T.wo + ' ' + rmFor(pz).filter(function (r) { return rm.indexOf(r.ing) >= 0; }).map(function (r) { return (lang === 'ka' ? r.ka : r.ru).toLowerCase(); }).join(', ') : '';
+    var rmT = pz && rm.length ? T.wo + ' ' + rmFor(pz).filter(function (r) { return rm.indexOf(r.ing) >= 0; }).map(function (r) { return (lang === 'ka' ? r.ka : lang === 'en' ? (r.en || r.ru) : r.ru).toLowerCase(); }).join(', ') : '';
     root.querySelector('#prbM').textContent = !pz ? T.hint : state === 1 ? T.s1 : state === 2 ? T.s2 : (rmT || T.s0);
   }
   function toCart() {
