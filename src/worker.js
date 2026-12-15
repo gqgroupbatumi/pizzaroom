@@ -3098,15 +3098,15 @@ async function comboLines(env, combo, picks, channel) {
 // ───────── «Для компании»: наборы от 5 пицц + 5 Coca-Cola, общая скидка включается/выключается в админке ─────────
 // Обычные комбо — только конкретный состав (без выбора), минимум 2 пиццы, без кофе; пиво только Heineken и Corona.
 // num — номер для кассы и сотрудников («комбо №3»); наборы «Для компании» продолжают нумерацию.
-const COMBO_SETS = [ // v13 (26.11.2026): 8 комбо — по 2, 3, 5 и 7 пицц; на сайте 4 в ряд
-  { id: 'prem2', num: 1, ru: 'Премиум', ka: 'პრემიუმი', en: 'Premium', items: ['premium', 'salmon', 'limon_fresh', 'icetea_berry'], photo: '/img/cmb/prem2-k2-1200.webp' },
-  { id: 'fire', num: 2, ru: 'Чили 18+', ka: 'ჩილი 18+', en: 'Chili 18+', items: ['diablo', 'chorizo', 'corona', 'corona'], photo: '/img/cmb/fire-k2-1200.webp' },
-  { id: 'kids', num: 3, ru: 'Детский — не острый', ka: 'საბავშვო — არაცხარე', en: 'Kids — not spicy', items: ['marg', 'hawaii', 'five', 'fanta', 'cappy_orange', 'icetea_peach'], photo: '/img/cmb/kids-k2-1200.webp' },
-  { id: 'sunday', num: 4, ru: 'Семейный', ka: 'საოჯახო', en: 'Family', items: ['marg', 'carb', 'five', 'cola', 'cola', 'sprite'], photo: '/img/cmb/sunday-k2-1200.webp' },
-  { id: 'meat2', num: 5, ru: 'Мясной', ka: 'ხორციანი', en: 'Meat lovers', items: ['bbq', 'burger', 'chbbq', 'cola', 'pepsi', 'sprite'], photo: '/img/cmb/meat2-k2-1200.webp' },
-  { id: 'evening', num: 6, ru: 'Футбол 18+', ka: 'ფეხბურთი 18+', en: 'Football 18+', items: ['pep', 'pepgrill', 'ranch', 'heineken', 'heineken', 'heineken'], photo: '/img/cmb/evening-k3-1200.webp' },
-  { id: 'party-classic', num: 7, big: 5, ru: 'Пати — 5 пицц', ka: 'პარტი — 5 პიცა', en: 'Party — 5 pizzas', items: ['marg', 'pep', 'hawaii', 'chbbq', 'bbq', 'cola', 'cola', 'fanta', 'sprite', 'icetea_peach'], photo: '/img/cmb/party-classic-k3-1200.webp' },
-  { id: 'party-office', num: 8, big: 7, ru: 'Большая компания — 7 пицц', ka: 'დიდი კომპანია — 7 პიცა', en: 'Big group — 7 pizzas', items: ['marg', 'pep', 'pepgrill', 'hawaii', 'five', 'carb', 'chbbq', 'cola', 'cola', 'cola', 'sprite', 'sprite', 'fanta', 'icetea_lemon'], photo: '/img/cmb/party-office-k3-1200.webp' },
+const COMBO_SETS = [ // v14 (15.12.2026): без пива — напитки только Coca-Cola (хит) и Fuse Tea; фото пересобраны (k4)
+  { id: 'prem2', num: 1, ru: 'Премиум', ka: 'პრემიუმი', en: 'Premium', items: ['premium', 'salmon', 'cola', 'icetea_peach'], photo: '/img/cmb/prem2-k4-1200.webp' },
+  { id: 'fire', num: 2, ru: 'Чили', ka: 'ჩილი', en: 'Chili', items: ['diablo', 'chorizo', 'cola', 'cola'], photo: '/img/cmb/fire-k4-1200.webp' },
+  { id: 'kids', num: 3, ru: 'Детский — не острый', ka: 'საბავშვო — არაცხარე', en: 'Kids — not spicy', items: ['marg', 'hawaii', 'five', 'cola', 'cola', 'icetea_peach'], photo: '/img/cmb/kids-k4-1200.webp' },
+  { id: 'sunday', num: 4, ru: 'Семейный', ka: 'საოჯახო', en: 'Family', items: ['marg', 'carb', 'five', 'cola', 'cola', 'icetea_peach'], photo: '/img/cmb/sunday-k4-1200.webp' },
+  { id: 'meat2', num: 5, ru: 'Мясной', ka: 'ხორციანი', en: 'Meat lovers', items: ['bbq', 'burger', 'chbbq', 'cola', 'cola', 'icetea_lemon'], photo: '/img/cmb/meat2-k4-1200.webp' },
+  { id: 'evening', num: 6, ru: 'Футбол', ka: 'ფეხბურთი', en: 'Football', items: ['pep', 'pepgrill', 'ranch', 'cola', 'cola', 'cola'], photo: '/img/cmb/evening-k4-1200.webp' },
+  { id: 'party-classic', num: 7, big: 5, ru: 'Пати — 5 пицц', ka: 'პარტი — 5 პიცა', en: 'Party — 5 pizzas', items: ['marg', 'pep', 'hawaii', 'chbbq', 'bbq', 'cola', 'cola', 'cola', 'cola', 'icetea_peach'], photo: '/img/cmb/party-classic-k4-1200.webp' },
+  { id: 'party-office', num: 8, big: 7, ru: 'Большая компания — 7 пицц', ka: 'დიდი კომპანია — 7 პიცა', en: 'Big group — 7 pizzas', items: ['marg', 'pep', 'pepgrill', 'hawaii', 'five', 'carb', 'chbbq', 'cola', 'cola', 'cola', 'cola', 'cola', 'icetea_peach', 'icetea_lemon'], photo: '/img/cmb/party-office-k4-1200.webp' },
 ];
 // Цены наборов: одинаковая прибыль, поэтому скидки разные (дорогие в себестоимости — меньше, выгодные — больше), в среднем = pct
 async function balancedPrices(env, lists, pct) {
@@ -3124,7 +3124,7 @@ function setDesc(nm, ids, l) { const k = 'name_' + l; const N = (id) => (nm[id] 
   const pz = ids.filter((id) => PIZZA_IDS.has(id)).map(N); const cnt = {}; ids.filter((id) => !PIZZA_IDS.has(id)).forEach((id) => { cnt[id] = (cnt[id] || 0) + 1; });
   return pz.join(', ') + ' + ' + Object.entries(cnt).map(([id, n]) => (n > 1 ? n + ' × ' : '') + N(id)).join(', '); }
 async function seedComboSets(env) { // один раз: заменить старые комбо «на выбор» конкретными
-  const D = db(env); const v = await D.one(`SELECT value FROM settings WHERE key = 'combos_v'`).catch(() => null); if (v && Number(v.value) >= 13) return;
+  const D = db(env); const v = await D.one(`SELECT value FROM settings WHERE key = 'combos_v'`).catch(() => null); if (v && Number(v.value) >= 14) return;
   const ids = [...new Set(COMBO_SETS.flatMap((c) => c.items))];
   const nm = Object.fromEntries((await D.all(`SELECT id, name_ru, name_ka, name_en FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)).map((x) => [x.id, x]));
   if (Object.keys(nm).length < ids.length) return; // меню ещё не загружено
@@ -3138,7 +3138,7 @@ async function seedComboSets(env) { // один раз: заменить ста�
       c.id, '№' + c.num + ' ' + c.ru, '№' + c.num + ' ' + c.ka, '№' + c.num + ' ' + c.en, setDesc(nm, c.items, 'ru'), setDesc(nm, c.items, 'ka'), setDesc(nm, c.items, 'en'), pr.price, c.photo, JSON.stringify(slots), c.num));
   }
   st.push(D.stmt(`UPDATE combos SET active = 0 WHERE id NOT IN (${COMBO_SETS.map(() => '?').join(',')})`, ...COMBO_SETS.map((c) => c.id))); // старые комбо и отдельные «Для компании» — выключены
-  st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('combos_v', '13') ON CONFLICT(key) DO UPDATE SET value = '13'`));
+  st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('combos_v', '14') ON CONFLICT(key) DO UPDATE SET value = '14'`));
   await D.batch(st);
 }
 const PHOTO_B = ['beer-argo', 'beer-corona', 'beer-estrella', 'beer-heineken', 'beer-lowenbrau', 'beer-staropramen', 'coffee-americano', 'coffee-cappuccino', 'coffee-espresso', 'coffee-latte', 'drink-bakhmaro', 'drink-borjomi', 'drink-burakhi', 'drink-cappy_apple', 'drink-cappy_berry', 'drink-cappy_cherry', 'drink-cappy_grapefruit', 'drink-cappy_orange', 'drink-cappy_peach', 'drink-cola', 'drink-fanta', 'drink-icetea_berry', 'drink-icetea_lemon', 'drink-icetea_mango', 'drink-icetea_peach', 'drink-juice-apple', 'drink-juice-cherry', 'drink-juice-orange', 'drink-limon_fresh', 'drink-pepsi', 'drink-sprite', 'drink-water', 'drink-zero', 'pizza-bbq', 'pizza-burger', 'pizza-carb', 'pizza-chbbq', 'pizza-diablo', 'pizza-five', 'pizza-hawaii', 'pizza-marg', 'pizza-pep', 'pizza-pepgrill', 'pizza-premium', 'pizza-ranch', 'pizza-salmon', 'tea-berry', 'tea-black', 'tea-green', 'wine-khikhvi', 'wine-krakhuna', 'wine-rkatsiteli', 'wine-tsolikauri']; // фото на общем коричневом фоне
@@ -3703,7 +3703,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm129';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm130';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4553,6 +4553,11 @@ async function migrate(env) {
     if (!f) await D.batch([D.stmt(`UPDATE products SET photo = '/img/pz/pep-w8-800.webp' WHERE id = 'pep'`)]
       .concat(['evening', 'party-classic', 'party-office'].map((id) => D.stmt(`UPDATE combos SET photo = ? WHERE id = ?`, '/img/cmb/' + id + '-k3-1200.webp', id)))
       .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('pzphoto_pep_w8', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('pzphoto_pep_w8', e && e.message));
+  }
+  { // 15.12.2026: комбо без пива — Coca-Cola и Fuse Tea, новые фото (k4)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'cmb_k4'`).catch(() => null);
+    if (!f) await D.batch(COMBO_SETS.map((c) => D.stmt(`UPDATE combos SET photo = ? WHERE id = ?`, c.photo, c.id))
+      .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('cmb_k4', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('cmb_k4', e && e.message));
   }
   // аналитика сайта: один ряд на посетителя в день (без имён и телефонов) + счётчики по дням
   // добавки к пицце: двойная моцарелла, пепперони, халапеньо, бекон, шампиньоны (цена, граммы и продукт — в админке)
