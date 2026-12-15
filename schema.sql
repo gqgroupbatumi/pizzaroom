@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS orders (
   customer_phone    TEXT,
   note              TEXT
 );
-CREATE UNIQUE INDEX IF NOT EXISTS orders_external ON orders(channel, external_id) WHERE external_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS orders_ext ON orders(channel, external_id);  -- номера Wolt/Glovo повторяются в разные дни: не уникальный
 
 CREATE TABLE IF NOT EXISTS order_items (
   id                INTEGER PRIMARY KEY AUTOINCREMENT,

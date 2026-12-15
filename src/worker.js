@@ -440,8 +440,9 @@ on('POST', '/api/orders', 'order.create', async ({ env, me, body }) => {
   const channel = String(body.channel || 'hall');
   if (!(await db(env).one('SELECT id FROM channels WHERE id = ?', channel))) fail(400, 'bad_channel', 'Неизвестный канал');
   const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
-  if (body.external_id && await db(env).one('SELECT id FROM orders WHERE channel = ? AND external_id = ?', channel, body.external_id))
-    fail(409, 'duplicate', 'Этот заказ площадки уже пробит');
+  // номера Wolt/Glovo повторяются через день-два: дубль — только тот же номер за последние 12 часов (и не отменённый)
+  if (body.external_id) { const dup = await db(env).one(`SELECT id FROM orders WHERE channel = ? AND external_id = ? AND status <> 'cancelled' AND created_at > datetime('now', '-12 hours') ORDER BY id DESC LIMIT 1`, channel, String(body.external_id));
+    if (dup) fail(409, 'duplicate', `Этот заказ площадки уже пробит сегодня (заказ #${dup.id})`); }
   const S = await getSettings(env);
   const platBp = ['wolt', 'glovo'].includes(channel) ? Math.round((Number(S.delivery.aggDisc) || 0) * 100) : 0;
   const fee = channel === 'delivery' ? Math.max(0, int(body.delivery_fee_tetri ?? 0, 'delivery_fee_tetri')) : 0;
@@ -3703,7 +3704,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm129';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm131';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -3723,6 +3724,8 @@ async function migrate(env) {
   await D.run('CREATE TABLE IF NOT EXISTS cash_moves (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT (datetime(\'now\')), kind TEXT NOT NULL, amount_tetri INTEGER NOT NULL, staff_id INTEGER, shift_id INTEGER, note TEXT)');
   await D.run('CREATE TABLE IF NOT EXISTS complaints (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL DEFAULT (datetime(\'now\')), kind TEXT NOT NULL, phone TEXT, name TEXT, happened TEXT, details TEXT, ip TEXT, status TEXT NOT NULL DEFAULT \'new\', handled_by INTEGER, handled_note TEXT)');
   await D.run('CREATE TABLE IF NOT EXISTS secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL)');
+  // номер заказа Wolt/Glovo может повториться в другой день — уникальность снята, остаётся обычный индекс для поиска
+  await D.run('DROP INDEX IF EXISTS orders_external').catch(() => {}); await D.run('CREATE INDEX IF NOT EXISTS orders_ext ON orders(channel, external_id)').catch(() => {});
   // аннулированные оплаченные заказы: оплата остаётся в истории, но из выручки, аналитики и отчётов заказ уходит (через «sales»)
   await D.run(`CREATE TABLE IF NOT EXISTS voids (order_id INTEGER PRIMARY KEY REFERENCES orders(id), reason TEXT NOT NULL, total_tetri INTEGER NOT NULL, method TEXT NOT NULL, staff_id INTEGER, cash_move_id INTEGER, created_at TEXT NOT NULL DEFAULT (datetime('now')))`);
   await D.run(`CREATE TRIGGER IF NOT EXISTS voids_no_delete BEFORE DELETE ON voids BEGIN SELECT RAISE(ABORT, 'voids are immutable'); END`).catch(() => {});
