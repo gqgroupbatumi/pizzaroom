@@ -440,9 +440,7 @@ on('POST', '/api/orders', 'order.create', async ({ env, me, body }) => {
   const channel = String(body.channel || 'hall');
   if (!(await db(env).one('SELECT id FROM channels WHERE id = ?', channel))) fail(400, 'bad_channel', 'Неизвестный канал');
   const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
-  // номера Wolt/Glovo повторяются через день-два: дубль — только тот же номер за последние 12 часов (и не отменённый)
-  if (body.external_id) { const dup = await db(env).one(`SELECT id FROM orders WHERE channel = ? AND external_id = ? AND status <> 'cancelled' AND created_at > datetime('now', '-12 hours') ORDER BY id DESC LIMIT 1`, channel, String(body.external_id));
-    if (dup) fail(409, 'duplicate', `Этот заказ площадки уже пробит сегодня (заказ #${dup.id})`); }
+  // номер заказа площадки не проверяем на повтор: у Wolt и Glovo номера повторяются (в другие дни и между площадками)
   const S = await getSettings(env);
   const platBp = ['wolt', 'glovo'].includes(channel) ? Math.round((Number(S.delivery.aggDisc) || 0) * 100) : 0;
   const fee = channel === 'delivery' ? Math.max(0, int(body.delivery_fee_tetri ?? 0, 'delivery_fee_tetri')) : 0;
@@ -457,8 +455,28 @@ on('POST', '/api/orders', 'order.create', async ({ env, me, body }) => {
     await db(env).run('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by, mods) VALUES (?,?,?,?,?,?)', id, it.product_id, qty, price + modsPrice(md), me.id, md ? JSON.stringify(md) : null);
   }
   await audit(env, me.id, 'order.create', 'order', id, { channel, external_id: body.external_id ?? null });
+  if (body.platform_total_tetri != null && body.platform_total_tetri !== '') return setPlatTotal(env, me, id, body.platform_total_tetri);
   return loadOrder(env, id);
 });
+// Wolt/Glovo: кассир вводит сумму, по которой заказ прошёл в приложении (бывает, что у площадки скидки нет — тогда полная цена).
+// Скидка площадки подбирается под эту сумму (только на пиццы, как и постоянная скидка); больше полной цены — нельзя.
+async function setPlatTotal(env, me, id, raw) {
+  const o = await loadOrder(env, id);
+  if (!['wolt', 'glovo', 'bolt'].includes(o.channel)) fail(400, 'not_platform', 'Сумму площадки можно указать только для Wolt / Glovo');
+  if (o.status === 'paid' || o.status === 'cancelled') fail(409, 'closed', 'Заказ уже закрыт');
+  const target = Math.round(Number(raw)); if (!Number.isFinite(target) || target < 0) fail(400, 'bad_total', 'Укажите сумму');
+  const sub = o.subtotal_tetri + (o.delivery_fee_tetri || 0);
+  if (target > sub) fail(400, 'too_high', `Сумма больше полной цены заказа (${(sub / 100).toFixed(2)} ₾)`);
+  const pz = o.items.reduce((s, i) => s + ((i.category_id ? i.category_id === 'pizza' : PIZZA_IDS.has(i.product_id)) ? i.qty * i.unit_price_tetri : 0), 0);
+  const need = sub - target; let bp = 0;
+  if (need > 0) { if (!pz) fail(400, 'no_pizza', 'Скидка площадки бывает только на пиццы — проверьте сумму');
+    const b0 = Math.round(need * 10000 / pz); bp = [b0 - 1, b0, b0 + 1].filter((b) => b >= 0 && b <= 9000).sort((x, y) => Math.abs(Math.round(pz * x / 10000) - need) - Math.abs(Math.round(pz * y / 10000) - need))[0];
+    if (bp == null) fail(400, 'too_low', 'Слишком маленькая сумма — проверьте'); }
+  await db(env).run('UPDATE orders SET platform_disc_bp = ? WHERE id = ?', bp, id);
+  await audit(env, me.id, 'order.platform_total', 'order', id, { target, bp, before: o.total_tetri });
+  return loadOrder(env, id);
+}
+on('POST', '/api/orders/:id/platform-total', 'order.edit', async ({ env, me, params, body }) => setPlatTotal(env, me, int(params.id, 'id'), body.total_tetri));
 
 // добавки/«без …» у позиции, которая ещё не ушла на кухню (одна позиция = одна пицца с этим выбором; qty больше 1 — выбор на все)
 on('POST', '/api/orders/:id/items/:item/mods', 'order.edit', async ({ env, params, body }) => {

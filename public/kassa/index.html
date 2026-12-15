@@ -379,6 +379,8 @@ const NAME = (p) => (S.alang === 'ru' ? p.name_ru : S.alang === 'en' ? (p.name_e
 const CH = { hall: 'დარბაზი', takeaway: 'თან წასაღები', delivery: 'ჩვენი მიტანა', site: 'საიტი', wolt: 'Wolt', glovo: 'Glovo', bolt: 'Bolt' };
 const CH_RU = { hall: 'Зал', takeaway: 'С собой', delivery: 'Наша доставка', site: 'Сайт', wolt: 'Wolt', glovo: 'Glovo', bolt: 'Bolt' };
 const PLAT = ['wolt', 'glovo', 'bolt'];
+// сумма, по которой заказ прошёл в приложении Wolt/Glovo (если у площадки сбой и скидки нет) — вводит кассир
+const pamtT = () => { const v = parseFloat(String(S.pamt || '').replace(',', '.')); return Number.isFinite(v) && v > 0 ? Math.round(v * 100) : null; };
 const hhmm = (ts) => { if (!ts) return ''; const d = new Date(ts.replace(' ', 'T') + 'Z'); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
 const ymd = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 
@@ -610,8 +612,9 @@ async function ensureOrder() {
   if (!S.draft.length) throw Object.assign(new Error(ERR_KA.empty), { code: 'empty' });
   if (PLAT.includes(S.channel) && !S.ext.trim()) throw Object.assign(new Error('შეიყვანეთ ' + CH[S.channel] + '-ის შეკვეთის ნომერი'), { code: 'no_ext' });
   const fee = S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0;
-  const o = await api('POST', '/api/orders', { channel: S.channel, external_id: S.ext.trim() || null, delivery_fee_tetri: fee, items: S.draft.map((l) => ({ product_id: l.id, qty: l.qty, add: l.mods ? l.mods.add : undefined, rm: l.mods ? l.mods.rm : undefined })) });
-  S.order = o; S.orderId = o.id; S.draft = []; S.ext = '';
+  const pt = PLAT.includes(S.channel) ? pamtT() : null;
+  const o = await api('POST', '/api/orders', { channel: S.channel, external_id: S.ext.trim() || null, delivery_fee_tetri: fee, platform_total_tetri: pt != null ? pt : undefined, items: S.draft.map((l) => ({ product_id: l.id, qty: l.qty, add: l.mods ? l.mods.add : undefined, rm: l.mods ? l.mods.rm : undefined })) });
+  S.order = o; S.orderId = o.id; S.draft = []; S.ext = ''; S.pamt = '';
   return o;
 }
 let errAt = 0; function repErr(e) { const n = Date.now(); if (n - errAt < 30000) return; errAt = n; try { fetch('/api/client-error', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ app: APP, view: S.view, tab: S.atab, msg: String(e && (e.stack || e.message) || e).slice(0, 600) }) }).catch(() => {}); } catch (x) {} }
@@ -672,7 +675,7 @@ function queueSale(kind, extra) {
     items: S.draft.map((l) => ({ product_id: l.id, qty: l.qty, add: l.mods ? l.mods.add : undefined, rm: l.mods ? l.mods.rm : undefined })), names: S.draft.map((l) => ({ n: l.name + (l.mods ? ' (' + modsTxt(draftMods(l)) + ')' : ''), q: l.qty, s: l.price * l.qty, pz: l.pz })), total: c.total, disc: c.disc + c.platD,
     at: new Date().toISOString().slice(0, 19).replace('T', ' '), staff: S.me && S.me.name }, extra || {});
   const q = Q.get(); q.push(e); Q.set(q);
-  S.draft = []; S.ext = ''; S.modal = { type: 'offpaid', e }; printLocal(e); render(); return e; }
+  S.draft = []; S.ext = ''; S.pamt = ''; S.modal = { type: 'offpaid', e }; printLocal(e); render(); return e; }
 function printLocal(e) { // бланк на кухню + чек кассира — через обычную печать браузера (агент печати без интернета не работает)
   const food = e.names.filter((x) => x.pz); const tag = e.kind === 'meal' ? (e.meal === 'staff' ? 'თანამშრომლის · без коробки' : 'test pizza') : '';
   const el = document.getElementById('print'); if (!el) return;
@@ -730,7 +733,7 @@ function stage(o, st) { if (!o || o['_b' + st] || o[{ ready: 'ready_at', out: 'o
   api('POST', `/api/orders/${o.id}/stage`, { stage: st }).then(() => { o['_b' + st] = false; stageSeq++; setTimeout(() => loadOrders().then(render), 800); })
     .catch((e) => { o['_b' + st] = false; o[col] = was; GONE.delete(o.id); if (gone && idx >= 0) S.orders.splice(Math.min(idx, S.orders.length), 0, o); toast(errText(e, true)); render(); }); }
 function selectOrder(id) { S.orderId = id; S.order = S.orders.find((o) => o.id === id) || null; S.draft = []; if (S.order && S.order.channel !== S.channel) { S.channel = S.order.channel === 'site' ? 'hall' : S.order.channel; loadMenu().then(render); } render(); }
-function newOrder() { S.order = null; S.orderId = null; S.draft = []; S.ext = ''; render(); }
+function newOrder() { S.order = null; S.orderId = null; S.draft = []; S.ext = ''; S.pamt = ''; render(); }
 async function setChannel(c) { if (S.order) return; S.channel = c; S.draft = []; await loadMenu(); render(); }
 const openShift = (cash) => act(async () => { await api('POST', '/api/shifts/open', { opening_cash_tetri: Math.round(Number(cash || 0) * 100) }); S.shift = await api('GET', '/api/shifts/current'); S.view = 'pos'; await loadMenu(); await loadOrders(); });
 const closeShift = (cash) => act(async () => { await api('POST', '/api/shifts/close', { counted_cash_tetri: Math.round(Number(cash) * 100) }); S.modal = { type: 'closed' }; S.shift = null; });
@@ -806,7 +809,8 @@ function viewPos() {
   const platDisc = o ? o.platform_discount_tetri : Math.round(S.draft.reduce((t, l) => t + (l.pz ? l.price * l.qty : 0), 0) * aggPct / 100);
   const own = !plat && (o ? !o.meal : true); const autoBp = o ? (o.auto_disc_bp || 0) : (own ? bulkBp(sub) : 0);
   const autoDisc = o ? (autoBp ? o.manual_discount_tetri : 0) : Math.round(sub * autoBp / 10000);
-  const total = o ? o.total_tetri : sub - platDisc - autoDisc + (S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0);
+  let total = o ? o.total_tetri : sub - platDisc - autoDisc + (S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0);
+  let platD2 = platDisc; if (!o && plat && pamtT() != null && pamtT() <= sub) { total = pamtT(); platD2 = sub - total; }
   S.posTotal = total;
   const has = lines.length > 0;
   const open = S.orders.filter((x) => x.status === 'open' || x.status === 'sent' || (x.channel === 'site' && !x.delivered_at) || inKitchen(x));
@@ -815,7 +819,7 @@ function viewPos() {
     ${(() => { const now = open.filter((x) => !isPre(x)), pre = open.filter(isPre).sort((a, b) => wantMs(a) - wantMs(b)); let lastD = ''; return `<h2>${L('Текущие заказы', 'მიმდინარე შეკვეთები')} · ${now.length}</h2>${now.map(orderCard).join('') || `<span class="mut">${L('Открытых заказов нет', 'ღია შეკვეთა არ არის')}</span>`}${pre.length ? `<h2 class="pre-h">⏰ ${L('Предзаказы', 'წინასწარი შეკვეთები')} · ${pre.length}</h2>` + pre.map((x) => { const d = dayLbl(wantMs(x)); const h = d !== lastD ? `<div class="pre-d">${d}</div>` : ''; lastD = d; return h + orderCard(x); }).join('') : ''}`; })()}</section>
   <section class="col">
     <div class="chans">${['hall', 'delivery', 'wolt', 'glovo'].concat(o && o.channel === 'takeaway' ? ['takeaway'] : []).map((c) => `<button class="${(o ? o.channel : S.channel) === c ? 'on' : ''}" data-a="chan" data-c="${c}" ${o ? 'disabled' : ''}>${CH[c]}</button>`).join('')}</div>
-    ${!o && PLAT.includes(S.channel) ? `<div class="row"><input id="ext" class="f" style="max-width:260px" placeholder="${CH[S.channel]}-ის შეკვეთის ნომერი" value="${esc(S.ext)}"><span class="note" style="flex:1;padding:8px 10px">${CH[S.channel]}: აპლიკაციის ფასები${aggPct ? ' და მუდმივი ფასდაკლება −' + aggPct + '%' : ''}. ფისკალურ ჩეკს პლატფორმა სცემს.</span></div>` : ''}
+    ${!o && PLAT.includes(S.channel) ? `<div class="row"><input id="ext" class="f" style="max-width:260px" placeholder="${CH[S.channel]}-ის შეკვეთის ნომერი" value="${esc(S.ext)}"><input id="pamt" class="f" inputmode="decimal" style="max-width:220px" placeholder="${L('Сумма в приложении, ₾', 'თანხა აპლიკაციაში, ₾')}" title="${L('Если в приложении скидки нет — впишите сумму заказа', 'თუ აპლიკაციაში ფასდაკლება არ არის — ჩაწერეთ შეკვეთის თანხა')}" value="${esc(S.pamt || '')}"><span class="note" style="flex:1;padding:8px 10px">${CH[S.channel]}: აპლიკაციის ფასები${aggPct ? ' და მუდმივი ფასდაკლება −' + aggPct + '%' : ''}. ${L('Если в приложении сумма другая (скидки нет) — впишите её рядом.', 'თუ აპლიკაციაში თანხა სხვაა (ფასდაკლება არ არის) — ჩაწერეთ გვერდით.')} ფისკალურ ჩეკს პლატფორმა სცემს.</span></div>` : ''}
     ${S.promoNow && S.promoNow.on && !PLAT.includes(o ? o.channel : S.channel) ? `<div class="note" style="background:#FDC134;color:#2A1D13;font-weight:700">🎉 დღეს აქცია: ${esc(S.promoNow.title_ka || '')} · −${S.promoNow.pct}%${S.promoNow.on_ka.length ? ' (' + esc(S.promoNow.on_ka.join(', ')) + ')' : ''}. ფასდაკლება უკვე ჩართულია ფასებში — ხელით არაფერი შეიყვანოთ.</div>` : ''}
     <div class="cats">${[...((S.combos || []).length ? [['combo', 'კომბო']] : S.combosOff && (S.combosAll || []).length ? [['combo', 'კომბო · გამორთულია', 1]] : []), ...S.cats.filter((c) => !c.soon).map((c) => [c.id, CNAME(c) + (c.age18 ? ' · 18+' : '')]), ...S.cats.filter((c) => c.soon).map((c) => [c.id, CNAME(c) + ' · ' + L('скоро', 'მალე'), 1])].map(([id, n, soon]) => `<button class="${catId === id ? 'on' : ''}" data-a="cat" data-c="${id}"${soon ? ' style="opacity:.55;font-weight:600"' : ''}>${esc(n)}</button>`).join('')}</div>
     ${S.stopMode ? '<div class="note">სტოპ-ლისტის რეჟიმი: დააჭირეთ პოზიციას, რომ დაამატოთ ან მოხსნათ სტოპიდან (დაბრუნება — მხოლოდ მენეჯერი).</div>' : ''}
@@ -832,12 +836,12 @@ function viewPos() {
         <div class="qty"><button data-a="dec" data-i="${i}" aria-label="−1" ${o && (o.status === 'paid' || o.status === 'cancelled') ? 'disabled' : ''}>−</button><b style="min-width:20px;text-align:center">${l.qty}</b><button data-a="inc" data-i="${i}" aria-label="+1" ${l.combo || (o && (o.status === 'paid' || o.status === 'cancelled')) ? 'disabled' : ''}>+</button></div><b style="text-align:right">${money(l.sum)}</b></div>`).join('') || '<span class="mut" style="padding:20px 0">დასამატებლად დააჭირეთ პოზიციას.</span>'}
     </div>
     <div style="display:flex;flex-direction:column;gap:5px;border-top:1px solid var(--line);padding-top:10px;font-size:14px">
-      ${platDisc ? `<div class="row between" style="color:var(--warn);font-weight:700"><span>პლატფორმის ფასდაკლება</span><span>−${money(platDisc)}</span></div>` : ''}
+      ${platD2 ? `<div class="row between" style="color:var(--warn);font-weight:700"><span>პლატფორმის ფასდაკლება</span><span>−${money(platD2)}</span></div>` : ''}${o && plat && o.status !== 'paid' && o.status !== 'cancelled' ? `<button class="b bw sm" style="height:34px" data-a="platAmt">✎ ${L('Сумма в приложении', 'თანხა აპლიკაციაში')}</button>` : ''}
       ${autoDisc ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>დიდი შეკვეთა −${autoBp / 100}% · ავტომატურად</span><span>−${money(autoDisc)}</span></div>` : ''}
       ${!plat && !autoDisc && sub >= 25000 && sub < 30000 ? `<div class="mut" style="font-size:12px">300 ₾-დან ავტომატურად −7%</div>` : ''}
       ${o && o.manual_discount_tetri && !autoBp ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>ფასდაკლება ${o.discount_bp / 100}% · მენეჯერი</span><span>−${money(o.manual_discount_tetri)}</span></div>` : ''}
       ${(o ? o.delivery_fee_tetri : S.channel === 'delivery') ? `<div class="row between"><span>მიტანა</span><span>${money(o ? o.delivery_fee_tetri : Math.round(Number(S.settings.delivery.zones[0].fee) * 100))}</span></div>` : ''}
-      <div class="tot"><span>სულ</span><b>${money(total)}</b></div></div>
+      <div class="tot"><span>სულ</span><b id="posTot">${money(total)}</b></div></div>
     <div class="pay">
       ${S.me && S.me.role === 'owner' ? `<button class="b bo" style="grid-column:1/3" data-a="disc" ${has && !S.busy ? '' : 'disabled'}>ფასდაკლება</button>` : ''}
       ${(o ? o.channel : S.channel) === 'delivery' || (o && (o.status === 'paid' || o.status === 'cancelled')) ? '' : '<div class="mut" style="grid-column:1/3;font-size:12px;text-align:center">გადახდის შემდეგ შეკვეთა ავტომატურად მიდის სამზარეულოში</div>'}
@@ -3011,6 +3015,7 @@ document.addEventListener('input', (e) => {
   if (t.dataset && t.dataset.adc) { adRecalc(t.dataset.adc); return; }
   if (t.id === 'iq' || t.id === 'sq') { S.A[t.id] = t.value; quickFilter(t); return; } // поиск: прячем строки без перерисовки страницы — набор без задержки
   if (t.id === 'ext') { S.ext = t.value; return; }
+  if (t.id === 'pamt') { S.pamt = t.value; const e = document.getElementById('posTot'); if (e) { const v = pamtT(); e.textContent = money(v != null ? v : S.posTotal || 0); } return; }
   if (t.id === 'fnum' && S.modal) { S.modal.num = t.value; return; }
   if (t.id === 'reason' && S.modal) { S.modal.reason = t.value; return; }
   if ((t.id === 'cp_got' || t.id === 'cp_card') && S.modal) { S.modal[t.id === 'cp_got' ? 'got' : 'card'] = t.value; cpRefresh(); return; }
@@ -3197,6 +3202,15 @@ document.addEventListener('click', (e) => {
     case 'dec': return lineDec(curLines()[Number(d.i)]);
     case 'kitchen': return toKitchen();
     case 'disc': return askDiscount();
+    case 'platAmt': { const o = S.order; if (!o) return;
+      S.modal = { type: 'form', html: () => `<h3>✎ ${L('Сумма в приложении', 'თანხა აპლიკაციაში')} · ${esc(CH[o.channel])}${o.external_id ? ' #' + esc(o.external_id) : ''}</h3>
+        <div class="note">${L('Впишите сумму, по которой заказ прошёл в приложении. Если скидки площадки не было — это полная цена', 'ჩაწერეთ თანხა, რომლითაც შეკვეთა გავიდა აპლიკაციაში. თუ ფასდაკლება არ იყო — სრული ფასი')} ${money(o.subtotal_tetri + (o.delivery_fee_tetri || 0))}.</div>
+        <input class="f" id="pa_v" inputmode="decimal" style="font-size:26px;height:56px" value="${(o.total_tetri / 100).toFixed(2)}">
+        <div class="row"><button class="b bw" style="flex:1" data-a="platFull">${L('Без скидки', 'ფასდაკლების გარეშე')} · ${money(o.subtotal_tetri + (o.delivery_fee_tetri || 0))}</button></div>
+        <div class="row"><button class="b bo" style="flex:1" data-a="mClose">${L('Отмена', 'გაუქმება')}</button><button class="b by" style="flex:1" data-a="platAmtGo">${L('Сохранить', 'შენახვა')}</button></div>` }; render(); setTimeout(() => document.getElementById('pa_v')?.select(), 50); return; }
+    case 'platFull': { const o = S.order; if (!o) return; return run(async () => { S.order = await api('POST', `/api/orders/${o.id}/platform-total`, { total_tetri: o.subtotal_tetri + (o.delivery_fee_tetri || 0) }); S.modal = null; }); }
+    case 'platAmtGo': { const o = S.order; const v = parseFloat(String(val('pa_v')).replace(',', '.')); if (!o || !Number.isFinite(v) || v < 0) return toast(L('Укажите сумму', 'მიუთითეთ თანხა'));
+      return run(async () => { S.order = await api('POST', `/api/orders/${o.id}/platform-total`, { total_tetri: Math.round(v * 100) }); S.modal = null; }); }
     case 'dPick': m.pct = Number(d.v); return render();
     case 'dGo': return doDiscount(m.pct);
     case 'cancel': return askCancel();

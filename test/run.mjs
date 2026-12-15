@@ -91,11 +91,19 @@ ok((await api('POST', `/api/orders/${o1}/items`, { product_id: 'marg', qty: 1 },
 console.log('\n6. Wolt — своя цена и комиссия');
 r = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-4821', items: [{ product_id: 'marg', qty: 1 }] }, cashier);
 ok(r.data.total_tetri === 2640, 'цена Wolt 33 ₾ и постоянная скидка −20% сама: 26,40 ₾', r.data.total_tetri);
-ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-4821', items: [{ product_id: 'marg', qty: 1 }] }, cashier)).data.error === 'duplicate', 'один заказ Wolt дважды не пробить');
-{ DB.db.prepare("UPDATE orders SET created_at = datetime('now', '-1 day') WHERE id = ?").run(r.data.id);
-  const again = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-4821', items: [{ product_id: 'marg', qty: 1 }] }, cashier);
-  ok(again.status === 200 && again.data.id !== r.data.id, 'тот же номер Wolt на следующий день — пробивается', again.data);
-  if (again.data && again.data.id) await api('POST', `/api/orders/${again.data.id}/cancel`, { reason: 'тест' }, cashier); }
+{ const again = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-4821', items: [{ product_id: 'marg', qty: 1 }] }, cashier);
+  ok(again.status === 200 && again.data.id !== r.data.id, 'номер Wolt может повториться (другой день, совпадает с Glovo) — пробивается', again.data);
+  const g = await api('POST', '/api/orders', { channel: 'glovo', external_id: 'W-4821', items: [{ product_id: 'marg', qty: 1 }] }, cashier);
+  ok(g.data.error !== 'duplicate', 'тот же номер на Glovo — не считается повтором', g.data);
+  const full = again.data.subtotal_tetri;
+  const nf = await api('POST', `/api/orders/${again.data.id}/platform-total`, { total_tetri: full }, cashier);
+  ok(nf.status === 200 && nf.data.total_tetri === full && nf.data.platform_discount_tetri === 0, 'у площадки сбой — кассир пробивает без скидки (полная цена)', nf.data);
+  const mid = await api('POST', `/api/orders/${again.data.id}/platform-total`, { total_tetri: full - 300 }, cashier);
+  ok(mid.status === 200 && Math.abs(mid.data.total_tetri - (full - 300)) <= 1, 'кассир вводит сумму из приложения — итог совпадает', mid.data.total_tetri);
+  ok((await api('POST', `/api/orders/${again.data.id}/platform-total`, { total_tetri: full + 100 }, cashier)).data.error === 'too_high', 'больше полной цены ввести нельзя');
+  const cr = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-NEW1', platform_total_tetri: 2900, items: [{ product_id: 'marg', qty: 1 }] }, cashier);
+  ok(cr.status === 200 && Math.abs(cr.data.total_tetri - 2900) <= 1, 'сумма из приложения сразу при создании заказа', cr.data);
+  for (const x of [again.data, g.data, cr.data]) if (x && x.id) await api('POST', `/api/orders/${x.id}/cancel`, { reason: 'тест' }, cashier); }
 await api('POST', `/api/orders/${r.data.id}/pay`, { method: 'platform' }, cashier);
 const pay = DB.db.prepare('SELECT commission_tetri FROM payments WHERE order_id = ?').get(r.data.id);
 ok(pay.commission_tetri === 792, 'комиссия Wolt 30% от 26,40 ₾: 7,92 ₾', pay.commission_tetri);
