@@ -1137,6 +1137,8 @@ console.log('\nСайт для поисковиков: страницы, ста�
     const ka = await h('/'); ok(ka.status === 200 && /<html lang="ka"/.test(ka.text) && /<title>პიცერია Pizza Room ბათუმში/.test(ka.text) && (ka.text.match(/application\/ld\+json/g) || []).length === 1 && /id="app"/.test(ka.text), 'грузинская главная: приложение на месте, одна разметка schema.org');
     ok((await h('/ru')).loc === 'https://pizzaroom.ge/ru/', '/ru → /ru/');
     ok((await h('/en/')).text.includes('Pizza delivery in Batumi'), 'английская главная /en/'); }
+  { const S = await (await handle(new Request('https://pizzaroom.ge/api/public/settings'), env)).json(); const D = (S.delivery || S.settings?.delivery || {}); const t = `${D.tmin || 35}–${D.tmax || 40}`;
+    const d = (await g('/ru/delivery')).text, m = (await g('/en/menu')).text; ok(d.includes(t) && m.includes(t) && (t === '35–40' || !d.includes('35–40')), 'время доставки в текстах сайта = настройки админки (' + t + ')'); }
   { const tk = (await g('/terms')).text; const te = (await g('/terms?lang=en')).text; ok(tk.includes('<link rel="canonical" href="https://pizzaroom.ge/terms">') && te.includes('href="https://pizzaroom.ge/terms?lang=en"'), 'юридические страницы: canonical без дублей'); }
   ok((await g('/terms')).status === 200 && (await api('GET', '/api/public/menu')).status === 200, 'юридические страницы и API работают как раньше');
 }

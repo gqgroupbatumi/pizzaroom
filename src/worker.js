@@ -5354,7 +5354,17 @@ async function staffApp(env, url, app) {
   return new Response(html, { status: 200, headers: h });
 }
 // Возвращает ответ для «сайтовых» адресов или null, если адрес не наш (тогда работает API)
+// Время доставки в текстах сайта для поисковиков берётся из настроек админки (не расходится с тем, что видит гость при заказе)
 async function seoRoute(request, env, url) {
+  const res = await seoRoute0(request, env, url);
+  if (!res || res.status !== 200 || !/text\/html/.test(res.headers.get('content-type') || '')) return res;
+  let D = {}; try { D = ((await getSettings(env)) || {}).delivery || {}; } catch (e) { return res; }
+  const t = `${D.tmin || 35}–${D.tmax || 40}`; if (t === '35–40') return res;
+  const html = (await res.text()).split('35–40').join(t);
+  const h = new Headers(res.headers); h.delete('content-length'); h.delete('etag');
+  return new Response(html, { status: res.status, headers: h });
+}
+async function seoRoute0(request, env, url) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   let path = url.pathname; if (path.startsWith('/api/')) return null;
   const R = (to) => Response.redirect(to.startsWith('http') ? to : SITE + to, 301);
