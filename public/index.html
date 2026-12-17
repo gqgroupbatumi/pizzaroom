@@ -1483,24 +1483,25 @@ window.PR_FAQ = function (lang, A, D) {
   var z = (D.zones || []), fee = function (i) { return z[i] ? Number(z[i].fee) : null; };
   var zl = z.map(function (x) { return (x[lang] || x.ru) + ' — ' + x.fee + ' ₾'; }).join(', ');
   var ff = Number(D.freeFrom) || 0; if (ff > 0) zl += ({ ru: '. Заказ от ' + ff + ' ₾ — доставка бесплатно', en: '. Orders from ' + ff + ' GEL — free delivery', ka: '. ' + ff + ' ₾-დან შეკვეთაზე მიტანა უფასოა' })[lang] || '';
+  var AO = window.__PR_ADMIN || A || {}; var onl = !!(AO.online && AO.online.on);
   var t = (D.tmin || 35) + '–' + (D.tmax || 40), hrs = (A.open || '11:00') + '–' + (A.close || '23:00'), ph = A.phone || '+995514888800';
   var Q = {
     ru: [['Куда вы доставляете и сколько это стоит?', zl + '. Обычно привозим за ' + t + ' минут.'],
-         ['Как можно оплатить?', 'Наличными или картой курьеру. В пиццерии — наличными или картой.'],
+         ['Как можно оплатить?', (onl ? 'Картой онлайн прямо на сайте или наличными / картой курьеру.' : 'Наличными или картой курьеру.') + ' В пиццерии — наличными или картой.'],
          ['Во сколько вы работаете?', 'Каждый день ' + hrs + '. Заказы на сайте принимаем в эти часы.'],
          ['Можно забрать самому?', 'Да: Batumi Mall, ул. Зураба Горгиладзе, 88. Закажите на сайте — заберёте без ожидания.'],
          ['Как узнать, где мой заказ?', 'После заказа на сайте открывается страница статуса: видно, когда пиццу готовят, когда она готова и когда курьер в пути.'],
          ['Можно изменить или отменить заказ?', 'Да, сразу позвоните или напишите в WhatsApp: ' + ph + '.'],
          ['Пиво и вино продаёте?', 'Да, только гостям старше 18 лет. Курьер может попросить документ.']],
     en: [['Where do you deliver and how much is it?', zl + '. Usually it takes ' + t + ' minutes.'],
-         ['How can I pay?', 'Cash or card to the courier. At the pizzeria — cash or card.'],
+         ['How can I pay?', (onl ? 'By card online right on the website or cash / card to the courier.' : 'Cash or card to the courier.') + ' At the pizzeria — cash or card.'],
          ['What are your opening hours?', 'Every day ' + hrs + '. Online orders are accepted during these hours.'],
          ['Can I pick up my order?', 'Yes: Batumi Mall, 88 Zurab Gorgiladze St. Order online and pick it up without waiting.'],
          ['How do I track my order?', 'After ordering on the site you get a status page: you see when the pizza is being made, when it is ready and when the courier is on the way.'],
          ['Can I change or cancel my order?', 'Yes — call us or message us on WhatsApp right away: ' + ph + '.'],
          ['Do you sell beer and wine?', 'Yes, to guests aged 18+ only. The courier may ask for ID.']],
     ka: [['სად მოგაქვთ და რა ღირს მიტანა?', zl + '. ჩვეულებრივ მოგიტანთ ' + t + ' წუთში.'],
-         ['როგორ შეიძლება გადახდა?', 'ნაღდი ფულით ან ბარათით კურიერთან. პიცერიაში — ნაღდით ან ბარათით.'],
+         ['როგორ შეიძლება გადახდა?', (onl ? 'ბარათით ონლაინ პირდაპირ საიტზე ან ნაღდი ფულით / ბარათით კურიერთან.' : 'ნაღდი ფულით ან ბარათით კურიერთან.') + ' პიცერიაში — ნაღდით ან ბარათით.'],
          ['რომელ საათებში მუშაობთ?', 'ყოველდღე ' + hrs + '. საიტზე შეკვეთებს ამ საათებში ვიღებთ.'],
          ['შემიძლია თავად წავიღო?', 'დიახ: Batumi Mall, ზურაბ გორგილაძის ქ. 88. შეუკვეთეთ საიტზე და წაიღეთ ლოდინის გარეშე.'],
          ['როგორ გავიგო, სად არის ჩემი შეკვეთა?', 'შეკვეთის შემდეგ საიტზე იხსნება სტატუსის გვერდი: ხედავთ, როდის მზადდება პიცა, როდის არის მზად და როდის არის კურიერი გზაში.'],
