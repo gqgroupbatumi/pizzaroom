@@ -2,6 +2,7 @@
 <html lang="ka">
 <head><script>(function(){try{var N=Date.now(),L=localStorage;var m=JSON.parse(L.getItem('pr_me')||'null');if(m){if(!m.at){m.at=N;L.setItem('pr_me',JSON.stringify(m));}else if(N-m.at>90*864e5)L.removeItem('pr_me');}var o=JSON.parse(L.getItem('pr_orders')||'[]');var o2=o.filter(function(x){return x&&x.at&&N-x.at<2*864e5;});if(o2.length!==o.length){if(o2.length)L.setItem('pr_orders',JSON.stringify(o2));else L.removeItem('pr_orders');}var t=JSON.parse(L.getItem('pr_track')||'null');if(t){if(!t.at){t.at=N;L.setItem('pr_track',JSON.stringify(t));}else if(N-t.at>3*864e5)L.removeItem('pr_track');}}catch(e){}})();</script>
 <meta charset="utf-8">
+<script>/* меню и настройки запрашиваем сразу, параллельно с загрузкой страницы — меню появляется быстрее */try{if(!/^\/(kassa|pos|kitchen)/.test(location.pathname)){var _t=Math.floor(Date.now()/15000),_j=function(r){if(!r.ok)throw new Error('http '+r.status);return r.json();};window.__PRE=[fetch('/api/public/catalog?t='+_t,{cache:'no-store'}).then(_j),fetch('/api/public/settings?t='+_t,{cache:'no-store'}).then(_j)];window.__PRE.forEach(function(p){p.catch(function(){});});}}catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>პიცა ბათუმში მიტანით — Pizza Room · Пицца в Батуми · Pizza Batumi</title>
 <meta name="description" content="Pizza Room — ცხელი იტალიური პიცა ბათუმში 2017 წლიდან. შეუკვეთეთ ონლაინ: მიტანა ბათუმში 35–40 წუთში ან წაღება Batumi Mall-დან. Пицца в Батуми с доставкой. Pizza delivery Batumi.">
@@ -1017,6 +1018,7 @@ else{var tx=(t.textContent||'').trim();if((tx==='+'||tx==='−'||tx==='-'||tx===
           <div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: {{TH.hf}}, sans-serif; font-weight: 900; font-size: 44px; line-height: 1; color: #FFC32B">{{etaClock}}</span><span style="font-size: 15px; color: #E8DCC8">{{etaLeft}}</span></div>
           <div style="height: 8px; border-radius: 999px; background: #31221A; overflow: hidden; margin-top: 10px"><div style="height: 100%; border-radius: 999px; background: #FFC32B; width: {{trackPct}}"></div></div>
         </div>
+        <sc-if value="{{reviewOn}}" hint-placeholder-val="{{false}}"><a href="{{reviewHref}}" target="_blank" rel="noopener" style="display: flex; align-items: center; gap: 12px; background: #FBF5EA; border: 2px solid #FFC32B; border-radius: var(--r-xl); padding: 14px 16px; text-decoration: none; color: #31221A"><span style="font-size: 28px; line-height: 1">⭐</span><span style="display: flex; flex-direction: column; gap: 2px"><b style="font-size: 15px">{{reviewTitle}}</b><span style="font-size: 13px; color: #5C4632">{{reviewSub}}</span></span></a></sc-if>
         <sc-if value="{{trackMap}}" hint-placeholder-val="{{true}}">
           <div style="position: relative; border-radius: var(--r-xl); overflow: hidden"><div data-map="track" style="height: 280px; background: #E3D3B6"></div><span style="position: absolute; left: 10px; top: 10px; z-index: 500; background: rgba(251,245,234,0.94); border-radius: 999px; padding: 5px 10px; font-size: 12px; font-weight: 700; color: #31221A">{{mapBadge}}</span></div>
         </sc-if>
@@ -1295,7 +1297,8 @@ window.PR_BADGE = { pep: 'hit', carb: 'hit', five: 'hit', diablo: 'hot', premium
 window.PR_BADGE_L = { hit: { ru: 'Хит', en: 'Bestseller', ka: 'ჰიტი' }, hot: { ru: 'Острая', en: 'Spicy', ka: 'ცხარე' }, chef: { ru: 'Выбор шефа', en: "Chef's pick", ka: 'შეფის არჩევანი' }, new: { ru: 'Новинка', en: 'NEW', ka: 'ახალი' } };
 window.PRData = {
   load: function () {
-    return Promise.all([fetch('/api/public/catalog?t=' + Math.floor(Date.now() / 15000), { cache: 'no-store' }).then(function (r) { return r.json(); }), fetch('/api/public/settings?t=' + Math.floor(Date.now() / 15000), { cache: 'no-store' }).then(function (r) { return r.json(); })]).then(function (res) {
+    var pre = window.__PRE; window.__PRE = null; // первые запросы уже отправлены из <head>
+    return Promise.all(pre || [fetch('/api/public/catalog?t=' + Math.floor(Date.now() / 15000), { cache: 'no-store' }).then(function (r) { return r.json(); }), fetch('/api/public/settings?t=' + Math.floor(Date.now() / 15000), { cache: 'no-store' }).then(function (r) { return r.json(); })]).then(function (res) {
       var cat = res[0], st = res[1];
       window.__PR_CATS = cat.categories;
       window.__PR_COMBOS = cat.combos || []; window.__PR_EXTRAS = cat.extras || { addons: [], rm: {} };
@@ -1479,6 +1482,7 @@ window.PR_COMBO = {
 window.PR_FAQ = function (lang, A, D) {
   var z = (D.zones || []), fee = function (i) { return z[i] ? Number(z[i].fee) : null; };
   var zl = z.map(function (x) { return (x[lang] || x.ru) + ' — ' + x.fee + ' ₾'; }).join(', ');
+  var ff = Number(D.freeFrom) || 0; if (ff > 0) zl += ({ ru: '. Заказ от ' + ff + ' ₾ — доставка бесплатно', en: '. Orders from ' + ff + ' GEL — free delivery', ka: '. ' + ff + ' ₾-დან შეკვეთაზე მიტანა უფასოა' })[lang] || '';
   var t = (D.tmin || 35) + '–' + (D.tmax || 40), hrs = (A.open || '11:00') + '–' + (A.close || '23:00'), ph = A.phone || '+995514888800';
   var Q = {
     ru: [['Куда вы доставляете и сколько это стоит?', zl + '. Обычно привозим за ' + t + ' минут.'],
@@ -1861,7 +1865,10 @@ class Component extends DCLogic {
     const count = lines.reduce((s, l) => s + l.qty, 0);
     const DP = window.__PR_DP || null; const DPX = DP ? (window.__PR_DPT[lang] || window.__PR_DPT.ru) : null; const isDelivery = this.state.mode === 'delivery' && !DP;
     const bulkPct = subtotal >= 500 ? 10 : subtotal >= 300 ? 7 : 0; const bulk = Math.round(subtotal * bulkPct) / 100; // крупный заказ: от 300 ₾ −7%, от 500 ₾ −10%
-    const total = subtotal - bulk + (isDelivery ? fee : 0);
+    // бесплатная доставка от суммы (настройка в админке); сервер считает так же — по блюдам после скидок
+    const freeFrom = Number(D.freeFrom) || 0; const goodsT = subtotal - bulk; const feeEff = isDelivery && fee > 0 && freeFrom > 0 && goodsT >= freeFrom ? 0 : fee;
+    const freeLeft = isDelivery && feeEff > 0 && freeFrom > 0 ? Math.round((freeFrom - goodsT) * 100) / 100 : 0;
+    const total = subtotal - bulk + (isDelivery ? feeEff : 0);
     const scr = this.state.screen;
     const on = 'background: #31221A; color: #FBF5EA;';
     const off = 'background: transparent; color: #31221A;';
@@ -2033,12 +2040,12 @@ class Component extends DCLogic {
       reviewSlots: [1, 2, 3].map(() => ({ text: L.reviewSlot })),
       lines, hasItems: count > 0, cartEmpty: count === 0, count,
       fullLabel: fmt(full), hasSaving: saving + bulk > 0, savingName: bulk && !saving ? '−' + bulkPct + '%' : (this.state.combos || []).length ? (promo.pct && this.readAdmin() && this.readAdmin().promo && this.readAdmin().promo.on ? L.discounts : L.comboSave) : promo.name + ' −' + promo.pct + '%', savingLabel: fmt(Math.round((saving + bulk) * 100) / 100),
-      feeLabel: isDelivery ? (fee > 0 ? fmt(fee) : L.free) : '—', totalLabel: fmt(total),
+      feeLabel: isDelivery ? (feeEff > 0 ? fmt(feeEff) + (freeLeft > 0 ? ({ ru: ' · ещё ', en: ' · ', ka: ' · კიდევ ' })[lang] + fmt(freeLeft) + ({ ru: ' до бесплатной', en: ' more for free delivery', ka: ' და უფასოა' })[lang] : '') : L.free) : '—', totalLabel: fmt(total),
       f, err, onName: setF('name'), onPhone: setF('phone'), onAddr: setF('addr'), onCom: setF('com'),
       payNow: isDelivery ? L.payCourier : L.payPlace,
       hasOrder: !!this.state.orderNo && scr === 'home', orderNo: this.state.orderNo, curStatus: L[flow[stage]],
       orderSummary: (this.state.lastCount || 0) + ' ' + L.items + ' · ' + fmt(this.state.lastTotal || 0) + ' · ' + ((this.state.lastMode || 'delivery') === 'delivery' ? L.delivery : L.pickup),
-      steps, trackMap: true, courierOn: lastDel && stage >= 3, cx, cy, cxm: cx - 5, cym: cy - 5, donePath, trackPct: (finished ? 100 : Math.min(95, Math.round(stage / (flow.length - 1) * 100))) + '%',
+      steps, trackMap: true, reviewOn: !!LV && LV.status === 'delivered', reviewHref: 'https://search.google.com/local/writereview?placeid=ChIJC_0skNKHZ0ARK-LIGrZubc4', reviewTitle: ({ ru: 'Понравилось? Оцените нас в Google', en: 'Enjoyed it? Rate us on Google', ka: 'მოგეწონათ? შეგვაფასეთ Google-ზე' })[lang], reviewSub: ({ ru: 'Ваш отзыв очень нам помогает', en: 'Your review really helps us', ka: 'თქვენი შეფასება ძალიან გვეხმარება' })[lang], courierOn: lastDel && stage >= 3, cx, cy, cxm: cx - 5, cym: cy - 5, donePath, trackPct: (finished ? 100 : Math.min(95, Math.round(stage / (flow.length - 1) * 100))) + '%',
       etaTitle: LV && LV.status === 'cancelled' ? ({ ru: 'Заказ отменён. Позвоните нам: ', en: 'Order cancelled. Call us: ', ka: 'შეკვეთა გაუქმდა. დაგვირეკეთ: ' }[lang] + (A.phone || '')) : (finished || (!lastDel && LV && LV.status === 'ready')) ? (lastDel ? L.arrived : (LV && LV.status === 'delivered' ? STL.pickedUp : L.readyPick)) : (lastDel ? L.etaDel : L.etaPick), etaClock: (finished || (!lastDel && LV && LV.status === 'ready')) ? '✓' : etaClock, etaLeft: (finished || (!lastDel && LV && LV.status === 'ready')) ? '' : L.inMin + ' ' + (left >= 90 ? Math.floor(left / 60) + ' ' + ({ ru: 'ч', en: 'h', ka: 'სთ' }[lang] || 'h') + (left % 60 ? ' ' + (left % 60) + ' ' + L.min : '') : left + ' ' + L.min),
       mapBadge: (STL[flow[stage]] || '') + (flow[stage] === 'onWay' ? ' · ' + left + ' ' + L.min : ''), trackRunning: false, skip5: () => this.setState({ track: Math.min(TT, (this.state.track || 0) + 5) }),
       zones: D.zones.map((z) => ({ name: z[lang] || z.ru, fee: fmt(Number(z.fee) || 0), time: D.tmin + '–' + D.tmax + ' ' + L.min, pressed: z.id === zone.id ? 'true' : 'false', style: z.id === zone.id ? 'background: #31221A; color: #FBF5EA;' : 'background: #FBF5EA; color: #31221A; box-shadow: inset 0 0 0 1px #CDB58F;', pick: () => this.setState({ zone: z.id }) })),

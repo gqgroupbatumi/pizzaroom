@@ -89,7 +89,7 @@
     hatOn(); setInterval(hatOn, 1000); addEventListener('resize', function () { var h = document.querySelector('.ny-hat'); if (h) h.remove(); hatOn(); });
     function greet() { var t = T[lang()] || T.ka, cd = document.createElement('div'); cd.className = 'ny-card ny-toast red';
       cd.innerHTML = '<b>' + t[0] + '</b><span>' + t[1] + '</span>'; cd.style.fontFamily = getComputedStyle(document.querySelector('header button, header a, h1') || document.body).fontFamily; document.body.appendChild(cd); cd.onclick = function () { cd.classList.remove('on'); };
-      setTimeout(function () { cd.classList.add('on'); }, 50); setTimeout(function () { cd.classList.remove('on'); setTimeout(function () { cd.remove(); }, 600); }, 7000); }
+      setTimeout(function () { cd.classList.add('on'); }, 50); setTimeout(function () { cd.classList.remove('on'); setTimeout(function () { cd.remove(); }, 600); }, 2000); }
     sw.onclick = function () { var o = document.querySelector('.ny-toast'); if (o) o.remove(); greet(); };
     try { if (!sessionStorage.getItem('ny_t')) { sessionStorage.setItem('ny_t', '1'); setTimeout(greet, 1500); } } catch (e) {}
   }

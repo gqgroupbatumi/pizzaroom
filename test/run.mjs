@@ -1102,6 +1102,22 @@ const ownX = (await api('POST', '/api/login', { pin: '8264', device: 'office-2' 
   ok(sm('rev') === ins.pnl.cur.revenue_tetri && sm('n') === ins.pnl.cur.orders, '«Продажи»: сумма и число чеков по дням = итог аналитики', [sm('rev'), ins.pnl.cur.revenue_tetri]);
   ok(dl.rows.every((r) => r.cash + r.card + r.online + r.platform === r.rev), '«Продажи»: наличные + терминал + онлайн + площадки = продажи дня');
   ok(Array.isArray(dl.cats) && dl.cats.length > 0, '«Продажи»: продажи по категориям'); }
+console.log('\nБесплатная доставка от суммы (настройка в админке)');
+{ const st0 = (await api('GET', '/api/settings', null, ownX)).data; CLIENT_IP = '198.51.100.140';
+  const zones = st0.delivery.zones.map((z) => z.id === 'city' ? Object.assign({}, z, { fee: 3 }) : z);
+  const bad = await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { zones, freeFrom: -5 }) }, ownX); ok(bad.status === 400, 'сумму меньше нуля сохранить нельзя');
+  ok((await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { zones, freeFrom: 50 }), info: Object.assign({}, st0.info, { open: '00:00', close: '23:59' }) }, ownX)).status === 200, 'владелец включил: доставка 3 ₾, бесплатно от 50 ₾');
+  const pub = (await api('GET', '/api/public/settings')).data; ok(pub.delivery && pub.delivery.freeFrom === 50, 'сайт видит порог бесплатной доставки');
+  const small = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 70 70 01', mode: 'delivery', zone: 'city', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] });
+  const mp = small.data.total_tetri - 300; const need = Math.ceil(5000 / mp); // цена пиццы на сайте сейчас (с действующей скидкой)
+  const big = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 70 70 02', mode: 'delivery', zone: 'city', address: 'Руставели 10', items: [{ product_id: 'marg', qty: need }] });
+  const fee = (r) => r.data && r.data.id ? DB.db.prepare('SELECT delivery_fee_tetri AS f FROM orders WHERE id = ?').get(r.data.id).f : null;
+  ok(small.status === 200 && fee(small) === 300 && mp * need >= 5000 && mp * (need - 1) < 5000, 'заказ меньше 50 ₾ — доставка 3 ₾', [small.status, small.data, fee(small)]);
+  ok(big.status === 200 && fee(big) === 0 && big.data.total_tetri === mp * need, 'заказ от 50 ₾ — доставка бесплатно (сервер сам считает)', [big.status, big.data, fee(big)]);
+  const pk = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 70 70 03', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] }); ok(pk.status === 200 && fee(pk) === 0, 'самовывоз как был — без доставки');
+  const dv = await (await handle(new Request('https://pizzaroom.ge/ru/delivery'), env)).text(); ok(/Заказ от 50 ₾/.test(dv) && /бесплатно/.test(dv) && !/%FREE%/.test(dv), 'страница «Доставка» пишет про бесплатную доставку от 50 ₾');
+  await api('PUT', '/api/settings', { delivery: st0.delivery, info: st0.info }, ownX);
+  const dv2 = await (await handle(new Request('https://pizzaroom.ge/ru/delivery'), env)).text(); ok(!/Заказ от 50 ₾/.test(dv2) && !/%FREE%/.test(dv2), 'порог выключен — про бесплатную доставку не пишем'); }
 console.log('\nСайт для поисковиков: страницы, старые адреса, карта сайта');
 { const g = async (path, host = 'https://pizzaroom.ge') => { const r = await handle(new Request(host + path, { redirect: 'manual' }), env); return { status: r.status, loc: r.headers.get('location'), text: await r.text(), ct: r.headers.get('content-type') }; };
   // после предыдущих проверок в меню могут остаться не все пиццы — делаем активной пепперони
