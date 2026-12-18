@@ -62,6 +62,8 @@ ok((await api('POST', `/api/orders/${o1}/items/${item}/decrease`, { qty: 1, appr
 ok((await api('POST', `/api/orders/${o1}/discount`, { percent: 10, approval_pin: '2222' }, cashier)).data.error === 'no_manual_discount' && (await api('POST', `/api/orders/${o1}/discount`, { percent: 10 }, manager)).data.error === 'no_manual_discount', 'ручная скидка в кассе отключена — и кассиру, и менеджеру');
 ok((await api('POST', '/api/staff', { name: 'Короткий', role: 'cashier', pin: '5917' }, owner)).data.error === 'pin_6', 'PIN кассира — ровно 6 цифр');
 ok((await api('POST', `/api/orders/${o1}/cancel`, { reason: 'клиент ушёл' }, cashier)).data.error === 'approval_required', 'отменить заказ без менеджера — нельзя');
+{ const eo = (await api('POST', '/api/orders', { channel: 'hall' }, cashier)).data; const r = await api('POST', `/api/orders/${eo.id}/cancel`, {}, cashier);
+  ok(eo.id && r.status === 200 && r.data.cancelled, 'пустой заказ (0 ₾) кассир отменяет сам — без PIN и причины', [eo.id, r.status, r.data]); }
 ok((await api('GET', '/api/reports/sales', null, cashier)).status === 403, 'кассир не видит выручку');
 ok((await api('PUT', '/api/prices', { product_id: 'pep', price_list: 'base', price_tetri: 100 }, cashier)).status === 403, 'кассир не может менять цены');
 ok((await api('GET', '/api/audit', null, manager)).status === 200 && (await api('GET', '/api/audit', null, cashier)).status === 403, 'журнал видят владелец и менеджер, кассир — нет');

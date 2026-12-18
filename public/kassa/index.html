@@ -643,7 +643,7 @@ function lineDec(line) {
 const toKitchen = () => act(async () => { const o = await ensureOrder(); S.order = await api('POST', `/api/orders/${o.id}/send`); await loadOrders(); toast('შეკვეთა № ' + o.id + ' გაიგზავნა სამზარეულოში'); });
 function askDiscount() { S.modal = { type: 'discount', pct: 10 }; render(); }
 const doDiscount = (pct) => act(async () => { S.modal = null; const o = await ensureOrder(); S.order = await withApproval('ფასდაკლება ' + pct + '% · შეკვეთა № ' + o.id, (pin) => api('POST', `/api/orders/${o.id}/discount`, { percent: pct, approval_pin: pin })); });
-function askCancel() { if (!S.order) { S.draft = []; render(); return; } S.modal = { type: 'cancel', reason: '' }; render(); }
+function askCancel() { if (!S.order) { S.draft = []; render(); return; } if (!(S.order.items || []).some((i) => i.qty > 0)) return doCancel('Пустой заказ'); /* пустой — без причины и PIN */ S.modal = { type: 'cancel', reason: '' }; render(); }
 const doCancel = (reason) => act(async () => {
   S.modal = null; const id = S.order.id;
   await withApproval('შეკვეთის გაუქმება № ' + id, (pin) => api('POST', `/api/orders/${id}/cancel`, { reason, approval_pin: pin }));
@@ -860,7 +860,8 @@ function viewModal() {
   if (m.type === 'combo') { const c = m.c; const tot = c.price_tetri + c.slots.reduce((a, s, k) => a + ((s.options.find((o) => o.id === m.picks[k]) || {}).extra || 0), 0);
     return `<div class="modal"><div class="mbox" style="max-width:640px;max-height:90vh;overflow:auto"><h3>${esc(c.name_ka || c.name_ru)} · ${money(tot)}</h3>
     ${c.slots.map((s, k) => `<div><b style="font-size:13px">${k + 1}. ${esc(s.ka || s.ru)}</b><div class="row wrap" style="margin-top:6px">${s.options.map((o) => `<button class="b sm ${m.picks[k] === o.id ? 'bd' : 'bw'}" data-a="cPick" data-k="${k}" data-id="${esc(o.id)}" ${o.in_stock ? '' : 'disabled'}>${esc(o.name_ka || o.name_ru)}${o.extra ? ' +' + money(o.extra) : ''}</button>`).join('')}</div></div>`).join('')}
-    <div class="row"><button class="b bo" style="flex:1" data-a="mClose">გაუქმება</button><button class="b by" style="flex:1" data-a="cAdd">დამატება · ${money(tot)}</button></div></div></div>`; }
+    ${c.slots.every((sl, k) => (sl.options.find((o) => o.id === m.picks[k]) || {}).in_stock) ? '' : '<div class="err">ერთ-ერთი პოზიცია სტოპ-ლისტშია — კომბოს დამატება ახლა არ შეიძლება</div>'}
+    <div class="row"><button class="b bo" style="flex:1" data-a="mClose">დახურვა</button><button class="b by" style="flex:1" data-a="cAdd" ${c.slots.every((sl, k) => (sl.options.find((o) => o.id === m.picks[k]) || {}).in_stock) ? '' : 'disabled'}>დამატება · ${money(tot)}</button></div></div></div>`; }
   if (m.type === 'approve') return `<div class="modal"><div class="mbox" role="dialog" aria-label="მენეჯერის დადასტურება">
     <span style="font-size:12px;font-weight:800;color:var(--redink)">საჭიროა მენეჯერის დადასტურება</span><h3>${esc(m.title)}</h3>
     <div class="pin">${'●'.repeat(m.pin.length) + '○'.repeat(Math.max(0, 4 - m.pin.length))}</div>${m.err ? `<div class="err">${esc(m.err)}</div>` : ''}
@@ -3193,11 +3194,12 @@ document.addEventListener('click', (e) => {
     case 'cPick': S.modal.picks[Number(d.k)] = d.id; return render();
     case 'combo': { const c = (S.combos || []).find((x) => x.id === d.id); if (!c) return; if (PLAT.includes(S.order ? S.order.channel : S.channel)) return toast('კომბო Wolt/Glovo-ზე არ იყიდება');
       S.modal = { type: 'combo', c, picks: c.slots.map((sl) => (sl.options.find((o) => o.in_stock) || sl.options[0] || {}).id) };
-      if (!c.slots.every((sl) => sl.options.length === 1)) return render(); /* старые комбо «на выбор» — окно выбора; новые — сразу в чек */ }
-    // falls through
-    case 'cAdd': { const mm = S.modal; return act(async () => { S.modal = null;
-      if (!S.order) { if (S.draft.length) await ensureOrder(); else { const fee = S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0; S.order = await api('POST', '/api/orders', { channel: S.channel, delivery_fee_tetri: fee }); S.orderId = S.order.id; } }
-      S.order = await api('POST', `/api/orders/${S.order.id}/combo`, { combo_id: mm.c.id, picks: mm.picks }); toast('კომბო დაემატა'); }); }
+      return render(); /* 18.12: по нажатию — только окно с составом и ценой (кассиры смотрят состав); в чек — кнопкой «დამატება» */ }
+    case 'cAdd': { const mm = S.modal; return act(async () => { S.modal = null; let fresh = null;
+      if (!S.order) { if (S.draft.length) await ensureOrder(); else { const fee = S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0; S.order = await api('POST', '/api/orders', { channel: S.channel, delivery_fee_tetri: fee }); S.orderId = S.order.id; fresh = S.order.id; } }
+      try { S.order = await api('POST', `/api/orders/${S.order.id}/combo`, { combo_id: mm.c.id, picks: mm.picks }); }
+      catch (e) { if (fresh) { await api('POST', `/api/orders/${fresh}/cancel`, { reason: 'Пустой заказ' }).catch(() => {}); S.order = null; S.orderId = null; await loadOrders().catch(() => {}); } throw e; } /* не оставлять пустой заказ на 0 ₾ */
+      toast('კომბო დაემატა'); }); }
     case 'inc': return lineInc(curLines()[Number(d.i)]);
     case 'dec': return lineDec(curLines()[Number(d.i)]);
     case 'kitchen': return toKitchen();

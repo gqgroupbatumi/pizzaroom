@@ -569,9 +569,10 @@ on('POST', '/api/orders/:id/discount', 'order.edit', async ({ env, me, params, b
 
 on('POST', '/api/orders/:id/cancel', 'order.edit', async ({ env, me, params, body }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
-  const reason = String(body.reason || '').trim(); if (reason.length < 3) fail(400, 'no_reason', 'Укажите причину отмены');
+  const empty = !o.items.some((i) => i.qty > 0) && !(o.paid_tetri > 0) && o.pay_state !== 'paid'; // пустой заказ (0 ₾, ничего не пробито) — кассир убирает сам, без PIN и без уведомления
+  const reason = String(body.reason || '').trim() || (empty ? 'Пустой заказ' : ''); if (reason.length < 3) fail(400, 'no_reason', 'Укажите причину отмены');
   const incomingSite = o.channel === 'site' && !o.accepted_at;
-  const approver = incomingSite ? me : await requireApproval(env, me, body.approval_pin, 'Отмена заказа', o.id, { reason });
+  const approver = incomingSite || empty ? me : await requireApproval(env, me, body.approval_pin, 'Отмена заказа', o.id, { reason });
   const cooked = o.items.filter((i) => i.sent && i.qty > 0);
   const moves = await recipeMoves(env, cooked, 'writeoff', o.id, me.id, approver.id, 'Отмена после кухни: ' + reason);
   moves.push(db(env).stmt(`UPDATE orders SET status = 'cancelled', cancelled_at = ?, cancel_reason = ?, cancel_approved_by = ? WHERE id = ?`, isoNow(), reason, approver.id, o.id));
@@ -581,7 +582,7 @@ on('POST', '/api/orders/:id/cancel', 'order.edit', async ({ env, me, params, bod
     const p = await db(env).one(`SELECT * FROM online_pays WHERE order_id = ? AND status = 'paid' ORDER BY id DESC LIMIT 1`, o.id);
     try { await payRefund(env, p, me.id, 'Отмена заказа: ' + reason); } catch (e) { await notify(env, `⚠️ Заказ №${o.id} отменён, но вернуть онлайн-оплату автоматически не получилось (${e.message}). Верните вручную: админка → Онлайн-оплата.`); }
   }
-  await notify(env, `Отмена заказа №${o.id} на ${(o.total_tetri / 100).toFixed(2)} ₾. Причина: ${reason}. Кассир ${me.name}, разрешил ${approver.name}`);
+  if (!empty) await notify(env, `Отмена заказа №${o.id} на ${(o.total_tetri / 100).toFixed(2)} ₾. Причина: ${reason}. Кассир ${me.name}, разрешил ${approver.name}`);
   return { cancelled: true };
 });
 
