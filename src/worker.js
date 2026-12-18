@@ -3140,6 +3140,10 @@ async function balancedPrices(env, lists, pct) {
 }
 
 const PIZZA_IDS = new Set(['carb', 'pep', 'pepgrill', 'chorizo', 'diablo', 'marg', 'hawaii', 'bbq', 'chbbq', 'ranch', 'five', 'premium', 'salmon', 'burger', 'tuna']);
+// Скидка комбо по числу пицц (18.12.2026): 2 → 2%, 3 → 4%, 4 → 5%, 5–6 → 7%, 7 и больше → 8%; цена округляется до целого лари
+function comboPct(ids) { const n = ids.filter((id) => PIZZA_IDS.has(id)).length; return n <= 2 ? 2 : n === 3 ? 4 : n === 4 ? 5 : n <= 6 ? 7 : 8; }
+async function comboPrices(env, lists) { const costs = await productCosts(env);
+  return lists.map((ids) => { const L = ids.reduce((a, id) => a + ((costs[id] && costs[id].base) || 0), 0); return { list: L, pct: comboPct(ids), price: Math.round(L * (1 - comboPct(ids) / 100) / 100) * 100 }; }); }
 function setDesc(nm, ids, l) { const k = 'name_' + l; const N = (id) => (nm[id] && (nm[id][k] || nm[id].name_ru)) || id;
   const pz = ids.filter((id) => PIZZA_IDS.has(id)).map(N); const cnt = {}; ids.filter((id) => !PIZZA_IDS.has(id)).forEach((id) => { cnt[id] = (cnt[id] || 0) + 1; });
   return pz.join(', ') + ' + ' + Object.entries(cnt).map(([id, n]) => (n > 1 ? n + ' × ' : '') + N(id)).join(', '); }
@@ -3148,7 +3152,7 @@ async function seedComboSets(env) { // один раз: заменить ста�
   const ids = [...new Set(COMBO_SETS.flatMap((c) => c.items))];
   const nm = Object.fromEntries((await D.all(`SELECT id, name_ru, name_ka, name_en FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)).map((x) => [x.id, x]));
   if (Object.keys(nm).length < ids.length) return; // меню ещё не загружено
-  const st = []; const BP = await balancedPrices(env, COMBO_SETS.map((c) => c.items), 10);
+  const st = []; const BP = await comboPrices(env, COMBO_SETS.map((c) => c.items));
   for (const [ci, c] of COMBO_SETS.entries()) {
     const slots = c.items.map((id) => ({ ka: nm[id].name_ka || nm[id].name_ru, en: nm[id].name_en || nm[id].name_ru, ru: nm[id].name_ru, ids: [id], extra: {} }));
     const pr = BP[ci];
@@ -3726,7 +3730,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm133';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm134';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4177,7 +4181,13 @@ async function migrate(env) {
     if (!f) await D.batch([D.stmt(`UPDATE prices SET price_tetri = 2700 WHERE product_id = 'chorizo' AND price_list = 'base'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('chorizo_27', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('chorizo_27', e && e.message));
   }
-  await seedComboSets(env); await seedPartySets(env).catch(() => {}); await partyDescUpdate(env).catch(() => {});
+  await seedComboSets(env);
+  { // 18.12.2026: скидки комбо по числу пицц (2% / 4% / 7% / 8%) — пересчитать цены всех наборов один раз
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'cmb_pct1'`).catch(() => null);
+    if (!f && await D.one(`SELECT id FROM combos WHERE id = 'kids'`).catch(() => null)) { const BP = await comboPrices(env, COMBO_SETS.map((c) => c.items));
+      await D.batch(COMBO_SETS.map((c, i) => D.stmt(`UPDATE combos SET price_tetri = ? WHERE id = ?`, BP[i].price, c.id))
+        .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('cmb_pct1', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('cmb_pct1', e && e.message)); }
+  } await seedPartySets(env).catch(() => {}); await partyDescUpdate(env).catch(() => {});
   { // v5: фото пицц на том же коричневом фоне, что и комбо; «Для компании» включено по умолчанию (−10%)
     const v5 = await D.one(`SELECT value FROM settings WHERE key = 'look_v'`).catch(() => null);
     if (!v5 || Number(v5.value) < 7) {
