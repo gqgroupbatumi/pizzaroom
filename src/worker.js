@@ -1889,7 +1889,7 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
       if (o.is_test) C.push({ t: 'ტესტი', s: 14, b: 1, a: 'c', inv: 1 });
       C.push({ t: 'შეკვეთა · Order', s: 10, a: 'c' }, { t: '# ' + no, s: 30, b: 1, a: 'c' }, { t: chan, s: 12, a: 'c' }, { t: day, s: 10, a: 'c' }, { line: 1 }, ...body);
       if (o.address || o.customer_phone) C.push({ line: 1 }, ...who.filter((w) => !String(w.t).startsWith('>>')));
-      C.push({ line: 1 }, { t: 'გმადლობთ! · Thank you!', s: 11, b: 1, a: 'c' }, { t: 'მოგეწონათ? შეგვაფასეთ Google-ზე', s: 12, b: 1, a: 'c' }, { img: 'review-qr', t: 'pizzaroom.ge/review', s: 11, b: 1, a: 'c' }, { t: 'დაასკანერეთ კოდი ★★★★★', s: 10, a: 'c' }, { t: 'შეუკვეთეთ ონლაინ: pizzaroom.ge', s: 10, a: 'c' });
+      C.push({ line: 1 }, { t: 'გმადლობთ! · Thank you!', s: 11, b: 1, a: 'c' }, { t: 'მოგეწონათ? შეგვაფასეთ Google-ზე ან Yandex-ზე', s: 12, b: 1, a: 'c' }, { img: 'review-qr', t: 'pizzaroom.ge/review', s: 11, b: 1, a: 'c' }, { t: 'დაასკანერეთ კოდი ★★★★★', s: 10, a: 'c' }, { t: 'შეუკვეთეთ ონლაინ: pizzaroom.ge', s: 10, a: 'c' });
       jobs.push({ id: o.id, no, kind: 'client', lines: C }); }
   }
   return jobs;
@@ -5523,6 +5523,20 @@ async function seoRoute(request, env, url) {
   const h = new Headers(res.headers); h.delete('content-length'); h.delete('etag');
   return new Response(html, { status: res.status, headers: h });
 }
+// QR с чека: выбор, где оставить отзыв — Google или Яндекс (язык — по браузеру)
+const REVIEW_G = 'https://search.google.com/local/writereview?placeid=ChIJC_0skNKHZ0ARK-LIGrZubc4';
+const REVIEW_Y = 'https://yandex.ru/maps/org/pizza_room/164093774434/reviews/?add-review=true';
+function reviewPage(request) {
+  const q = new URL(request.url).searchParams.get('l'); const al = String(request.headers.get('accept-language') || '').toLowerCase(); const l = ['ka', 'ru', 'en'].includes(q) ? q : /^ka/.test(al) ? 'ka' : /^ru|^uk|^be/.test(al) ? 'ru' : /^en/.test(al) ? 'en' : 'ka';
+  const X = { ka: ['გმადლობთ, რომ აირჩიეთ Pizza Room!', 'მოგეწონათ? შეგვაფასეთ — ეს ძალიან გვეხმარება', 'შეფასება Google-ზე', 'შეფასება Yandex-ზე'],
+    ru: ['Спасибо, что выбрали Pizza Room!', 'Понравилось? Оцените нас — это нам очень помогает', 'Оценить в Google', 'Оценить в Яндексе'],
+    en: ['Thank you for choosing Pizza Room!', 'Enjoyed it? Rate us — it really helps', 'Rate us on Google', 'Rate us on Yandex'] }[l];
+  const html = `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pizza Room — ★★★★★</title>
+<style>body{margin:0;background:#EFE5D3;color:#3a2a1e;font-family:system-ui,-apple-system,'Noto Sans Georgian',sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}main{max-width:380px;width:100%;padding:28px 22px;text-align:center}img{width:120px}h1{font-size:22px;margin:14px 0 6px}p{margin:0 0 22px;font-size:16px}.s{font-size:34px;color:#FFC32B;letter-spacing:4px;margin-bottom:8px}a.b{display:block;padding:17px;border-radius:16px;font-weight:700;font-size:18px;text-decoration:none;margin:12px 0}.g{background:#FFC32B;color:#3a2a1e}.y{background:#3a2a1e;color:#fff}nav{margin-top:18px;font-size:14px}nav a{color:#3a2a1e;margin:0 6px}</style></head>
+<body><main><img src="/logo-light.png" alt="Pizza Room"><div class="s">★★★★★</div><h1>${X[0]}</h1><p>${X[1]}</p><a class="b g" href="${REVIEW_G}" rel="noopener">${X[2]}</a><a class="b y" href="${REVIEW_Y}" rel="noopener">${X[3]}</a>
+<nav><a href="/review?l=ka">ქართ</a>·<a href="/review?l=ru">Рус</a>·<a href="/review?l=en">Eng</a></nav></main></body></html>`;
+  return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+}
 async function seoRoute0(request, env, url) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   let path = url.pathname; if (path.startsWith('/api/')) return null;
@@ -5534,7 +5548,7 @@ async function seoRoute0(request, env, url) {
   const lm = path.match(/^\/(ru|en|ka)(\/.*)?$/); const l = lm ? lm[1] : 'ka'; const rest = lm ? (lm[2] || '/') : path;
   if (l === 'ka' && lm) return R(rest + url.search); // /ka/... → без префикса
   if (rest === '/' ) { if (lm && path !== `/${l}/`) return R(`/${l}/`); try { return await seoHome(request, env, l); } catch (e) { console.error('seo_home', e && e.stack || e); return env.ASSETS ? env.ASSETS.fetch(new Request(url.origin + '/', { headers: request.headers })) : null; } }
-  if (path === '/review' || path === '/review/') return Response.redirect('https://search.google.com/local/writereview?placeid=ChIJC_0skNKHZ0ARK-LIGrZubc4', 302);
+  if (path === '/review' || path === '/review/') return reviewPage(request);
   if (path === '/sitemap.xml') return seoSitemap(env);
   if (rest === '/menu' || rest === '/menu/') return seoMenu(env, l);
   if (rest === '/combo' || rest === '/combo/') return seoDeals(env, l);
