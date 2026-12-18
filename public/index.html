@@ -1749,7 +1749,7 @@ class Component extends DCLogic {
   componentDidMount() {
     try {
       const raw = window.localStorage.getItem('pizzaroom_demo_v3');
-      if (raw) { const d = JSON.parse(raw); if (d && d.t && Date.now() - d.t > 12 * 3600e3) d.qty = {}; if (d && d.qty) this.setState({ qty: d.qty, custom: Array.isArray(d.custom) ? d.custom : [], mode: d.mode || 'delivery', lang: (/^\/(ru|en)(\/|$)/.test(location.pathname) ? null : d.lang) || null }); // язык в адресе (/ru/, /en/) важнее запомненного }
+      if (raw) { const d = JSON.parse(raw); if (d && d.t && Date.now() - d.t > 12 * 3600e3) d.qty = {}; if (d && d.qty) this.setState({ qty: d.qty, custom: Array.isArray(d.custom) ? d.custom : [], mode: d.mode || 'delivery', lang: (/^\/(ru|en)(\/|$)/.test(location.pathname) ? null : d.lang) || null }); /* язык в адресе (/ru/, /en/) важнее запомненного */ }
     } catch (e) {}
     const a = this.readAdmin(); this._last = JSON.stringify(a); this.setState({ admin: a });
     try { const tk = JSON.parse(localStorage.getItem('pr_track') || 'null'); if (tk && tk.token) { this.setState({ token: tk.token, orderNo: '№ ' + tk.id, lastMode: tk.mode, lastCount: tk.count, screen: 'status' }); this.startTrack(); } } catch (e) {}
