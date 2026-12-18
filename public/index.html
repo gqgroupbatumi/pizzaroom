@@ -644,6 +644,21 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
   .pr-root .pr-scroll>*:not(header):not(.pr-grid){max-width:none}
   .pr-root [role="dialog"]{max-width:560px;margin:0 auto;left:0;right:0}
 }
+/* 18.12.2026: комбо ровной сеткой — одинаковая высота карточек, цена всегда внизу и не обрезается */
+.pr-root .pr-pcard{height:136px;box-sizing:border-box}
+.pr-root .pr-pcard img{width:124px!important;height:100%!important;min-height:0!important;object-fit:cover}
+.pr-root .pr-pc-b{padding:10px 12px!important;gap:3px;overflow:hidden}
+.pr-root .pr-pc-b>b{-webkit-line-clamp:2!important;white-space:normal!important;display:-webkit-box!important;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;line-height:1.2;flex:none}
+.pr-root .pr-pc-d{-webkit-line-clamp:2;flex:none}
+.pr-root .pr-pc-p{flex-wrap:nowrap;gap:6px;min-width:0}
+.pr-root .pr-pc-p b{font-size:17px;flex:none}.pr-root .pr-pc-p s{flex:none;font-size:11.5px}
+.pr-root .pr-pc-p i{flex:none;font-size:11px;padding:3px 6px}
+@media (min-width:600px){
+  .pr-root .pr-pstrip{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;overflow:visible!important}
+  .pr-root .pr-pcard{width:auto!important;min-width:0}
+}
+@media (min-width:1000px){.pr-root .pr-pstrip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:599px){.pr-root .pr-pcard{width:min(320px,84vw)!important;flex:0 0 auto;scroll-snap-align:start}.pr-root .pr-pcard img{width:112px!important}}
 </style>
 <script>(function(){function an(el,k,d){if(el&&el.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)try{el.animate(k,{duration:d||200,easing:'cubic-bezier(.2,.8,.2,1)'})}catch(e){}}
 document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('button');if(!t)return;
