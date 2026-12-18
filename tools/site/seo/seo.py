@@ -8,7 +8,7 @@ PIZZAS = [  # id, ka, ru, en, состав (ru), состав (en), цена ₾
  ('pepgrill','პეპერონი გრილი','Пепперони гриль','Grilled pepperoni','пепперони, овощи гриль, моцарелла','pepperoni, grilled vegetables, mozzarella',27),
  ('chorizo','პეპერონი ჩორიზო','Пепперони чоризо','Pepperoni chorizo','пепперони, чоризо, моцарелла','pepperoni, chorizo, mozzarella',27),
  ('diablo','პეპერონი ჰალაპენიო','Пепперони халапеньо','Pepperoni jalapeño','пепперони, халапеньо, моцарелла','pepperoni, jalapeño, mozzarella',26),
- ('marg','მარგარიტა','Маргарита','Margherita','томатный соус, моцарелла, базилик','tomato sauce, mozzarella, basil',25),
+ ('marg','მარგარიტა','Маргарита','Margherita','томатный соус, моцарелла, мята','tomato sauce, mozzarella, mint',25),
  ('hawaii','ჰავაი','Гавайская','Hawaiian','ветчина, ананас, моцарелла','ham, pineapple, mozzarella',26),
  ('bbq','ბარბექიუ','Барбекю','BBQ','соус барбекю, колбаски, лук, моцарелла','BBQ sauce, sausages, onion, mozzarella',27),
  ('chbbq','ბარბექიუ ქათმით','Курица барбекю','Chicken BBQ','соус барбекю, курица, лук, моцарелла','BBQ sauce, chicken, onion, mozzarella',27),

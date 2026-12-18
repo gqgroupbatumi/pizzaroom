@@ -18,7 +18,7 @@
     ['bacon', /бекон|bacon|ბეკონ/i], ['ham', /ветчин|\bham\b|ლორ/i], ['chicken', /кур|цыпл|chicken|ქათ/i], ['beef', /говяд|beef|ფარშ|საქონ/i],
     ['tuna', /тунец|тунц|tuna|თინუს/i], ['salmon', /лосос|salmon|ორაგ/i],
     ['mushrooms', /шампин|гриб|mushroom|champign|სოკო|შამპინ/i], ['onion', /лук|onion|ხახვ/i], ['tomato', /помидор|томат(?!.*соус)|tomato|პომიდ/i],
-    ['basil', /базилик|basil|ბაზილ/i], ['arugula', /руккол|arugula|რუკოლ/i], ['dill', /укроп|dill|კამა/i],
+    ['basil', /базилик|basil|ბაზილ|мят|mint|პიტნ/i], ['arugula', /руккол|arugula|რუკოლ/i], ['dill', /укроп|dill|კამა/i],
     ['olives_black', /маслин|black olive|olives_black|შავი ზეთ/i], ['olives', /олив|olive|ზეთისხ/i], ['jalapeno', /халапен|jalape|ხალაპენ/i],
     ['pineapple', /ананас|pineapple|ანანას/i], ['cucumber', /огур|cucumber|კიტრ/i],
     ['parmesan', /пармез|parmes|პარმეზ/i], ['cheddar', /чеддер|cheddar|ჩედერ/i], ['dorblu', /дор ?блю|dorblu|dor blue|დორ ?ბლ/i], ['feta', /фета|feta|ფეტა/i],
