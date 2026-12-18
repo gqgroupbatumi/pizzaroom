@@ -5192,7 +5192,7 @@ function seoBlock(l, cat) {
   return `<div id="seo" style="max-width:560px;margin:0 auto;padding:16px;font:15px/1.5 Inter,sans-serif;color:#2A1D13"><h1>${escH(T.h1)}</h1><p>${escH(T.lead)}</p><h2>${escH(T.pizzas)}</h2><ul>${li}</ul>
 <h2>${escH(H.whyH)}</h2><p>${escH(H.why)}</p><h2>${escH(H.delH)}</h2><p>${escH(H.delP.replace('%MIN%', homeFaq.min(cat)))}</p><h2>${escH(H.ptsH)}</h2><ul>${H.pts.map((x) => `<li>${escH(x)}</li>`).join('')}</ul>
 <h2>FAQ</h2>${homeFaq(l, cat).map(([q, a]) => `<h3>${escH(q)}</h3><p>${escH(a)}</p>`).join('')}
-<p><a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · ${escH(T.hours)} 11:00–23:00 · <a href="tel:+995514888800">+995 514 88 88 00</a></p><p><a href="/">ქართული</a> · <a href="/ru/">Русский</a> · <a href="/en/">English</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p></div>`;
+<p><a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)}</a> · ${escH(T.hours)} 11:00–23:00 · <a href="tel:+995514888800">+995 514 88 88 00</a></p><p><a href="/">ქართული</a> · <a href="/ru/">Русский</a> · <a href="/en/">English</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p></div>`;
 }
 async function seoHome(request, env, l) {
   if (!env.ASSETS) return null;
@@ -5236,7 +5236,7 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px s
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>${ymSnippet()}</head>
 <body><main><header><a href="${LP[l]}/"><img src="/logo-dark.png" alt="Pizza Room"></a><span>${langs}</span></header>${body}
 <footer><div class="card"><b>Pizza Room</b> · ${escH(T.addrv)}<br>${escH(T.hours)} 11:00–23:00 · <a href="tel:+995514888800">+995 514 88 88 00</a><br>${escH(T.del)} · ${escH(T.pick)}</div>
-<a href="${LP[l]}/">${escH(T.home)}</a> · <a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="/terms${l === 'ka' ? '' : '?lang=' + l}">Terms</a> · <a href="/privacy${l === 'ka' ? '' : '?lang=' + l}">Privacy</a></footer></main></body></html>`;
+<a href="${LP[l]}/">${escH(T.home)}</a> · <a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)}</a> · <a href="/terms${l === 'ka' ? '' : '?lang=' + l}">Terms</a> · <a href="/privacy${l === 'ka' ? '' : '?lang=' + l}">Privacy</a></footer></main></body></html>`;
 }
 const htmlRes = (html, status = 200, maxAge = 300) => new Response(html, { status, headers: Object.assign({ 'content-type': 'text/html; charset=utf-8', 'cache-control': `public, max-age=${maxAge}`, 'content-security-policy': SEO_CSP }, SEC_HEADERS) });
 const freeTxt = (S, l) => { const f = Number(((S && S.delivery) || {}).freeFrom) || 0; return f > 0 ? { ru: ' Заказ от ' + f + ' ₾ — доставка бесплатно.', en: ' Orders from ' + f + ' GEL — free delivery.', ka: ' ' + f + ' ₾-დან შეკვეთაზე მიტანა უფასოა.' }[l] : ''; };
@@ -5374,12 +5374,53 @@ ${combos.length ? `<h2>${escH(X.combo)}</h2><table>${combos.map((c) => `<tr><td>
 <h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/menu">${escH(T.menu)} →</a> · <a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
   return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/combo', body, ld }));
 }
+/* «Самая вкусная пицца в Батуми / best pizza near me / საუკეთესო პიცა ბათუმში» — только правдивые факты; «популярные» — по реальным продажам за 90 дней */
+const SEO_BEST = {
+  ka: { t: 'საუკეთესო პიცა ბათუმში თქვენთან ახლოს — შეფასება 9,8 | Pizza Room', d: 'ეძებთ საუკეთესო პიცას ბათუმში? Pizza Room, Batumi Mall: 33 სმ იტალიური პიცა იტალიური ინგრედიენტებით, რეცეპტი 2017 წლიდან. შეფასება 9,8 მიტანის სერვისებში, 5,0 Yandex-ზე. მიტანა %T% წუთში.',
+    h1: 'საუკეთესო პიცა ბათუმში — რატომ Pizza Room', lead: 'ეძებთ გემრიელ პიცას ახლოს? Pizza Room — იტალიური პიცერია Batumi Mall-ში: ვაცხობთ 33 სმ პიცას მხოლოდ იტალიური ინგრედიენტებით, რეცეპტით, რომელიც 2017 წლიდან არ შეცვლილა. მოგიტანთ %T% წუთში ან წაიღეთ თავად.',
+    whyH: 'რატომ არის ჩვენი პიცა გემრიელი', why: ['მხოლოდ იტალიური ინგრედიენტები', 'რეცეპტი 2017 წლიდან არ იცვლება', '33 სმ პიცა ცხვება შეკვეთისთანავე', 'სტუმრების შეფასება: 9,8 მიტანის სერვისებში და 5,0 Yandex Maps-ზე'],
+    popH: 'ყველაზე ხშირად შეკვეთილი პიცები', allH: 'ჩვენი პიცები', nearH: 'პიცა თქვენთან ახლოს',
+    near: ['📍 Batumi Mall, ზურაბ გორგილაძის ქ. 88 — ყოველდღე 11:00–23:00', '🛍 წაღება Batumi Mall-დან — უფასოდ', '🛵 მიტანა ბათუმში %T% წუთში — %CITY% ₾, აეროპორტის რაიონში — %AIR% ₾.%FREE%'],
+    faq: [['სად არის ყველაზე გემრიელი პიცა ბათუმში?', 'გადაწყვეტა თქვენზეა — სტუმრები Pizza Room-ს აფასებენ 9,8-ით მიტანის სერვისებში და 5,0-ით Yandex Maps-ზე. იტალიურ პიცას Batumi Mall-ში 2018 წლიდან ვაცხობთ.'], ['სად ვიპოვო პიცერია ახლოს ბათუმში?', 'Pizza Room — Batumi Mall, ზურაბ გორგილაძის ქ. 88, ყოველდღე 11:00–23:00. თუ შორს ხართ — ბათუმის ნებისმიერ მისამართზე მოგიტანთ %T% წუთში.'], ['რა ღირს პიცა?', '33 სმ პიცა — %MIN%-დან %MAX% ₾-მდე. ყველა ფასი — მენიუში.']], nav: 'საუკეთესო პიცა ბათუმში' },
+  ru: { t: 'Самая вкусная пицца в Батуми рядом с вами — оценка 9,8 | Pizza Room', d: 'Где поесть самую вкусную пиццу в Батуми: Pizza Room в Batumi Mall — итальянская пицца 33 см на итальянских продуктах, рецепт с 2017 года. Оценка 9,8 в службах доставки, 5,0 в Яндексе. Доставка за %T% минут.',
+    h1: 'Самая вкусная пицца в Батуми — почему выбирают Pizza Room', lead: 'Ищете вкусную пиццу рядом? Pizza Room — итальянская пиццерия в Batumi Mall: печём пиццу 33 см только на итальянских продуктах, по рецепту, который не меняется с 2017 года. Привезём за %T% минут или заберите сами.',
+    whyH: 'Почему нашу пиццу называют вкусной', why: ['Только итальянские продукты', 'Рецепт не меняется с 2017 года', 'Пицца 33 см печётся сразу после заказа', 'Оценка гостей: 9,8 в службах доставки и 5,0 в Яндекс Картах'],
+    popH: 'Пиццы, которые заказывают чаще всего', allH: 'Наши пиццы', nearH: 'Пицца рядом с вами',
+    near: ['📍 Batumi Mall, ул. Зураба Горгиладзе, 88 — ежедневно 11:00–23:00', '🛍 Самовывоз из Batumi Mall — бесплатно', '🛵 Доставка по Батуми за %T% минут — %CITY% ₾, район аэропорта — %AIR% ₾.%FREE%'],
+    faq: [['Где самая вкусная пицца в Батуми?', 'Решать вам — гости ставят Pizza Room 9,8 в службах доставки и 5,0 в Яндекс Картах. Итальянскую пиццу в Batumi Mall мы печём с 2018 года.'], ['Где пиццерия рядом со мной в Батуми?', 'Pizza Room — Batumi Mall, ул. Зураба Горгиладзе, 88, ежедневно 11:00–23:00. Если вам далеко — привезём в любую точку Батуми за %T% минут.'], ['Сколько стоит пицца?', 'Пицца 33 см — от %MIN% до %MAX% ₾. Все цены — в меню.']], nav: 'Самая вкусная пицца в Батуми' },
+  en: { t: 'Best pizza in Batumi near you — rated 9.8 | Pizza Room', d: 'Looking for the best pizza near you in Batumi? Pizza Room at Batumi Mall: 33 cm Italian pizza with Italian ingredients, same recipe since 2017. Rated 9.8 on delivery apps, 5.0 on Yandex. Delivery in %T% minutes.',
+    h1: 'Best pizza in Batumi — why guests choose Pizza Room', lead: 'Looking for great pizza near you? Pizza Room is an Italian pizzeria at Batumi Mall: we bake 33 cm pizza with Italian ingredients only, to a recipe unchanged since 2017. Delivered in %T% minutes, or pick it up yourself.',
+    whyH: 'Why guests call our pizza the best', why: ['Italian ingredients only', 'The same recipe since 2017', '33 cm pizza baked right after you order', 'Guest ratings: 9.8 on delivery apps and 5.0 on Yandex Maps'],
+    popH: 'Most ordered pizzas', allH: 'Our pizzas', nearH: 'Pizza near you',
+    near: ['📍 Batumi Mall, 88 Zurab Gorgiladze St — every day 11:00–23:00', '🛍 Pick-up at Batumi Mall — free', '🛵 Delivery across Batumi in %T% minutes — %CITY% GEL, airport area — %AIR% GEL.%FREE%'],
+    faq: [['Where is the best pizza in Batumi?', 'You decide — guests rate Pizza Room 9.8 on delivery apps and 5.0 on Yandex Maps. We have been baking Italian pizza at Batumi Mall since 2018.'], ['Where is a pizzeria near me in Batumi?', 'Pizza Room — Batumi Mall, 88 Zurab Gorgiladze St, every day 11:00–23:00. If you are far away, we deliver anywhere in Batumi in %T% minutes.'], ['How much is a pizza?', '33 cm pizza costs from %MIN% to %MAX% GEL. All prices are on the menu.']], nav: 'Best pizza in Batumi' } };
+async function seoBest(env, l) {
+  const T = SEO_T[l], P = SEO_P[l], X = SEO_BEST[l];
+  const [cat, S, sold] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({})),
+    db(env).all(`SELECT oi.product_id AS id, SUM(oi.qty) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id WHERE o.status = 'paid' AND o.created_at >= datetime('now', '-90 days') GROUP BY oi.product_id`).catch(() => [])]);
+  const pz = cat.pizzas.filter((p) => p.price_tetri > 0); if (!pz.length) return seo404(l);
+  const n = {}; for (const r of sold || []) n[r.id] = Number(r.n) || 0;
+  const hasSales = pz.filter((p) => n[p.id] > 0).length >= 3;
+  const list = hasSales ? pz.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0)).slice(0, 6) : pz.slice(0, 6);
+  const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
+  const pr = pz.map((p) => p.price_tetri);
+  const sub = (s) => s.split('%T%').join(`${D.tmin || 35}–${D.tmax || 40}`).split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l)).split('%MIN%').join(gelS(Math.min(...pr))).split('%MAX%').join(gelS(Math.max(...pr)));
+  const faq = X.faq.map((qa) => qa.map(sub));
+  const ld = [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: X.nav, item: `${SITE}${LP[l]}/best-pizza` }] }];
+  const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › ${escH(X.nav)}</nav><h1>${escH(X.h1)}</h1><p>${escH(sub(X.lead))}</p><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p>
+<h2>${escH(X.whyH)}</h2><ul>${X.why.map((x) => `<li>${escH(x)}</li>`).join('')}</ul>
+<h2>${escH(hasSales ? X.popH : X.allH)}</h2><div class="grid">${list.map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div><p><a href="${LP[l]}/menu">${escH(T.all)} →</a></p>
+<h2>${escH(X.nearH)}</h2>${X.near.map((x) => `<div class="card">${escH(sub(x))}</div>`).join('')}<p><a href="${escH(SEO_GMAP)}" rel="noopener">${escH(P.map)}: Google</a> · <a href="https://yandex.com/maps/?pt=41.61974,41.64318&z=17" rel="noopener">Yandex</a></p>
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
+  return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/best-pizza', body, ld }));
+}
 async function seoSitemap(env) {
   const cat = await seoCatalog(env); const today = isoNow().slice(0, 10);
   const alt = (path) => ['ka', 'ru', 'en'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}"/>`).join('') + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${path}"/>`;
   const urls = [];
   const add = (path, pr, cf, img) => ['ka', 'ru', 'en'].forEach((l) => urls.push(`<url><loc>${SITE}${LP[l]}${path}</loc><lastmod>${today}</lastmod><changefreq>${cf}</changefreq><priority>${pr}</priority>${alt(path)}${img ? `<image:image><image:loc>${SITE}${escH(img)}</image:loc></image:image>` : ''}</url>`));
-  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
+  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
   ['terms', 'refund', 'privacy'].forEach((d) => urls.push(`<url><loc>${SITE}/${d}</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>`,
     { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -5418,6 +5459,7 @@ async function seoRoute0(request, env, url) {
   if (path === '/sitemap.xml') return seoSitemap(env);
   if (rest === '/menu' || rest === '/menu/') return seoMenu(env, l);
   if (rest === '/combo' || rest === '/combo/') return seoDeals(env, l);
+  if (rest === '/best-pizza' || rest === '/best-pizza/') return seoBest(env, l);
   if (/^\/(delivery|about)\/?$/.test(rest)) return rest.startsWith('/delivery') ? seoDelivery(env, l) : seoAbout(env, l);
   const pz = rest.match(/^\/pizza\/([a-z0-9-]+)\/?$/); if (pz) return (await seoPizza(env, l, pz[1])) || seo404(l);
   // старый сайт: товары Ecwid «…-p110725413», страницы WordPress
