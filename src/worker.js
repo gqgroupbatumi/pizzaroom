@@ -3731,7 +3731,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm134';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm135';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4188,6 +4188,13 @@ async function migrate(env) {
     if (!f && await D.one(`SELECT id FROM combos WHERE id = 'kids'`).catch(() => null)) { const BP = await comboPrices(env, COMBO_SETS.map((c) => c.items));
       await D.batch(COMBO_SETS.map((c, i) => D.stmt(`UPDATE combos SET price_tetri = ? WHERE id = ?`, BP[i].price, c.id))
         .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('cmb_pct1', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('cmb_pct1', e && e.message)); }
+  }
+  { // 18.12.2026 (2): пересчёт по фактическому составу из базы (если состав набора меняли в админке)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'cmb_pct2'`).catch(() => null);
+    if (!f) { const rows = await D.all(`SELECT id, slots FROM combos WHERE grp = 'combo' AND active = 1 AND id IN (${COMBO_SETS.map(() => '?').join(',')})`, ...COMBO_SETS.map((c) => c.id)).catch(() => []);
+      const lists = rows.map((r) => JSON.parse(r.slots || '[]').map((x) => (x.ids || [])[0]).filter(Boolean)); const BP = await comboPrices(env, lists);
+      await D.batch(rows.filter((r, i) => BP[i].list > 0).map((r) => D.stmt(`UPDATE combos SET price_tetri = ? WHERE id = ?`, BP[rows.indexOf(r)].price, r.id))
+        .concat([D.stmt(`INSERT INTO settings (key, value) VALUES ('cmb_pct2', '1') ON CONFLICT(key) DO NOTHING`)])).catch((e) => console.log('cmb_pct2', e && e.message)); }
   } await seedPartySets(env).catch(() => {}); await partyDescUpdate(env).catch(() => {});
   { // v5: фото пицц на том же коричневом фоне, что и комбо; «Для компании» включено по умолчанию (−10%)
     const v5 = await D.one(`SELECT value FROM settings WHERE key = 'look_v'`).catch(() => null);
