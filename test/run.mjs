@@ -589,7 +589,15 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const mo = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ad.id], rm: [rmable.ing] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
   const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);
   ok(mi && mi.unit_price_tetri === pl.unit_price_tetri + ad.price_tetri && mi.mods.rm[0].ing === rmable.ing, 'пицца с добавкой дороже на цену добавки, «без …» сохранено', mi);
-  ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data.error === 'no_mods', 'на Wolt добавки не принимаются');
+  ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data.error === 'no_plat_price', 'Wolt: добавка без цены Wolt не принимается');
+  { const A0 = (await api('GET', '/api/addons', null, manager)).data.addons.find((a) => a.id === ad.id);
+    await api('PUT', '/api/addons/' + ad.id, Object.assign({}, A0, { price_wolt_tetri: 450, price_glovo_tetri: 500 }), manager);
+    const wo = (await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD2', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
+    const go = (await api('GET', '/api/addons', null, manager)).data.addons.find((a) => a.id === ad.id);
+    const d = (o) => { const a = o.items.find((i) => i.mods), b = o.items.find((i) => !i.mods); return a && b ? a.unit_price_tetri - b.unit_price_tetri : null; };
+    ok(d(wo) === 450 && go.price_glovo_tetri === 500 && go.price_tetri === A0.price_tetri, 'Wolt/Glovo: добавка по своей цене платформы (Wolt 4,50 ₾, Glovo 5 ₾), в зале — своя', [d(wo), go.price_glovo_tetri]);
+    for (const o of [wo]) if (o && o.id) await api('POST', '/api/orders/' + o.id + '/cancel', { reason: 'тест' }, cash2);
+    await api('PUT', '/api/addons/' + ad.id, Object.assign({}, A0, { price_wolt_tetri: null, price_glovo_tetri: null }), manager); }
   { const wr = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-RM1', items: [{ product_id: 'marg', qty: 1, rm: [rmable.ing] }] }, cash2);
     ok(wr.status === 200 && wr.data.items[0].mods && wr.data.items[0].mods.rm.length === 1 && wr.data.items[0].unit_price_tetri === wr.data.items[0].unit_price_tetri, 'Wolt/Glovo: «без …» принимается', wr.data);
     if (wr.data && wr.data.id) await api('POST', '/api/orders/' + wr.data.id + '/cancel', { reason: 'тест' }, cash2); }

@@ -297,13 +297,16 @@ async function removables(env, productId) {
 async function buildMods(env, productId, channel, add, rm) {
   add = Array.isArray(add) ? add.slice(0, 10).map(String) : []; rm = Array.isArray(rm) ? rm.slice(0, 10).map(String) : [];
   if (!add.length && !rm.length) return null;
-  if (RM_ONLY_CHANNELS.includes(channel)) { if (add.length) fail(400, 'no_mods', 'Для Wolt/Glovo — только «без …», платные добавки нельзя'); }
-  else if (!MOD_CHANNELS.includes(channel)) fail(400, 'no_mods', 'Добавки и «без …» — только в зале, на вынос, доставке, на сайте и Wolt/Glovo («без …»)');
+  const PLAT = channel === 'wolt' || channel === 'glovo'; // у Wolt/Glovo свои цены добавок — как в их приложениях
+  if (RM_ONLY_CHANNELS.includes(channel) && !PLAT) { if (add.length) fail(400, 'no_mods', 'Для этой платформы — только «без …», платные добавки нельзя'); }
+  else if (!PLAT && !MOD_CHANNELS.includes(channel)) fail(400, 'no_mods', 'Добавки и «без …» — только в зале, на вынос, доставке, на сайте и Wolt/Glovo («без …»)');
   const p = await db(env).one('SELECT category_id FROM products WHERE id = ?', productId); if (!p || p.category_id !== 'pizza') fail(400, 'no_mods', 'Добавки — только к пицце');
   const out = { add: [], rm: [] };
   if (add.length) { const all = Object.fromEntries((await db(env).all('SELECT * FROM addons WHERE active = 1')).map((a) => [a.id, a]));
     const pm = await pmods(env, productId);
-    for (const id of add) { const a = all[id]; if (!a || (pm && !pm.add.includes(id))) fail(400, 'bad_addon', 'Эту добавку к этой пицце не делаем'); out.add.push({ id, ing: a.ingredient_id, g: a.grams, p: a.price_tetri, ru: a.name_ru, ka: a.name_ka, en: a.name_en }); } }
+    for (const id of add) { const a = all[id]; if (!a || (pm && !pm.add.includes(id))) fail(400, 'bad_addon', 'Эту добавку к этой пицце не делаем');
+      const price = PLAT ? a['price_' + channel + '_tetri'] : a.price_tetri; if (price == null) fail(400, 'no_plat_price', `Цена добавки «${a.name_ru}» для ${channel === 'wolt' ? 'Wolt' : 'Glovo'} не задана — Админка → Меню → Добавки`);
+      out.add.push({ id, ing: a.ingredient_id, g: a.grams, p: price, ru: a.name_ru, ka: a.name_ka, en: a.name_en }); } }
   if (rm.length) { const can = Object.fromEntries((await removables(env, productId)).map((r) => [r.ing, r]));
     for (const ing of new Set(rm)) { const r = can[ing]; if (!r) fail(400, 'bad_remove', 'Этого нет в рецепте пиццы'); out.rm.push({ ing, g: r.g, ru: r.ru, ka: r.ka }); } }
   return out;
@@ -2079,7 +2082,7 @@ async function addonsInfo(env, all) {
   for (const c of cfg) if (c.kind === 'rm') { const r = rows.find((x) => x.product_id === c.product_id && x.ing === c.ref); if (r) (rm[c.product_id] = rm[c.product_id] || []).push(Object.assign({ ing: r.ing }, ingGuest(r.ing, r.name))); }
   for (const r of rows) if (!has.has(r.product_id) && r.rmv && !NO_REMOVE.test(r.name) && r.unit !== 'pcs') (rm[r.product_id] = rm[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingGuest(r.ing, r.name)));
   const recipe = all ? rows.reduce((o, r) => { if (!NO_REMOVE.test(r.name) && r.unit !== 'pcs') (o[r.product_id] = o[r.product_id] || []).push(Object.assign({ ing: r.ing }, ingNm(r.name))); return o; }, {}) : undefined;
-  return { addons: all ? addons : addons.map((a) => ({ id: a.id, name_ru: a.name_ru, name_ka: a.name_ka, name_en: a.name_en, price_tetri: a.price_tetri })), rm, addFor, configured: [...has], recipe, channels: MOD_CHANNELS };
+  return { addons: all ? addons : addons.map((a) => ({ id: a.id, name_ru: a.name_ru, name_ka: a.name_ka, name_en: a.name_en, price_tetri: a.price_tetri, price_wolt_tetri: a.price_wolt_tetri, price_glovo_tetri: a.price_glovo_tetri })), rm, addFor, configured: [...has], recipe, channels: MOD_CHANNELS };
 }
 on('PUT', '/api/product-mods/:id', 'menu.edit', async ({ env, me, params, body }) => {
   const D = db(env); const id = String(params.id); const p = await D.one('SELECT name_ru, category_id FROM products WHERE id = ?', id); if (!p || p.category_id !== 'pizza') fail(400, 'no_mods', 'Только для пиццы');
@@ -2094,10 +2097,13 @@ on('PUT', '/api/addons/:id', 'menu.edit', async ({ env, me, params, body }) => {
   const name_ru = String(body.name_ru || '').trim().slice(0, 60); if (!name_ru) fail(400, 'no_name', 'Введите название добавки');
   const price = Math.round(Number(body.price_tetri)); if (!(price >= 0 && price <= 5000)) fail(400, 'bad_price', 'Цена добавки — от 0 до 50 ₾');
   const grams = Math.round(Number(body.grams) || 0); if (grams < 0 || grams > 1000) fail(400, 'bad_grams', 'Граммы — от 0 до 1000');
+  const pp = (v) => (v === '' || v == null ? null : Math.round(Number(v))); const pw = pp(body.price_wolt_tetri), pg = pp(body.price_glovo_tetri);
+  for (const v of [pw, pg]) if (v != null && !(v >= 0 && v <= 5000)) fail(400, 'bad_price', 'Цена добавки — от 0 до 50 ₾');
   const ing = body.ingredient_id ? (await db(env).one('SELECT id FROM ingredients WHERE id = ?', String(body.ingredient_id))) : null; if (body.ingredient_id && !ing) fail(400, 'bad_ing', 'Нет такого продукта на складе');
   await db(env).run(`INSERT INTO addons (id, name_ru, name_ka, name_en, ingredient_id, grams, price_tetri, sort, active) VALUES (?,?,?,?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET name_ru = excluded.name_ru, name_ka = excluded.name_ka, name_en = excluded.name_en, ingredient_id = excluded.ingredient_id, grams = excluded.grams, price_tetri = excluded.price_tetri, sort = excluded.sort, active = excluded.active`,
     id, name_ru, String(body.name_ka || name_ru).slice(0, 60), String(body.name_en || name_ru).slice(0, 60), ing ? ing.id : null, grams, price, Math.round(Number(body.sort) || 50), body.active === false ? 0 : 1);
+  await db(env).run('UPDATE addons SET price_wolt_tetri = ?, price_glovo_tetri = ? WHERE id = ?', pw, pg, id);
   await audit(env, me.id, 'addon.save', 'addon', id, body);
   return addonsInfo(env, true);
 });
@@ -3731,7 +3737,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm138';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm139';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4435,6 +4441,7 @@ async function migrate(env) {
   }
   { // стартовый набор добавок: продукт ищем по названию на складе, граммы — по рецепту «Пепперони»/«Маргариты»
     await D.run(`CREATE TABLE IF NOT EXISTS addons (id TEXT PRIMARY KEY, name_ru TEXT NOT NULL, name_ka TEXT NOT NULL, name_en TEXT NOT NULL, ingredient_id TEXT, grams INTEGER NOT NULL DEFAULT 0, price_tetri INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1)`);
+    for (const c of ['price_wolt_tetri INTEGER', 'price_glovo_tetri INTEGER']) await D.run(`ALTER TABLE addons ADD COLUMN ${c}`).catch(() => {}); // свои цены добавок в Wolt/Glovo
     const f = await D.one(`SELECT value FROM settings WHERE key = 'addons_v'`).catch(() => null);
     if (!f) {
       const ing = await D.all(`SELECT id, name, unit FROM ingredients WHERE archived = 0`).catch(() => []);
