@@ -1889,7 +1889,7 @@ async function kitchenTickets(env, onlyNew, limit = 10, only = null) {
       if (o.is_test) C.push({ t: 'ტესტი', s: 14, b: 1, a: 'c', inv: 1 });
       C.push({ t: 'შეკვეთა · Order', s: 10, a: 'c' }, { t: '# ' + no, s: 30, b: 1, a: 'c' }, { t: chan, s: 12, a: 'c' }, { t: day, s: 10, a: 'c' }, { line: 1 }, ...body);
       if (o.address || o.customer_phone) C.push({ line: 1 }, ...who.filter((w) => !String(w.t).startsWith('>>')));
-      C.push({ line: 1 }, { t: 'გმადლობთ! · Thank you!', s: 11, b: 1, a: 'c' }, { t: 'შეუკვეთეთ ონლაინ: pizzaroom.ge', s: 10, a: 'c' });
+      C.push({ line: 1 }, { t: 'გმადლობთ! · Thank you!', s: 11, b: 1, a: 'c' }, { t: 'მოგეწონათ? შეგვაფასეთ Google-ზე', s: 12, b: 1, a: 'c' }, { img: 'review-qr', t: 'pizzaroom.ge/review', s: 11, b: 1, a: 'c' }, { t: 'დაასკანერეთ კოდი ★★★★★', s: 10, a: 'c' }, { t: 'შეუკვეთეთ ონლაინ: pizzaroom.ge', s: 10, a: 'c' });
       jobs.push({ id: o.id, no, kind: 'client', lines: C }); }
   }
   return jobs;
@@ -5235,7 +5235,7 @@ function seoBlock(l, cat) {
   return `<div id="seo" style="max-width:560px;margin:0 auto;padding:16px;font:15px/1.5 Inter,sans-serif;color:#2A1D13"><h1>${escH(T.h1)}</h1><p>${escH(T.lead)}</p><h2>${escH(T.pizzas)}</h2><ul>${li}</ul>
 <h2>${escH(H.whyH)}</h2><p>${escH(H.why)}</p><h2>${escH(H.delH)}</h2><p>${escH(H.delP.replace('%MIN%', homeFaq.min(cat)))}</p><h2>${escH(H.ptsH)}</h2><ul>${H.pts.map((x) => `<li>${escH(x)}</li>`).join('')}</ul>
 <h2>FAQ</h2>${homeFaq(l, cat).map(([q, a]) => `<h3>${escH(q)}</h3><p>${escH(a)}</p>`).join('')}
-<p><a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)}</a> · ${escH(T.hours)} 11:00–23:00 · <a href="tel:+995514888800">+995 514 88 88 00</a></p><p><a href="/">ქართული</a> · <a href="/ru/">Русский</a> · <a href="/en/">English</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p></div>`;
+<p><a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)}</a> · <a href="${LP[l]}/pizzeria">${escH(SEO_MALL[l].nav)}</a> · ${escH(T.hours)} 11:00–23:00 · <a href="tel:+995514888800">+995 514 88 88 00</a></p><p><a href="/">ქართული</a> · <a href="/ru/">Русский</a> · <a href="/en/">English</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></p></div>`;
 }
 async function seoHome(request, env, l) {
   if (!env.ASSETS) return null;
@@ -5279,7 +5279,7 @@ table{width:100%;border-collapse:collapse}td{padding:8px 4px;border-bottom:1px s
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>${ymSnippet()}</head>
 <body><main><header><a href="${LP[l]}/"><img src="/logo-dark.png" alt="Pizza Room"></a><span>${langs}</span></header>${body}
 <footer><div class="card"><b>Pizza Room</b> · ${escH(T.addrv)}<br>${escH(T.hours)} 11:00–23:00 · <a href="tel:+995514888800">+995 514 88 88 00</a><br>${escH(T.del)} · ${escH(T.pick)}</div>
-<a href="${LP[l]}/">${escH(T.home)}</a> · <a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)}</a> · <a href="/terms${l === 'ka' ? '' : '?lang=' + l}">Terms</a> · <a href="/privacy${l === 'ka' ? '' : '?lang=' + l}">Privacy</a></footer></main></body></html>`;
+<a href="${LP[l]}/">${escH(T.home)}</a> · <a href="${LP[l]}/menu">${escH(T.menu)}</a> · <a href="${LP[l]}/delivery">${escH(SEO_P[l].del)}</a> · <a href="${LP[l]}/about">${escH(SEO_P[l].about)}</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)}</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)}</a> · <a href="${LP[l]}/pizzeria">${escH(SEO_MALL[l].nav)}</a> · <a href="/terms${l === 'ka' ? '' : '?lang=' + l}">Terms</a> · <a href="/privacy${l === 'ka' ? '' : '?lang=' + l}">Privacy</a></footer></main></body></html>`;
 }
 const htmlRes = (html, status = 200, maxAge = 300) => new Response(html, { status, headers: Object.assign({ 'content-type': 'text/html; charset=utf-8', 'cache-control': `public, max-age=${maxAge}`, 'content-security-policy': SEO_CSP }, SEC_HEADERS) });
 const freeTxt = (S, l) => { const f = Number(((S && S.delivery) || {}).freeFrom) || 0; return f > 0 ? { ru: ' Заказ от ' + f + ' ₾ — доставка бесплатно.', en: ' Orders from ' + f + ' GEL — free delivery.', ka: ' ' + f + ' ₾-დან შეკვეთაზე მიტანა უფასოა.' }[l] : ''; };
@@ -5437,6 +5437,41 @@ const SEO_BEST = {
     popH: 'Most ordered pizzas', allH: 'Our pizzas', nearH: 'Pizza near you',
     near: ['📍 Batumi Mall, 88 Zurab Gorgiladze St — every day 11:00–23:00', '🛍 Pick-up at Batumi Mall — free', '🛵 Delivery across Batumi in %T% minutes — %CITY% GEL, airport area — %AIR% GEL.%FREE%'],
     faq: [['Where is the best pizza in Batumi?', 'You decide — guests rate Pizza Room 9.8 on delivery apps and 5.0 on Yandex Maps. We have been baking Italian pizza at Batumi Mall since 2018.'], ['Where is a pizzeria near me in Batumi?', 'Pizza Room — Batumi Mall, 88 Zurab Gorgiladze St, every day 11:00–23:00. If you are far away, we deliver anywhere in Batumi in %T% minutes.'], ['How much is a pizza?', '33 cm pizza costs from %MIN% to %MAX% GEL. All prices are on the menu.']], nav: 'Best pizza in Batumi' } };
+const SEO_MALL = {
+  ka: { t: 'პიცერია ბათუმში — Pizza Room, Batumi Mall (მე-2 სართული) | 11:00–23:00', d: 'პიცერია Pizza Room ბათუმში: Batumi Mall, ზურაბ გორგილაძის ქ. 88, მე-2 სართული. იტალიური პიცა 33 სმ, დარბაზი, წაღება უფასოდ, მიტანა ბათუმში %T% წუთში. ყოველდღე 11:00–23:00.',
+    h1: 'პიცერია Pizza Room — Batumi Mall, ბათუმი', lead: 'იტალიური პიცერია ბათუმის ცენტრში, Batumi Mall-ის მე-2 სართულზე. დაჯექით დარბაზში, წაიღეთ თან ან შეუკვეთეთ მიტანა — პიცა ცხვება შეკვეთისთანავე, მხოლოდ იტალიური ინგრედიენტებით.',
+    findH: 'როგორ მოგვძებნოთ', find: ['📍 Batumi Mall, ზურაბ გორგილაძის ქ. 88 — მე-2 სართული', '🕚 ყოველდღე 11:00–23:00 (მიტანის შეკვეთები — 22:30-მდე)', '📞 +995 514 88 88 00 · WhatsApp'],
+    hallH: 'დარბაზში და წასაღებად', hall: ['🍕 დარბაზი Batumi Mall-ში — მოდით მეგობრებთან ან ოჯახთან ერთად', '☕ ყავა და ჩაი — მხოლოდ დარბაზში და წასაღებად', '🛍 წაღება უფასოა: შეუკვეთეთ საიტზე ან ტელეფონით და აიღეთ მზა პიცა', '🛵 მიტანა ბათუმში %T% წუთში — %CITY% ₾.%FREE%'],
+    popH: 'ჩვენი პიცები',
+    faq: [['სად მდებარეობს პიცერია Pizza Room?', 'ბათუმში, Batumi Mall-ში — ზურაბ გორგილაძის ქ. 88, მე-2 სართული. ყოველდღე 11:00–23:00.'], ['შეიძლება დარბაზში ჭამა?', 'დიახ, Batumi Mall-ში გვაქვს დარბაზი. ასევე შეგიძლიათ პიცა თან წაიღოთ — უფასოდ.'], ['შეიძლება წინასწარ შეკვეთა და მერე აღება?', 'დიახ — შეუკვეთეთ საიტზე ან დარეკეთ +995 514 88 88 00, აირჩიეთ „წაღება“ და მოდით მზა პიცაზე.'], ['რა ღირს მიტანა?', 'ბათუმში — %CITY% ₾, აეროპორტის რაიონში — %AIR% ₾.%FREE%']], nav: 'პიცერია Batumi Mall-ში' },
+  ru: { t: 'Пиццерия в Батуми — Pizza Room в Batumi Mall (2 этаж) | 11:00–23:00', d: 'Пиццерия Pizza Room в Батуми: Batumi Mall, ул. Зураба Горгиладзе, 88, 2 этаж. Итальянская пицца 33 см, зал, самовывоз бесплатно, доставка по Батуми за %T% минут. Ежедневно 11:00–23:00.',
+    h1: 'Пиццерия Pizza Room — Batumi Mall, Батуми', lead: 'Итальянская пиццерия в центре Батуми, на 2 этаже Batumi Mall. Посидите в зале, заберите с собой или закажите доставку — пиццу печём сразу после заказа, только на итальянских продуктах.',
+    findH: 'Как нас найти', find: ['📍 Batumi Mall, ул. Зураба Горгиладзе, 88 — 2 этаж', '🕚 Ежедневно 11:00–23:00 (заказы на доставку — до 22:30)', '📞 +995 514 88 88 00 · WhatsApp'],
+    hallH: 'В зале и с собой', hall: ['🍕 Зал в Batumi Mall — приходите с друзьями и семьёй', '☕ Кофе и чай — только в зале и навынос', '🛍 Самовывоз бесплатно: закажите на сайте или по телефону и заберите готовую пиццу', '🛵 Доставка по Батуми за %T% минут — %CITY% ₾.%FREE%'],
+    popH: 'Наши пиццы',
+    faq: [['Где находится пиццерия Pizza Room?', 'В Батуми, в Batumi Mall — ул. Зураба Горгиладзе, 88, 2 этаж. Ежедневно 11:00–23:00.'], ['Можно поесть в зале?', 'Да, у нас есть зал в Batumi Mall. Пиццу можно и забрать с собой — бесплатно.'], ['Можно заказать заранее и забрать?', 'Да — закажите на сайте или позвоните +995 514 88 88 00, выберите «Самовывоз» и приходите за готовой пиццей.'], ['Сколько стоит доставка?', 'По Батуми — %CITY% ₾, район аэропорта — %AIR% ₾.%FREE%']], nav: 'Пиццерия в Batumi Mall' },
+  en: { t: 'Pizzeria in Batumi — Pizza Room at Batumi Mall (2nd floor) | 11:00–23:00', d: 'Pizza Room pizzeria in Batumi: Batumi Mall, 88 Zurab Gorgiladze St, 2nd floor. 33 cm Italian pizza, dine-in, free pick-up, delivery across Batumi in %T% minutes. Open daily 11:00–23:00.',
+    h1: 'Pizza Room pizzeria — Batumi Mall, Batumi', lead: 'An Italian pizzeria in central Batumi, on the 2nd floor of Batumi Mall. Dine in, take away or order delivery — every pizza is baked right after you order, with Italian ingredients only.',
+    findH: 'How to find us', find: ['📍 Batumi Mall, 88 Zurab Gorgiladze St — 2nd floor', '🕚 Every day 11:00–23:00 (delivery orders until 22:30)', '📞 +995 514 88 88 00 · WhatsApp'],
+    hallH: 'Dine in or take away', hall: ['🍕 Dining hall at Batumi Mall — come with friends or family', '☕ Coffee and tea — dine-in and take-away only', '🛍 Free pick-up: order on the website or by phone and collect your pizza ready', '🛵 Delivery across Batumi in %T% minutes — %CITY% GEL.%FREE%'],
+    popH: 'Our pizzas',
+    faq: [['Where is Pizza Room pizzeria?', 'In Batumi, at Batumi Mall — 88 Zurab Gorgiladze St, 2nd floor. Open every day 11:00–23:00.'], ['Can I eat in?', 'Yes, we have a dining hall at Batumi Mall. You can also take your pizza away — free of charge.'], ['Can I order ahead and pick it up?', 'Yes — order on the website or call +995 514 88 88 00, choose “Pick-up” and come for your ready pizza.'], ['How much is delivery?', 'Across Batumi — %CITY% GEL, airport area — %AIR% GEL.%FREE%']], nav: 'Pizzeria at Batumi Mall' } };
+async function seoMall(env, l) {
+  const T = SEO_T[l], P = SEO_P[l], X = SEO_MALL[l];
+  const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]);
+  const pz = cat.pizzas.filter((p) => p.price_tetri > 0); if (!pz.length) return seo404(l);
+  const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
+  const sub = (s) => s.split('%T%').join(`${D.tmin || 35}–${D.tmax || 40}`).split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l));
+  const faq = X.faq.map((qa) => qa.map(sub));
+  const ld = [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: X.nav, item: `${SITE}${LP[l]}/pizzeria` }] }];
+  const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › ${escH(X.nav)}</nav><h1>${escH(X.h1)}</h1><p>${escH(X.lead)}</p><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p>
+<h2>${escH(X.findH)}</h2>${X.find.map((x) => `<div class="card">${escH(x)}</div>`).join('')}<p><a href="${escH(SEO_GMAP)}" rel="noopener">${escH(P.map)}: Google</a> · <a href="https://yandex.com/maps/?pt=41.61974,41.64318&z=17" rel="noopener">Yandex</a> · <a href="https://waze.com/ul?ll=41.64318,41.61974&navigate=yes" rel="noopener">Waze</a></p>
+<h2>${escH(X.hallH)}</h2><ul>${X.hall.map((x) => `<li>${escH(sub(x))}</li>`).join('')}</ul>
+<h2>${escH(X.popH)}</h2><div class="grid">${pz.slice(0, 6).map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div><p><a href="${LP[l]}/menu">${escH(T.all)} →</a></p>
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
+  return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/pizzeria', body, ld }));
+}
 async function seoBest(env, l) {
   const T = SEO_T[l], P = SEO_P[l], X = SEO_BEST[l];
   const [cat, S, sold] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({})),
@@ -5463,7 +5498,7 @@ async function seoSitemap(env) {
   const alt = (path) => ['ka', 'ru', 'en'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}"/>`).join('') + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${path}"/>`;
   const urls = [];
   const add = (path, pr, cf, img) => ['ka', 'ru', 'en'].forEach((l) => urls.push(`<url><loc>${SITE}${LP[l]}${path}</loc><lastmod>${today}</lastmod><changefreq>${cf}</changefreq><priority>${pr}</priority>${alt(path)}${img ? `<image:image><image:loc>${SITE}${escH(img)}</image:loc></image:image>` : ''}</url>`));
-  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
+  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); add('/pizzeria', '0.8', 'monthly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
   ['terms', 'refund', 'privacy'].forEach((d) => urls.push(`<url><loc>${SITE}/${d}</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>`,
     { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -5499,10 +5534,12 @@ async function seoRoute0(request, env, url) {
   const lm = path.match(/^\/(ru|en|ka)(\/.*)?$/); const l = lm ? lm[1] : 'ka'; const rest = lm ? (lm[2] || '/') : path;
   if (l === 'ka' && lm) return R(rest + url.search); // /ka/... → без префикса
   if (rest === '/' ) { if (lm && path !== `/${l}/`) return R(`/${l}/`); try { return await seoHome(request, env, l); } catch (e) { console.error('seo_home', e && e.stack || e); return env.ASSETS ? env.ASSETS.fetch(new Request(url.origin + '/', { headers: request.headers })) : null; } }
+  if (path === '/review' || path === '/review/') return Response.redirect('https://search.google.com/local/writereview?placeid=ChIJC_0skNKHZ0ARK-LIGrZubc4', 302);
   if (path === '/sitemap.xml') return seoSitemap(env);
   if (rest === '/menu' || rest === '/menu/') return seoMenu(env, l);
   if (rest === '/combo' || rest === '/combo/') return seoDeals(env, l);
   if (rest === '/best-pizza' || rest === '/best-pizza/') return seoBest(env, l);
+  if (rest === '/pizzeria' || rest === '/pizzeria/') return seoMall(env, l);
   if (/^\/(delivery|about)\/?$/.test(rest)) return rest.startsWith('/delivery') ? seoDelivery(env, l) : seoAbout(env, l);
   const pz = rest.match(/^\/pizza\/([a-z0-9-]+)\/?$/); if (pz) return (await seoPizza(env, l, pz[1])) || seo404(l);
   // старый сайт: товары Ecwid «…-p110725413», страницы WordPress
