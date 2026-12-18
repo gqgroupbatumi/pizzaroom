@@ -3731,7 +3731,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm137';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm138';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4202,6 +4202,8 @@ async function migrate(env) {
       await D.batch([D.stmt(`INSERT INTO settings (key, value) VALUES ('delivery', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(d)),
         D.stmt(`INSERT INTO settings (key, value) VALUES ('deliv5', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('deliv5', e && e.message)); }
   }
+  await D.batch([D.stmt(`CREATE TABLE IF NOT EXISTS review_hits (day TEXT NOT NULL, target TEXT NOT NULL, src TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, target, src))`),
+    D.stmt(`CREATE TABLE IF NOT EXISTS review_asks (phone TEXT PRIMARY KEY, at TEXT NOT NULL, by_name TEXT)`)]).catch((e) => console.log('rv tables', e && e.message));
   await seedComboSets(env);
   { // 18.12.2026: скидки комбо по числу пицц (2% / 4% / 7% / 8%) — пересчитать цены всех наборов один раз
     const f = await D.one(`SELECT value FROM settings WHERE key = 'cmb_pct1'`).catch(() => null);
@@ -5523,18 +5525,35 @@ async function seoRoute(request, env, url) {
   const h = new Headers(res.headers); h.delete('content-length'); h.delete('etag');
   return new Response(html, { status: res.status, headers: h });
 }
+// счётчик: сколько раз гости нажали «оценить» (Google/Яндекс) и откуда пришли — QR на чеке, PDF или WhatsApp
+async function reviewHit(env, where, src, request) {
+  if (BOT_UA.test(request.headers.get('user-agent') || '')) return;
+  const s = /^(qr|pdf|wa)$/.test(src || '') ? src : 'qr'; const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
+  await db(env).run(`INSERT INTO review_hits (day, target, src, n) VALUES (?, ?, ?, 1) ON CONFLICT(day, target, src) DO UPDATE SET n = n + 1`, day, where, s);
+}
+on('GET', '/api/reviews/stats', 'reports.view', async ({ env }) => {
+  const rows = await db(env).all(`SELECT target, src, SUM(n) AS n, SUM(CASE WHEN day >= date('now', '+4 hours', '-30 days') THEN n ELSE 0 END) AS n30 FROM review_hits GROUP BY target, src`).catch(() => []);
+  const asked = await db(env).all(`SELECT phone, at, by_name FROM review_asks ORDER BY at DESC LIMIT 3000`).catch(() => []);
+  return { hits: rows, asked };
+});
+on('POST', '/api/reviews/asked', 'reports.view', async ({ env, me, body }) => {
+  const ph = String((body && body.phone) || '').replace(/[^\d+]/g, '').slice(0, 20); if (ph.replace(/\D/g, '').length < 7) fail(400, 'bad_phone', 'Телефон');
+  await db(env).run(`INSERT INTO review_asks (phone, at, by_name) VALUES (?, datetime('now'), ?) ON CONFLICT(phone) DO UPDATE SET at = excluded.at, by_name = excluded.by_name`, ph, (me && me.name) || '');
+  return { ok: true };
+});
 // QR с чека: выбор, где оставить отзыв — Google или Яндекс (язык — по браузеру)
 const REVIEW_G = 'https://search.google.com/local/writereview?placeid=ChIJC_0skNKHZ0ARK-LIGrZubc4';
 const REVIEW_Y = 'https://yandex.ru/maps/org/pizza_room/164093774434/reviews/?add-review=true';
 function reviewPage(request) {
+  const src = /^(qr|pdf|wa)$/.test(new URL(request.url).searchParams.get('s') || '') ? new URL(request.url).searchParams.get('s') : 'qr';
   const q = new URL(request.url).searchParams.get('l'); const al = String(request.headers.get('accept-language') || '').toLowerCase(); const l = ['ka', 'ru', 'en'].includes(q) ? q : /^ka/.test(al) ? 'ka' : /^ru|^uk|^be/.test(al) ? 'ru' : /^en/.test(al) ? 'en' : 'ka';
   const X = { ka: ['გმადლობთ, რომ აირჩიეთ Pizza Room!', 'მოგეწონათ? შეგვაფასეთ — ეს ძალიან გვეხმარება', 'შეფასება Google-ზე', 'შეფასება Yandex-ზე'],
     ru: ['Спасибо, что выбрали Pizza Room!', 'Понравилось? Оцените нас — это нам очень помогает', 'Оценить в Google', 'Оценить в Яндексе'],
     en: ['Thank you for choosing Pizza Room!', 'Enjoyed it? Rate us — it really helps', 'Rate us on Google', 'Rate us on Yandex'] }[l];
   const html = `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Pizza Room — ★★★★★</title>
 <style>body{margin:0;background:#EFE5D3;color:#3a2a1e;font-family:system-ui,-apple-system,'Noto Sans Georgian',sans-serif;display:flex;min-height:100vh;align-items:center;justify-content:center}main{max-width:380px;width:100%;padding:28px 22px;text-align:center}img{width:120px}h1{font-size:22px;margin:14px 0 6px}p{margin:0 0 22px;font-size:16px}.s{font-size:34px;color:#FFC32B;letter-spacing:4px;margin-bottom:8px}a.b{display:block;padding:17px;border-radius:16px;font-weight:700;font-size:18px;text-decoration:none;margin:12px 0}.g{background:#FFC32B;color:#3a2a1e}.y{background:#3a2a1e;color:#fff}nav{margin-top:18px;font-size:14px}nav a{color:#3a2a1e;margin:0 6px}</style></head>
-<body><main><img src="/logo-dark.png" alt="Pizza Room"><div class="s">★★★★★</div><h1>${X[0]}</h1><p>${X[1]}</p><a class="b g" href="${REVIEW_G}" rel="noopener">${X[2]}</a><a class="b y" href="${REVIEW_Y}" rel="noopener">${X[3]}</a>
-<nav><a href="/review?l=ka">ქართ</a>·<a href="/review?l=ru">Рус</a>·<a href="/review?l=en">Eng</a></nav></main></body></html>`;
+<body><main><img src="/logo-dark.png" alt="Pizza Room"><div class="s">★★★★★</div><h1>${X[0]}</h1><p>${X[1]}</p><a class="b g" href="/review/go/google?s=${src}" rel="noopener">${X[2]}</a><a class="b y" href="/review/go/yandex?s=${src}" rel="noopener">${X[3]}</a>
+<nav><a href="/review?l=ka&s=${src}">ქართ</a>·<a href="/review?l=ru&s=${src}">Рус</a>·<a href="/review?l=en&s=${src}">Eng</a></nav></main></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
 }
 async function seoRoute0(request, env, url) {
@@ -5549,6 +5568,7 @@ async function seoRoute0(request, env, url) {
   if (l === 'ka' && lm) return R(rest + url.search); // /ka/... → без префикса
   if (rest === '/' ) { if (lm && path !== `/${l}/`) return R(`/${l}/`); try { return await seoHome(request, env, l); } catch (e) { console.error('seo_home', e && e.stack || e); return env.ASSETS ? env.ASSETS.fetch(new Request(url.origin + '/', { headers: request.headers })) : null; } }
   if (path === '/review' || path === '/review/') return reviewPage(request);
+  { const rg = path.match(/^\/review\/go\/(google|yandex)\/?$/); if (rg) { await reviewHit(env, rg[1], url.searchParams.get('s'), request).catch(() => {}); return Response.redirect(rg[1] === 'google' ? REVIEW_G : REVIEW_Y, 302); } }
   if (path === '/sitemap.xml') return seoSitemap(env);
   if (rest === '/menu' || rest === '/menu/') return seoMenu(env, l);
   if (rest === '/combo' || rest === '/combo/') return seoDeals(env, l);

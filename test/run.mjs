@@ -212,6 +212,10 @@ globalThis.fetch = _f; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").
   await DB.prepare('UPDATE orders SET tg_ack_at = NULL, tg_ack_by = NULL WHERE id = ?').bind(oid).run();
   globalThis.fetch = _f2; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run(); }
 ok(r.data.total_tetri === 5000, 'сайт: 2 × 25 ₾ = 50 ₾ — от 50 ₾ доставка бесплатно (даже аэропорт), цену с сайта сервер не берёт', r.data);
+{ const H = { 'user-agent': 'Mozilla/5.0 (iPhone)' }; await handle(new Request('https://pizzaroom.ge/review/go/google?s=qr', { headers: H }), env); await handle(new Request('https://pizzaroom.ge/review/go/yandex?s=pdf', { headers: H }), env);
+await api('POST', '/api/reviews/asked', { phone: '+995 555 12 34 56' }, owner);
+    const rs = (await api('GET', '/api/reviews/stats', null, owner)).data;
+    ok(rs.hits.some((h) => h.target === 'google' && h.src === 'qr' && h.n >= 1) && rs.hits.some((h) => h.target === 'yandex' && h.src === 'pdf' && h.n >= 1) && rs.asked.some((a) => a.phone === '+995555123456'), 'Отзывы в админке: считаются нажатия (QR/PDF) и кого попросили', rs); }
 { const S = (await api('GET', '/api/settings', null, owner)).data.delivery; ok(S.freeFrom === 50 && S.zones.find((z) => z.id === 'city').fee === 5, 'доставка по Батуми 5 ₾, от 50 ₾ бесплатно — в админке', S); }
 const tok = r.data.token, siteId = r.data.id;
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'received', 'клиент видит: заказ получен');
@@ -1148,7 +1152,11 @@ console.log('\nСайт для поисковиков: страницы, ста�
   { const pages = await Promise.all(['/ru/pizzeria', '/en/pizzeria', '/pizzeria'].map(async (u) => { const r = await handle(new Request('https://pizzaroom.ge' + u), env); return [r.status, await r.text()]; }));
     ok(pages.every(([st, t]) => st === 200 && /FAQPage/.test(t) && !/%(T|CITY|AIR|FREE)%/.test(t) && /Batumi Mall/.test(t)) && /<h1>Пиццерия Pizza Room/.test(pages[0][1]) && /2 этаж/.test(pages[0][1]), 'страница «Пиццерия в Batumi Mall» на 3 языках: адрес, 2 этаж, FAQ, без незаменённых меток');
     const sm = await (await handle(new Request('https://pizzaroom.ge/sitemap.xml'), env)).text(); ok(/\/ru\/pizzeria</.test(sm), '/pizzeria в sitemap');
-    const rv = await handle(new Request('https://pizzaroom.ge/review?l=ru'), env); const rt = await rv.text(); ok(rv.status === 200 && /writereview\?placeid=/.test(rt) && /yandex\.ru\/maps\/org\/pizza_room\/164093774434\/reviews/.test(rt) && /Оценить в Яндексе/.test(rt), 'QR с чека: pizzaroom.ge/review → выбор: отзыв в Google или в Яндексе'); }
+    const rv = await handle(new Request('https://pizzaroom.ge/review?l=ru'), env); const rt = await rv.text(); ok(rv.status === 200 && /\/review\/go\/google\?s=qr/.test(rt) && /\/review\/go\/yandex\?s=qr/.test(rt) && /Оценить в Яндексе/.test(rt), 'QR с чека: pizzaroom.ge/review → выбор: отзыв в Google или в Яндексе');
+    const H = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
+    const g1 = await handle(new Request('https://pizzaroom.ge/review/go/google?s=qr', { headers: H }), env), y1 = await handle(new Request('https://pizzaroom.ge/review/go/yandex?s=pdf', { headers: H }), env);
+    ok(g1.status === 302 && /writereview\?placeid=/.test(g1.headers.get('location')) && y1.status === 302 && /yandex\.ru\/maps\/org\/pizza_room\/164093774434\/reviews\/\?add-review=true/.test(y1.headers.get('location')), 'кнопки ведут на форму отзыва Google и Яндекса');
+ }
   { const pages = await Promise.all(['/ru/best-pizza', '/en/best-pizza', '/best-pizza'].map(async (u) => { const r = await handle(new Request('https://pizzaroom.ge' + u), env); return [r.status, await r.text()]; })); const sm = await (await handle(new Request('https://pizzaroom.ge/sitemap.xml'), env)).text(); const hm = await (await handle(new Request('https://pizzaroom.ge/ru/menu'), env)).text();
     ok(pages.every(([st, t]) => st === 200 && /FAQPage/.test(t) && !/%(T|MIN|MAX|CITY|AIR|FREE)%/.test(t) && /\/pizza\//.test(t)) && /<h1>Самая вкусная пицца в Батуми/.test(pages[0][1]) && /<title>Best pizza in Batumi near you/.test(pages[1][1]) && /საუკეთესო პიცა ბათუმში/.test(pages[2][1]) && sm.includes('https://pizzaroom.ge/ru/best-pizza') && hm.includes('href="/ru/best-pizza"'), 'страница «Самая вкусная пицца в Батуми / best pizza near me» на 3 языках, в sitemap и в ссылках', pages.map((x) => x[0])); }
   { const t = await (await handle(new Request('https://pizzaroom.ge/ru/about'), env)).text(); const h = await (await handle(new Request('https://pizzaroom.ge/en/'), env)).text();
