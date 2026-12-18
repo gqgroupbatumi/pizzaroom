@@ -653,12 +653,15 @@ div:has(>.pr-itemimg){background:var(--pbg,#31221A)!important}
 .pr-root .pr-pc-p{flex-wrap:nowrap;gap:6px;min-width:0}
 .pr-root .pr-pc-p b{font-size:17px;flex:none}.pr-root .pr-pc-p s{flex:none;font-size:11.5px}
 .pr-root .pr-pc-p i{flex:none;font-size:11px;padding:3px 6px}
-@media (min-width:600px){
-  .pr-root .pr-pstrip{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;overflow:visible!important}
-  .pr-root .pr-pcard{width:auto!important;min-width:0}
-}
-@media (min-width:1000px){.pr-root .pr-pstrip{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:599px){.pr-root .pr-pcard{width:min(320px,84vw)!important;flex:0 0 auto;scroll-snap-align:start}.pr-root .pr-pcard img{width:112px!important}}
+/* одна линия, листается вправо; все карточки одного размера */
+.pr-root .pr-pstrip{display:flex!important;flex-wrap:nowrap!important;gap:12px;overflow-x:auto!important;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
+.pr-root .pr-pstrip::-webkit-scrollbar{display:none}
+.pr-root .pr-pcard{flex:0 0 auto!important;width:340px!important;scroll-snap-align:start}
+@media (max-width:599px){.pr-root .pr-pcard{width:min(320px,84vw)!important}.pr-root .pr-pcard img{width:112px!important}}
+.pr-promo{position:relative}
+.pr-parr{position:absolute;top:calc(50% + 14px);transform:translateY(-50%);z-index:3;width:42px;height:42px;border-radius:999px;border:0;background:#FFC32B;color:#31221A;font:900 22px/42px Inter,sans-serif;cursor:pointer;box-shadow:0 6px 16px rgba(49,34,26,.35);display:none;padding:0}
+.pr-parr.l{left:4px}.pr-parr.r{right:4px}.pr-parr.on{display:block}
+@media (hover:none){.pr-parr{display:none!important}}
 </style>
 <script>(function(){function an(el,k,d){if(el&&el.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches)try{el.animate(k,{duration:d||200,easing:'cubic-bezier(.2,.8,.2,1)'})}catch(e){}}
 document.addEventListener('click',function(e){var t=e.target&&e.target.closest&&e.target.closest('button');if(!t)return;
@@ -2152,5 +2155,16 @@ window.PR_SHOW_CLOSED = function () {
   document.body.appendChild(w);
 };
 </script>
+<script>/* стрелки для ленты комбо на компьютере: листать вправо / влево */
+(function(){function fit(){var sec=document.querySelector('.pr-promo'),st=sec&&sec.querySelector('.pr-pstrip');if(!st)return;
+var l=sec.querySelector('.pr-parr.l'),r=sec.querySelector('.pr-parr.r');
+if(!l){l=document.createElement('button');l.className='pr-parr l';l.type='button';l.setAttribute('aria-label','←');l.textContent='‹';sec.appendChild(l);
+r=document.createElement('button');r.className='pr-parr r';r.type='button';r.setAttribute('aria-label','→');r.textContent='›';sec.appendChild(r);
+var go=function(d){var c=st.querySelector('.pr-pcard');st.scrollBy({left:d*((c?c.offsetWidth:320)+12)*2,behavior:'smooth'})};
+l.onclick=function(){go(-1)};r.onclick=function(){go(1)};}
+if(!st._prw){st._prw=1;st.addEventListener('scroll',fit,{passive:true});}
+var max=st.scrollWidth-st.clientWidth-4;l.classList.toggle('on',st.scrollLeft>4);r.classList.toggle('on',st.scrollLeft<max);}
+new MutationObserver(function(){clearTimeout(window._prpt);window._prpt=setTimeout(fit,60)}).observe(document.documentElement,{childList:true,subtree:true});
+window.addEventListener('resize',fit);setTimeout(fit,800);})();</script>
 </body>
 </html>
