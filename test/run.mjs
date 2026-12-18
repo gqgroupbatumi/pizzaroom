@@ -211,7 +211,8 @@ globalThis.fetch = _f; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").
   { const tk = (await DB.prepare('SELECT track_token FROM orders WHERE id = ?').bind(oid).first()).track_token; const st = (await api('GET', '/api/public/order/' + tk)).data; ok(st.status === 'accepted' && !!st.accepted_at, 'гость на сайте видит «Пиццерия приняла заказ» — отсчёт времени пошёл с момента «Приняли»', st.status); }
   await DB.prepare('UPDATE orders SET tg_ack_at = NULL, tg_ack_by = NULL WHERE id = ?').bind(oid).run();
   globalThis.fetch = _f2; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run(); }
-ok(r.data.total_tetri === 5000 + 1000, 'сайт: 2 × 25 ₾ + доставка аэропорт 10 ₾ = 60 ₾, цену с сайта сервер не берёт', r.data);
+ok(r.data.total_tetri === 5000, 'сайт: 2 × 25 ₾ = 50 ₾ — от 50 ₾ доставка бесплатно (даже аэропорт), цену с сайта сервер не берёт', r.data);
+{ const S = (await api('GET', '/api/settings', null, owner)).data.delivery; ok(S.freeFrom === 50 && S.zones.find((z) => z.id === 'city').fee === 5, 'доставка по Батуми 5 ₾, от 50 ₾ бесплатно — в админке', S); }
 const tok = r.data.token, siteId = r.data.id;
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'received', 'клиент видит: заказ получен');
 let inc = (await api('GET', '/api/orders', null, cashier)).data;
@@ -224,7 +225,7 @@ ok((await api('GET', '/api/kitchen', null, cashier)).data.find((x) => x.id === s
 await api('POST', `/api/orders/${siteId}/stage`, { stage: 'ready' }, cashier); await api('POST', `/api/orders/${siteId}/stage`, { stage: 'out' }, cashier);
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'onway', 'клиент видит: курьер в пути');
 r = await api('POST', `/api/orders/${siteId}/pay`, { method: 'cash' }, cashier);
-ok(r.data.total_tetri === 6000, 'курьер привёз 60 ₾ наличными — оплата в кассе');
+ok(r.data.total_tetri === 5000, 'курьер привёз 50 ₾ наличными — оплата в кассе');
 ok((await api('GET', '/api/public/order/' + tok)).data.status === 'delivered', 'клиент видит: доставлено');
 for (let i = 0; i < 12; i++) last = await api('POST', '/api/public/order', { name: 'Спам', phone: '55500' + String(1000 + i), mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
 ok(last.status === 429, 'больше 12 заказов за 10 минут с одного адреса — блок (защита от спама); 2–3 заказа подряд проходят', last.status);

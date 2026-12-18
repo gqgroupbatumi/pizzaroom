@@ -3731,7 +3731,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm136';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm137';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4192,6 +4192,15 @@ async function migrate(env) {
       st.push(D.stmt(`UPDATE ingredients SET name = 'პიტნა · Мята' WHERE id = 'basil'`));
       st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('mint1', '1') ON CONFLICT(key) DO NOTHING`));
       await D.batch(st).catch((e) => console.log('mint1', e && e.message)); }
+  }
+  { // 18.12.2026: доставка по Батуми 5 ₾, от 50 ₾ — бесплатно (сайт и админка)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'deliv5'`).catch(() => null);
+    if (!f) { const r = await D.one(`SELECT value FROM settings WHERE key = 'delivery'`).catch(() => null);
+      let d = {}; try { d = r ? JSON.parse(r.value) : {}; } catch (e) {}
+      const base = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.delivery));
+      d = Object.assign({}, base, d); d.zones = (d.zones && d.zones.length ? d.zones : base.zones).map((z) => z.id === 'city' ? Object.assign({}, z, { fee: 5 }) : z); d.freeFrom = 50;
+      await D.batch([D.stmt(`INSERT INTO settings (key, value) VALUES ('delivery', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify(d)),
+        D.stmt(`INSERT INTO settings (key, value) VALUES ('deliv5', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('deliv5', e && e.message)); }
   }
   await seedComboSets(env);
   { // 18.12.2026: скидки комбо по числу пицц (2% / 4% / 7% / 8%) — пересчитать цены всех наборов один раз
