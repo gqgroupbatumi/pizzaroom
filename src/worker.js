@@ -1249,20 +1249,15 @@ async function dailyJob(env, quiet) {
   const diff = await db(env).one(`SELECT COALESCE(SUM(diff_tetri),0) AS d FROM shifts WHERE date(datetime(closed_at, '+4 hours')) = ?`, y);
   const low = await db(env).all('SELECT i.name FROM ingredients i JOIN stock_levels s ON s.id = i.id WHERE s.qty < i.min_stock AND i.id NOT IN (SELECT parent_id FROM ingredient_parts)');
   const m = (t) => (t / 100).toFixed(2) + ' ₾';
-  let text = `📊 Итог дня ${y.slice(8, 10)}.${y.slice(5, 7)}\nЗаказов: ${r.n} · выручка ${m(r.gross)}`;
-  { const bc = await db(env).all(`SELECT o.channel, COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, '+4 hours')) = ? AND o.channel IN ('wolt','glovo') GROUP BY o.channel`, y).catch(() => []);
-    for (const ch of ['wolt', 'glovo']) { const x = bc.find((z) => z.channel === ch); if (x) text += `\n${ch === 'wolt' ? 'Wolt' : 'Glovo'}: ${x.n} зак. · ${m(x.s)}`; } }
-  try { const P = (await pnlRange(env, y, y)).totals; const ex = P.expenses_tetri || 0;
-    text += `\n\nРасходы за день:\n• продукты в проданном (себестоимость с НДС): ${m((P.cogs_gross_tetri || P.cogs_tetri) + (P.waste_tetri || 0) + (P.meals_tetri || 0) + (P.inventory_tetri || 0))}` + (P.meals_tetri ? `\n  из них пиццы сотрудникам/тест: ${m(P.meals_tetri)}` : '') + (P.fees_wolt_tetri ? `\n• комиссия Wolt: ${m(P.fees_wolt_tetri)}` : '') + (P.fees_glovo_tetri ? `\n• комиссия Glovo: ${m(P.fees_glovo_tetri)}` : '') + (P.bank_fees_tetri ? `\n• комиссия банка (терминал ${P.bank_fees.terminal_rate_pct}%, Flitt ${P.bank_fees.flitt_rate_pct}%): ${m(P.bank_fees_tetri)}` : '')
-      + `\n• зарплаты с налогами (доля дня): ${m(P.labor_tetri)}` + `\n• аренда и прочие расходы (доля дня): ${m(ex + (P.vat_in_exp_tetri || 0))}` + (P.vat_tetri ? `\n• НДС к уплате: ${m(P.vat_payable_tetri)} (НДС в продажах 18/118: ${m(P.vat_tetri)} − зачёт в проданных продуктах ${m(P.vat_in_cogs_tetri || 0)}${P.vat_in_exp_tetri ? ' − зачёт за свет ' + m(P.vat_in_exp_tetri) : ''})` : '')
-      + `\n= Чистая прибыль за день ≈ ${m(P.profit_tetri)}`;
-  } catch (e) { text += `\nкомиссии ${m(r.com)} · продукты ${m(c.cost)} · прибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`; }
-  if (top.length) text += '\nТоп: ' + top.map((t) => `${t.name_ru} ×${t.q}`).join(', ');
-  if (diff.d) text += `\n\n⚠️ ${diff.d < 0 ? 'Недостача' : 'Излишек'} в кассе при закрытии смен: ${m(Math.abs(diff.d))}`;
-  if (low.length) text += '\n\nЗаканчивается: ' + low.map((l) => l.name).join(', ');
-  try { const cn = await cashNow(env); const cc = await cashConf(env); text += `\n💵 Наличных в кассе: ${(cn.tetri / 100).toFixed(2)} ₾${cn.tetri >= cc.alert_tetri ? ' — пора забрать или сдать в банк' : ''}`; if (!quiet) await cashReminder(env); } catch (e) {}
-  try { const A = await advise(env); const act = A.items.filter((x) => x.kind !== 'info');
-    if (act.length) text += `\n\n🤖 Советник (${act.length}):\n` + act.slice(0, 5).map((x) => '• ' + x.title.ru).join('\n') + '\nПодробно и одной кнопкой — админка → «Советник».'; } catch (e) {}
+  // коротко, как просил владелец (19.12): общая выручка → Glovo → Wolt → пиццерия → чистая прибыль; остальное — в программе
+  const bc = await db(env).all(`SELECT o.channel, COUNT(*) AS n, COALESCE(SUM(p.total_tetri),0) AS s FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, '+4 hours')) = ? GROUP BY o.channel`, y).catch(() => []);
+  const chS = (ids) => bc.filter((z) => ids.includes(z.channel)).reduce((a, z) => ({ n: a.n + z.n, s: a.s + z.s }), { n: 0, s: 0 });
+  const G = chS(['glovo']), W = chS(['wolt']), PZ = { n: r.n - G.n - W.n, s: r.gross - G.s - W.s };
+  let profit = null; try { profit = (await pnlRange(env, y, y)).totals.profit_tetri; } catch (e) {}
+  let text = `📊 Итог дня ${y.slice(8, 10)}.${y.slice(5, 7)}\n\n💰 Общая выручка: ${m(r.gross)} (${r.n} зак.)\n• Glovo: ${m(G.s)} (${G.n} зак.)\n• Wolt: ${m(W.s)} (${W.n} зак.)\n• Пиццерия — зал, вынос, наша доставка, сайт: ${m(PZ.s)} (${PZ.n} зак.)`
+    + (profit != null ? `\n\n${profit >= 0 ? '✅' : '🔻'} Чистая прибыль за день: ≈ ${m(profit)}` : `\n\nПрибыль без зарплат и аренды ≈ ${m(r.gross - r.com - c.cost)}`)
+    + '\nПодробно (расходы, налоги, склад) — в админке.';
+  if (!quiet) { try { await cashReminder(env); } catch (e) {} }
   if (!quiet) await notify(env, text);
   return text;
 }

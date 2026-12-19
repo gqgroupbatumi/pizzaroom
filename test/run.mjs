@@ -306,7 +306,7 @@ ok(cust.some((c) => c.phone === '+995555123456' && c.orders >= 1), 'клиент
 const fc = (await api('GET', '/api/stock/forecast', null, manager)).data;
 ok(fc.length > 0 && fc.every((x) => 'days_left' in x && 'buy_qty' in x), 'прогноз склада: на сколько дней хватит и что купить');
 const rep = (await api('POST', '/api/daily-report', {}, owner)).data.text;
-ok(/Заказов: \d+/.test(rep), 'ежедневный отчёт владельцу собирается', rep.slice(0, 80));
+ok(/Общая выручка: [\d.]+ ₾ \(\d+ зак\.\)/.test(rep) && /• Glovo: /.test(rep) && /• Wolt: /.test(rep) && /• Пиццерия/.test(rep) && /Чистая прибыль за день|Прибыль без/.test(rep) && !/Советник|Заканчивается/.test(rep), 'ежедневный отчёт владельцу — коротко: выручка, Glovo, Wolt, пиццерия, чистая прибыль', rep);
 ok((await api('GET', '/api/branches', null, cashier2)).data.some((b) => b.id === 'main'), 'филиал «Batumi Mall» создан — основа для сети');
 
 console.log('\n18. Комбо: выгодно гостю, без минуса для нас');
