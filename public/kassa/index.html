@@ -761,6 +761,7 @@ function topBar() {
     ${inc ? `<span class="badge" title="${L('Новые заказы с сайта', 'ახალი შეკვეთები საიტიდან')}">${inc}</span>` : ''}${S.view !== 'login' ? `<button class="sndb ${S.needSound ? 'off' : ''}" data-a="sndOn" title="${S.needSound ? L('Включить звук заказов', 'შეკვეთების ხმის ჩართვა') : L('Звук включён', 'ხმა ჩართულია')}" aria-label="${S.needSound ? L('Включить звук заказов', 'შეკვეთების ხმის ჩართვა') : L('Звук включён', 'ხმა ჩართულია')}">${S.needSound ? '🔕' : '🔔'}</button>` : ''}</div><img class="tlogo" src="/logo-light.png" alt="Pizza Room"><div class="tr">
     ${APP === 'pos' ? '' : `<button class="tb ${S.view === 'kitchen' ? 'on' : ''}" data-a="goKitchen">${L('Кухня', 'სამზარეულო')}${S.kitchen.filter((o) => !o.later).length ? ' · ' + S.kitchen.filter((o) => !o.later).length : ''}</button>`}
     ${S.me?.role !== 'cook' && APP !== 'kitchen' ? `<button class="tb ${S.view === 'pos' ? 'on' : ''}" data-a="goPos">${L('Касса', 'სალარო')}</button>` : ''}${isBoss() && APP === 'all' ? `<button class="tb ${S.view === 'admin' ? 'on' : ''}" data-a="goAdmin">${L('Админка', 'ადმინი')}</button>` : ''}
+    ${S.view === 'pos' || S.view === 'kitchen' ? `<button class="tb" data-a="adPrices">🧀 ${L('Добавки', 'დანამატები')}</button>` : ''}
     ${S.shift && S.view === 'pos' ? `<button class="tb" data-a="askClose">${L('Закрыть смену', 'ცვლის დახურვა')}</button>` : ''}
     <button class="tb" data-a="logout">${L('Выход', 'გასვლა')}</button></div></header>${S.pst && S.pst.test ? `<div style="background:repeating-linear-gradient(135deg,#FFC244 0 18px,#FFD36E 18px 36px);color:#2a1d12;font-weight:900;padding:8px 16px;font-size:15px;text-align:center">🧪 ტესტის რეჟიმი · ТЕСТОВЫЙ РЕЖИМ — ეს შეკვეთები წაიშლება</div>` : ''}${prBad() && S.view !== 'admin' ? `<div style="background:#C0392B;color:#fff;font-weight:800;padding:10px 16px;font-size:16px">🖨 სამზარეულოს პრინტერი არ ბეჭდავს — ${S.pst.pending} შეკვეთა ელოდება. შეამოწმეთ: კომპიუტერი ჩართულია, პრინტერი ჩართულია, ქაღალდი არის.${S.pst.error ? ' (' + esc(S.pst.error) + ')' : ''}</div>` : ''}`;
 }
@@ -881,6 +882,12 @@ function viewModal() {
     <div class="row" style="gap:6px;flex-wrap:wrap">${[0, 5000, 10000, 20000].map((v) => `<button class="b bw sm" style="flex:1" data-a="cpQuick" data-v="${v}">${v ? money(v) : 'ზუსტად'}</button>`).join('')}</div>
     <div id="cp_ch" class="ok" style="font-size:24px;text-align:center">${cpChange(m)}</div>
     <div class="row"><button class="b bo" style="flex:1" data-a="mClose">უკან</button><button class="b by" style="flex:2;min-height:54px;font-size:18px" data-a="cpGo">✓ გადახდილია</button></div></div></div>`; }
+  if (m.type === 'adprices') { const A = S.addons || { addons: [] }; const pr = (v) => (v == null ? '—' : money(v));
+    return `<div class="modal"><div class="mbox" style="max-width:560px;max-height:90vh;overflow:auto"><h2 style="margin:0 0 4px">🧀 ${L('Добавки к пицце — цены', 'პიცის დანამატები — ფასები')}</h2><div class="mut" style="font-size:13px;margin-bottom:10px">${L('Зал, вынос, наша доставка и сайт — одна цена; Wolt и Glovo — своя.', 'დარბაზი, გატანა, ჩვენი მიტანა და საიტი — ერთი ფასი; Wolt და Glovo — საკუთარი.')}</div>
+    <div style="overflow:auto;max-height:60vh"><table><tr><th>${L('Добавка', 'დანამატი')}</th><th class="n">${L('Зал · сайт', 'დარბაზი · საიტი')}</th><th class="n" style="color:#009DE0">Wolt</th><th class="n" style="color:#B8860B">Glovo</th></tr>
+    ${A.addons.map((a) => `<tr><td><b>${esc(S.alang === 'ru' ? a.name_ru : S.alang === 'en' ? (a.name_en || a.name_ru) : a.name_ka)}</b></td><td class="n">${pr(a.price_tetri)}</td><td class="n">${pr(a.price_wolt_tetri)}</td><td class="n">${pr(a.price_glovo_tetri)}</td></tr>`).join('')}</table></div>
+    <div class="mut" style="font-size:12px;margin-top:8px">${L('«Без …» (убрать ингредиент) — бесплатно везде.', '„გარეშე“ (ინგრედიენტის ამოღება) — ყველგან უფასოა.')}</div>
+    <button class="b by" style="width:100%;margin-top:12px;min-height:50px" data-a="mClose">${L('Закрыть', 'დახურვა')}</button></div></div>`; }
   if (m.type === 'mods') { const A = S.addons || { addons: [], rm: {} }; const rmL = A.rm[m.pid] || [];
     // «убрать» — красные рамки, «добавить» — зелёные; выбранное — залито цветом, сразу видно
     const chip = (on, a, v, t) => { const c = a === 'modRm' ? '#C0392B' : '#2F6B3A';
@@ -3352,6 +3359,7 @@ document.addEventListener('click', (e) => {
     case 'pmPrint': return pmPrint();
     case 'rvPrint': return rvPrint(d.m);
     case 'rvLang': S.A.rvLang = d.l; return render();
+    case 'adPrices': S.modal = { type: 'adprices' }; render(); api('GET', '/api/addons').then((x) => { S.addons = x; store.set('pr_c_addons', x); if (S.modal && S.modal.type === 'adprices') render(); }).catch(() => {}); return;
     case 'rvAsk': rvOpen(d.ph, d.nm); return;
     case 'rvNew': { const ph = (document.getElementById('rvPh') || {}).value || ''; const nm = (document.getElementById('rvNm') || {}).value || ''; if (rvWaNum(ph).length < 7) { toast(L('Введите телефон', 'შეიყვანეთ ტელეფონი')); return; } rvOpen(ph.trim(), nm.trim()); return; }
     case 'rvL': if (S.A.rvX) { S.A.rvX.lang = d.l; rvPrep(); } return render();
