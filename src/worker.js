@@ -86,6 +86,12 @@ async function notify(env, text) {
   try { const c = await tgConf(env); if (!c.token || !c.chat) return; await tgSend(env, c.chat, 'Pizza Room · ' + text); } catch (e) { /* уведомление не должно ломать кассу */ }
 }
 
+// Владельцу и администраторам (получатели «смотрит», напр. Линда) — без телефона кассы (там только заказы)
+async function notifyBoss(env, text) {
+  try { const c = await tgConf(env); if (!c.token) return; const s = (await secretGet(env, 'tg')) || {};
+    const to = [...new Set([c.chat, ...((s.subs || []).filter((x) => !isConfirmer(x)).map((x) => x.chat))].filter(Boolean).map(String))];
+    await Promise.all(to.map((ch) => tgSend(env, ch, 'Pizza Room · ' + text))); } catch (e) { /* уведомление не должно ломать кассу */ }
+}
 // Новые заказы — владельцу и дополнительным получателям (до 5 человек: подписка по ссылке из админки)
 async function notifyOrders(env, text) {
   try { const c = await tgConf(env); if (!c.token) return; const s = (await secretGet(env, 'tg')) || {};
@@ -461,7 +467,7 @@ on('POST', '/api/shifts/close', 'shift.close', async ({ env, me, body }) => {
   await db(env).run('UPDATE shifts SET closed_at = ?, counted_cash_tetri = ?, expected_cash_tetri = ?, diff_tetri = ? WHERE id = ?', isoNow(), counted, expected, diff, sh.id);
   await audit(env, me.id, 'shift.close', 'shift', sh.id, { counted, expected, diff });
   const unfiscal = await db(env).one(`SELECT COUNT(*) AS n FROM payments p LEFT JOIN fiscal_receipts f ON f.order_id = p.order_id WHERE p.shift_id = ? AND p.method IN ('cash','card') AND f.order_id IS NULL`, sh.id);
-  await notify(env, await shiftReport(env, sh, me, { counted, expected, diff, unfiscal: unfiscal.n }).catch(() => `Смена ${me.name} закрыта. Наличные по системе ${(expected / 100).toFixed(2)} ₾, насчитано ${(counted / 100).toFixed(2)} ₾, разница ${(diff / 100).toFixed(2)} ₾. Оплат без фискального чека: ${unfiscal.n}`));
+  await notifyBoss(env, await shiftReport(env, sh, me, { counted, expected, diff, unfiscal: unfiscal.n }).catch(() => `Смена ${me.name} закрыта. Наличные по системе ${(expected / 100).toFixed(2)} ₾, насчитано ${(counted / 100).toFixed(2)} ₾, разница ${(diff / 100).toFixed(2)} ₾. Оплат без фискального чека: ${unfiscal.n}`));
   return { closed: true }; // кассиру — только факт закрытия, без цифр
 });
 

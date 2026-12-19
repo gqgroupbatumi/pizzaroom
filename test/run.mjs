@@ -126,11 +126,12 @@ ok(sqlFails(`UPDATE stock_moves SET delta = 0`), 'исправить движе�
 
 console.log('\n9. Закрытие смены вслепую');
 { const TGs = []; const _fs = globalThis.fetch; globalThis.fetch = async (u, o) => { if (String(u).includes('api.telegram.org')) { TGs.push(JSON.parse(o.body)); return new Response(JSON.stringify({ ok: true, result: {} })); } return _fs(u, o); };
-  await DB.prepare("INSERT INTO secrets (key, value) VALUES ('tg', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ token: '1:x', chat: '111' })).run();
+  await DB.prepare("INSERT INTO secrets (key, value) VALUES ('tg', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(JSON.stringify({ token: '1:x', chat: '111', subs: [{ chat: '222', name: 'Линда', role: 'watch' }, { chat: '333', name: 'Касса', role: 'confirm' }] })).run();
   r = await api('POST', '/api/shifts/close', { counted_cash_tetri: 12000 }, cashier);
   globalThis.fetch = _fs; await DB.prepare("DELETE FROM secrets WHERE key = 'tg'").run();
   const msg = (TGs.find((m) => /СМЕНА ЗАКРЫТА/.test(m.text || '')) || {}).text || ''; 
-  ok(/Было утром: /.test(msg) && /= ДОЛЖНО БЫТЬ: 123\.40 ₾/.test(msg) && /Кассир насчитал\(а\): 120 ₾/.test(msg) && /НЕ ХВАТАЕТ: 3\.40 ₾/.test(msg) && /ВЫРУЧКА ЗА СМЕНУ/.test(msg), 'отчёт владельцу при закрытии смены: было утром → выручка → должно быть → насчитал → не хватает'); }
+  ok(/Было утром: /.test(msg) && /= ДОЛЖНО БЫТЬ: 123\.40 ₾/.test(msg) && /Кассир насчитал\(а\): 120 ₾/.test(msg) && /НЕ ХВАТАЕТ: 3\.40 ₾/.test(msg) && /ВЫРУЧКА ЗА СМЕНУ/.test(msg), 'отчёт владельцу при закрытии смены: было утром → выручка → должно быть → насчитал → не хватает');
+  const to = TGs.filter((m) => /СМЕНА ЗАКРЫТА/.test(m.text || '')).map((m) => String(m.chat_id)).sort().join(','); ok(to === '111,222', 'отчёт смены — владельцу и администратору (Линда), но не на телефон кассы', to); }
 ok(JSON.stringify(r.data) === '{"closed":true}', 'кассир видит только «смена закрыта», без цифр');
 const sh = DB.db.prepare('SELECT expected_cash_tetri e, diff_tetri d FROM shifts WHERE id = 1').get();
 ok(sh.e === 12340 && sh.d === -340, 'владелец видит: должно 123,40 ₾, насчитано 120 ₾, недостача 3,40 ₾', sh);
