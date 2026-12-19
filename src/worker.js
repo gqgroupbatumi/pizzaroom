@@ -425,6 +425,33 @@ on('POST', '/api/shifts/open', 'shift.open', async ({ env, me, body }) => {
   return { shift_id: m.last_row_id };
 });
 
+// Отчёт владельцу при закрытии смены — простыми словами: было утром → наличные за смену → расходы → должно быть → насчитал кассир → разница
+async function shiftReport(env, sh, me, { counted, expected, diff, unfiscal }) {
+  const g = (t) => (Math.round(t) / 100).toFixed(2).replace(/\.00$/, '') + ' ₾';
+  const rows = await db(env).all(`SELECT p.method, p.total_tetri, p.card_tetri, o.channel, o.mode FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.shift_id = ?`, sh.id);
+  const moves = await db(env).all('SELECT amount_tetri, note, kind FROM cash_moves WHERE shift_id = ? ORDER BY id', sh.id);
+  let cashAll = 0, cashN = 0, courier = 0, courierN = 0, card = 0, online = 0, wolt = 0, glovo = 0;
+  for (const r of rows) {
+    if (r.method === 'cash') { const c = r.total_tetri - (r.card_tetri || 0); cashAll += c; cashN++; card += r.card_tetri || 0; if (r.mode === 'delivery' && r.channel !== 'wolt' && r.channel !== 'glovo') { courier += c; courierN++; } }
+    else if (r.method === 'card') card += r.total_tetri;
+    else if (r.method === 'online') online += r.total_tetri;
+    else if (r.method === 'platform') { if (r.channel === 'wolt') wolt += r.total_tetri; else if (r.channel === 'glovo') glovo += r.total_tetri; }
+  }
+  const outSum = moves.reduce((a, m) => a + m.amount_tetri, 0);
+  const tz = (t) => { const d = new Date(String(t).replace(' ', 'T') + (String(t).endsWith('Z') ? '' : 'Z')); return isNaN(d) ? '' : new Date(d.getTime() + 4 * 3600e3).toISOString().slice(11, 16); };
+  const L = [`🧾 СМЕНА ЗАКРЫТА`, `👤 Кассир: ${me.name} · ${tz(sh.opened_at)}–${tz(isoNow())}`, '',
+    `💰 ВЫРУЧКА ЗА СМЕНУ: ${g(cashAll + card + online + wolt + glovo)}`, `• наличные: ${g(cashAll)} (${cashN} опл.)${courier ? ` — из них курьер (наша доставка): ${g(courier)}, ${courierN} зак.` : ''}`, `• карта (терминал): ${g(card)}`];
+  if (online) L.push(`• онлайн на сайте: ${g(online)}`); if (wolt) L.push(`• Wolt: ${g(wolt)}`); if (glovo) L.push(`• Glovo: ${g(glovo)}`);
+  L.push('', '💵 НАЛИЧНЫЕ В КАССЕ', `Было утром: ${g(sh.opening_cash_tetri)}`, `+ наличные за смену: ${g(cashAll)}`);
+  if (moves.length) { L.push(`− расходы из кассы: ${g(outSum)}`); for (const m of moves.slice(0, 8)) L.push(`   · ${g(m.amount_tetri)}${m.note ? ' — ' + String(m.note).slice(0, 60) : ''}`); }
+  else L.push('− расходы из кассы: 0 (не вносили)');
+  L.push(`= ДОЛЖНО БЫТЬ: ${g(expected)}`, `Кассир насчитал(а): ${g(counted)}`, '');
+  if (Math.abs(diff) < 100) L.push(`✅ Касса сходится${diff ? ` (разница ${g(diff)})` : ''}`);
+  else if (diff < 0) { L.push(`❗ НЕ ХВАТАЕТ: ${g(-diff)}`, `Спросите у ${me.name}, где деньги. Проверьте: расходы из кассы, которые не внесли в программу${courier ? '; сдал ли курьер наличные за доставку' : ''}; не нажали ли «наличные» вместо «карта» (сверьте карту с отчётом терминала: в программе ${g(card)}).`); }
+  else L.push(`⚠️ ЛИШНИЕ: ${g(diff)} — возможно, оплату наличными провели как «карта» или не пробили заказ. Сверьте с терминалом (в программе карта ${g(card)}).`);
+  if (unfiscal) L.push('', `🧾 Оплат без фискального чека: ${unfiscal}`);
+  return L.join('\n');
+}
 on('POST', '/api/shifts/close', 'shift.close', async ({ env, me, body }) => {
   const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Смена не открыта');
   const counted = int(body.counted_cash_tetri, 'counted_cash_tetri');
@@ -434,7 +461,7 @@ on('POST', '/api/shifts/close', 'shift.close', async ({ env, me, body }) => {
   await db(env).run('UPDATE shifts SET closed_at = ?, counted_cash_tetri = ?, expected_cash_tetri = ?, diff_tetri = ? WHERE id = ?', isoNow(), counted, expected, diff, sh.id);
   await audit(env, me.id, 'shift.close', 'shift', sh.id, { counted, expected, diff });
   const unfiscal = await db(env).one(`SELECT COUNT(*) AS n FROM payments p LEFT JOIN fiscal_receipts f ON f.order_id = p.order_id WHERE p.shift_id = ? AND p.method IN ('cash','card') AND f.order_id IS NULL`, sh.id);
-  await notify(env, `Смена ${me.name} закрыта. Наличные по системе ${(expected / 100).toFixed(2)} ₾, насчитано ${(counted / 100).toFixed(2)} ₾, разница ${(diff / 100).toFixed(2)} ₾. Оплат без фискального чека: ${unfiscal.n}`);
+  await notify(env, await shiftReport(env, sh, me, { counted, expected, diff, unfiscal: unfiscal.n }).catch(() => `Смена ${me.name} закрыта. Наличные по системе ${(expected / 100).toFixed(2)} ₾, насчитано ${(counted / 100).toFixed(2)} ₾, разница ${(diff / 100).toFixed(2)} ₾. Оплат без фискального чека: ${unfiscal.n}`));
   return { closed: true }; // кассиру — только факт закрытия, без цифр
 });
 
