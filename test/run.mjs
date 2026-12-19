@@ -589,7 +589,9 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   const mo = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ad.id], rm: [rmable.ing] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
   const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);
   ok(mi && mi.unit_price_tetri === pl.unit_price_tetri + ad.price_tetri && mi.mods.rm[0].ing === rmable.ing, 'пицца с добавкой дороже на цену добавки, «без …» сохранено', mi);
-  ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data.error === 'no_plat_price', 'Wolt: добавка без цены Wolt не принимается');
+  { const all = (await api('GET', '/api/addons', null, manager)).data.addons; ok(all.length && all.every((a) => a.price_wolt_tetri === a.price_tetri + 100 && a.price_glovo_tetri === a.price_tetri + 100), 'добавки в Wolt и Glovo — цена сайта + 1 ₾', all.map((a) => [a.id, a.price_tetri, a.price_wolt_tetri, a.price_glovo_tetri])); }
+  { const A1 = (await api('GET', '/api/addons', null, manager)).data.addons.find((a) => a.id === ad.id); await api('PUT', '/api/addons/' + ad.id, Object.assign({}, A1, { price_wolt_tetri: null }), manager);
+    ok((await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data.error === 'no_plat_price', 'Wolt: добавка без цены Wolt не принимается'); }
   { const A0 = (await api('GET', '/api/addons', null, manager)).data.addons.find((a) => a.id === ad.id);
     await api('PUT', '/api/addons/' + ad.id, Object.assign({}, A0, { price_wolt_tetri: 450, price_glovo_tetri: 500 }), manager);
     const wo = (await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-MOD2', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;

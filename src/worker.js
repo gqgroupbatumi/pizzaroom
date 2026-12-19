@@ -3737,7 +3737,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm139';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm140';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4854,6 +4854,11 @@ async function migrate(env) {
     await D.run(`INSERT INTO settings (key, value) VALUES ('site_closed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify({ on: false, since: null }));
     await D.run(`INSERT INTO settings (key, value) VALUES ('site_reopen_v1', '1') ON CONFLICT(key) DO NOTHING`);
     await audit(env, null, 'site.reopened', 'settings', 'site_closed', { by: 'owner request 09.12 18:00' }).catch(() => {});
+  }
+  { // 19.12.2026 владелец: цены добавок Wolt и Glovo = цена сайта + 1 ₾ (каждая добавка)
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'plat_add1'`).catch(() => null);
+    if (!f) await D.batch([D.stmt('UPDATE addons SET price_wolt_tetri = price_tetri + 100, price_glovo_tetri = price_tetri + 100'),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('plat_add1', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('plat_add1', e && e.message));
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
