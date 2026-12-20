@@ -84,7 +84,7 @@
     bellsTop(); setInterval(bellsTop, 1000); addEventListener('resize', bellsTop);
     // красная шапка Деда Мороза на логотипе в шапке сайта
     var HAT = '<svg viewBox="0 0 60 44"><path d="M6 34 Q10 6 34 4 Q52 4 56 22 L46 26 Q42 14 34 14 Q20 16 18 34Z" fill="#C8102E"/><rect x="2" y="30" width="40" height="11" rx="5.5" fill="#fff"/><circle cx="54" cy="24" r="6" fill="#fff"/></svg>';
-    function hatOn() { var hd = document.querySelector('header'); var lg = hd && hd.querySelector('img'); if (!lg || hd.querySelector('.ny-hat')) return; var r = lg.getBoundingClientRect(), hr = hd.getBoundingClientRect(); if (!r.width) return;
+    function hatOn() { if (innerWidth < 900) { var oh = document.querySelector('.ny-hat'); if (oh) oh.remove(); return; } /* на телефоне шапку на логотипе не показываем (решение владельца 20.12) */ var hd = document.querySelector('header'); var lg = hd && hd.querySelector('img'); if (!lg || hd.querySelector('.ny-hat')) return; var r = lg.getBoundingClientRect(), hr = hd.getBoundingClientRect(); if (!r.width) return;
       var h = document.createElement('div'); h.className = 'ny-hat'; h.innerHTML = HAT; var hw = Math.max(26, r.width * 0.3); h.style.width = hw + 'px'; h.style.left = (r.left - hr.left + r.width * 0.5 - hw * 0.42) + 'px'; h.style.top = (r.top - hr.top - hw * 0.55) + 'px'; hd.appendChild(h); }
     hatOn(); setInterval(hatOn, 1000); addEventListener('resize', function () { var h = document.querySelector('.ny-hat'); if (h) h.remove(); hatOn(); });
     function greet() { var t = T[lang()] || T.ka, cd = document.createElement('div'); cd.className = 'ny-card ny-toast red';
