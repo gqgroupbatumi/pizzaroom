@@ -449,11 +449,11 @@ async function shiftReport(env, sh, me, { counted, expected, diff, unfiscal }) {
     `💰 ВЫРУЧКА ЗА СМЕНУ: ${g(cashAll + card + online + wolt + glovo)}`, `• наличные: ${g(cashAll)} (${cashN} опл.)${courier ? ` — из них курьер (наша доставка): ${g(courier)}, ${courierN} зак.` : ''}`, `• карта (терминал): ${g(card)}`];
   if (online) L.push(`• онлайн на сайте: ${g(online)}`); if (wolt) L.push(`• Wolt: ${g(wolt)}`); if (glovo) L.push(`• Glovo: ${g(glovo)}`);
   L.push('', '💵 НАЛИЧНЫЕ В КАССЕ', `Было утром: ${g(sh.opening_cash_tetri)}`, `+ наличные за смену: ${g(cashAll)}`);
-  if (moves.length) { L.push(`− расходы из кассы: ${g(outSum)}`); for (const m of moves.slice(0, 8)) L.push(`   · ${g(m.amount_tetri)}${m.note ? ' — ' + String(m.note).slice(0, 60) : ''}`); }
-  else L.push('− расходы из кассы: 0 (не вносили)');
+  if (moves.length) { L.push(`− взято из кассы (расходы, возвраты, забрали): ${g(outSum)}`); for (const m of moves.slice(0, 10)) L.push(`   · ${m.amount_tetri < 0 ? '+' + g(-m.amount_tetri) : g(m.amount_tetri)} — ${(CASH_KINDS[m.kind] || m.kind)}${m.note ? ': ' + String(m.note).replace(/ · расход №\d+$/, '').slice(0, 50) : ''}`); }
+  else L.push('− взято из кассы: 0 (расходов в программу не вносили)');
   L.push(`= ДОЛЖНО БЫТЬ: ${g(expected)}`, `Кассир насчитал(а): ${g(counted)}`, '');
   if (Math.abs(diff) < 100) L.push(`✅ Касса сходится${diff ? ` (разница ${g(diff)})` : ''}`);
-  else if (diff < 0) { L.push(`❗ НЕ ХВАТАЕТ: ${g(-diff)}`, `Спросите у ${me.name}, где деньги. Проверьте: расходы из кассы, которые не внесли в программу${courier ? '; сдал ли курьер наличные за доставку' : ''}; не нажали ли «наличные» вместо «карта» (сверьте карту с отчётом терминала: в программе ${g(card)}).`); }
+  else if (diff < 0) { L.push(`❗ НЕ ХВАТАЕТ: ${g(-diff)}`, `Спросите у ${me.name}, где деньги. Проверьте: расходы из кассы, которые не внесли в программу (вносит администратор: админка → Остаток кассы)${courier ? '; сдал ли курьер наличные за доставку' : ''}; не нажали ли «наличные» вместо «карта» (сверьте карту с отчётом терминала: в программе ${g(card)}).`); }
   else L.push(`⚠️ ЛИШНИЕ: ${g(diff)} — возможно, оплату наличными провели как «карта» или не пробили заказ. Сверьте с терминалом (в программе карта ${g(card)}).`);
   if (unfiscal) L.push('', `🧾 Оплат без фискального чека: ${unfiscal}`);
   return L.join('\n');

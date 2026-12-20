@@ -1130,7 +1130,7 @@ console.log('\nБесплатная доставка от суммы (настр
 { const st0 = (await api('GET', '/api/settings', null, ownX)).data; CLIENT_IP = '198.51.100.140';
   const zones = st0.delivery.zones.map((z) => z.id === 'city' ? Object.assign({}, z, { fee: 3 }) : z);
   const bad = await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { zones, freeFrom: -5 }) }, ownX); ok(bad.status === 400, 'сумму меньше нуля сохранить нельзя');
-  ok((await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { zones, freeFrom: 50 }), info: Object.assign({}, st0.info, { open: '00:00', close: '23:59' }) }, ownX)).status === 200, 'владелец включил: доставка 3 ₾, бесплатно от 50 ₾');
+  ok((await api('PUT', '/api/settings', { delivery: Object.assign({}, st0.delivery, { zones, freeFrom: 50, last: '23:59' }), info: Object.assign({}, st0.info, { open: '00:00', close: '23:59' }) }, ownX)).status === 200, 'владелец включил: доставка 3 ₾, бесплатно от 50 ₾');
   const pub = (await api('GET', '/api/public/settings')).data; ok(pub.delivery && pub.delivery.freeFrom === 50, 'сайт видит порог бесплатной доставки');
   const small = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 70 70 01', mode: 'delivery', zone: 'city', address: 'Руставели 10', items: [{ product_id: 'marg', qty: 1 }] });
   const mp = small.data.total_tetri - 300; const need = Math.ceil(5000 / mp); // цена пиццы на сайте сейчас (с действующей скидкой)
