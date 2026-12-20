@@ -5410,7 +5410,7 @@ async function seoDelivery(env, l) {
 <h2>${escH(P.zones)}</h2><table>${Z.map((z) => `<tr><td><b>${escH(z[l] || z.ru)}</b></td><td class="p">${z.fee} ₾</td></tr>`).join('')}${FF ? `<tr><td><b>${escH({ ru: 'Заказ от ' + FF + ' ₾', en: 'Orders from ' + FF + ' GEL', ka: FF + ' ₾-დან შეკვეთა' }[l])}</b></td><td class="p">${escH({ ru: 'бесплатно', en: 'free', ka: 'უფასოდ' }[l])}</td></tr>` : ''}<tr><td>${escH(l === 'ru' ? 'Время доставки' : l === 'en' ? 'Delivery time' : 'მიტანის დრო')}</td><td class="p">${(S.delivery || {}).tmin || 35}–${(S.delivery || {}).tmax || 40} ${l === 'ru' ? 'мин' : l === 'en' ? 'min' : 'წთ'}</td></tr></table>
 <h2>${escH(P.how)}</h2><ol>${P.steps.map((x) => `<li>${escH(x)}</li>`).join('')}</ol>
 <h2>${escH(T.pizzas)}</h2><div class="grid">${top.map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div><p><a href="${LP[l]}/menu">${escH(T.all)} →</a></p>
-<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/airport-delivery">${escH(SEO_AIR[l].nav)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
   return htmlRes(seoShell(l, { title: P.dTitle, desc: FF ? P.dDesc.replace('. ', '.' + freeTxt(S, l) + ' ') : P.dDesc, path: '/delivery', body, ld }));
 }
 async function seoAbout(env, l) {
@@ -5514,6 +5514,42 @@ async function seoMall(env, l) {
 <h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
   return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/pizzeria', body, ld }));
 }
+/* «Доставка пиццы в район аэропорта Батуми» — цена и порог бесплатной доставки из настроек (запросы «доставка пиццы аэропорт батуми», «pizza delivery batumi airport») */
+const SEO_AIR = {
+  ka: { t: 'პიცის მიტანა აეროპორტის რაიონში, ბათუმი — %AIR% ₾ | Pizza Room', d: 'ცხელი იტალიური პიცის მიტანა ბათუმის აეროპორტის რაიონში — %AIR% ₾.%FREE% შეკვეთა საიტზე ან +995 514 88 88 00. Pizza Room, Batumi Mall, 2017 წლიდან.',
+    h1: 'პიცის მიტანა ბათუმის აეროპორტის რაიონში', lead: 'ცხოვრობთ ან ისვენებთ აეროპორტთან ახლოს? მოგიტანთ ცხელ იტალიურ პიცას სახლში, სასტუმროში ან აპარტამენტში. პიცა ცხვება შეკვეთისთანავე, მხოლოდ იტალიური ინგრედიენტებით.',
+    feeH: 'რა ღირს მიტანა', fee: ['🛵 აეროპორტის რაიონი — %AIR% ₾', '🏙 ბათუმი — %CITY% ₾', '⏱ ზუსტ დროს საიტი გაჩვენებთ შეკვეთისას, მისამართის მიხედვით', '🕚 ყოველდღე 11:00–23:00 (მიტანის შეკვეთები — 22:30-მდე)'],
+    howH: 'როგორ შევუკვეთოთ', how: ['აირჩიეთ პიცა საიტზე', 'მიუთითეთ მისამართი — სასტუმროს შემთხვევაში ნომერიც', 'გადაიხადეთ ონლაინ ბარათით ან კურიერს', 'ან დაგვირეკეთ / მოგვწერეთ WhatsApp-ზე: +995 514 88 88 00'],
+    popH: 'ჩვენი პიცები',
+    faq: [['მიგაქვთ პიცა აეროპორტის რაიონში?', 'დიახ — მიტანა აეროპორტის რაიონში ღირს %AIR% ₾.%FREE%'], ['შეიძლება სასტუმროში შეკვეთა?', 'დიახ, მიუთითეთ სასტუმროს სახელი და ნომერი — კურიერი მოგიტანთ.'], ['როგორ გადავიხადო?', 'ონლაინ ბარათით საიტზე ან ნაღდით / ბარათით კურიერთან.']], nav: 'მიტანა აეროპორტის რაიონში' },
+  ru: { t: 'Доставка пиццы в район аэропорта Батуми — %AIR% ₾ | Pizza Room', d: 'Горячая итальянская пицца с доставкой в район аэропорта Батуми — %AIR% ₾.%FREE% Заказ на сайте или по телефону +995 514 88 88 00. Pizza Room, Batumi Mall, с 2017 года.',
+    h1: 'Доставка пиццы в район аэропорта Батуми', lead: 'Живёте или отдыхаете рядом с аэропортом? Привезём горячую итальянскую пиццу домой, в отель или в апартаменты. Пиццу печём сразу после заказа, только на итальянских продуктах.',
+    feeH: 'Сколько стоит доставка', fee: ['🛵 Район аэропорта — %AIR% ₾', '🏙 По Батуми — %CITY% ₾', '⏱ Точное время сайт покажет при заказе — по вашему адресу', '🕚 Ежедневно 11:00–23:00 (заказы на доставку — до 22:30)'],
+    howH: 'Как заказать', how: ['Выберите пиццу на сайте', 'Укажите адрес — для отеля добавьте номер комнаты', 'Оплатите картой онлайн или курьеру', 'Или позвоните / напишите в WhatsApp: +995 514 88 88 00'],
+    popH: 'Наши пиццы',
+    faq: [['Вы доставляете пиццу в район аэропорта?', 'Да — доставка в район аэропорта стоит %AIR% ₾.%FREE%'], ['Можно заказать в отель?', 'Да, укажите название отеля и номер комнаты — курьер привезёт.'], ['Как оплатить?', 'Картой онлайн на сайте или наличными / картой курьеру.']], nav: 'Доставка в район аэропорта' },
+  en: { t: 'Pizza delivery to Batumi airport area — %AIR% GEL | Pizza Room', d: 'Hot Italian pizza delivered to the Batumi airport area — %AIR% GEL.%FREE% Order online or call +995 514 88 88 00. Pizza Room, Batumi Mall, since 2017.',
+    h1: 'Pizza delivery to the Batumi airport area', lead: 'Staying or living near the airport? We deliver hot Italian pizza to your home, hotel or apartment. Every pizza is baked right after you order, with Italian ingredients only.',
+    feeH: 'Delivery fee', fee: ['🛵 Airport area — %AIR% GEL', '🏙 Batumi — %CITY% GEL', '⏱ The site shows the exact time for your address when you order', '🕚 Every day 11:00–23:00 (delivery orders until 22:30)'],
+    howH: 'How to order', how: ['Pick your pizza on the website', 'Enter your address — for a hotel, add the room number', 'Pay online by card, or to the courier', 'Or call / WhatsApp us: +995 514 88 88 00'],
+    popH: 'Our pizzas',
+    faq: [['Do you deliver pizza to the airport area?', 'Yes — delivery to the airport area costs %AIR% GEL.%FREE%'], ['Can I order to my hotel?', 'Yes, give the hotel name and room number — the courier will bring it.'], ['How can I pay?', 'Online by card on the website, or cash / card to the courier.']], nav: 'Delivery to the airport area' } };
+async function seoAirport(env, l) {
+  const T = SEO_T[l], P = SEO_P[l], X = SEO_AIR[l];
+  const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]);
+  const pz = cat.pizzas.filter((p) => p.price_tetri > 0); if (!pz.length) return seo404(l);
+  const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
+  const sub = (s) => s.split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l));
+  const faq = X.faq.map((qa) => qa.map(sub));
+  const ld = [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: P.del, item: `${SITE}${LP[l]}/delivery` }, { '@type': 'ListItem', position: 3, name: X.nav, item: `${SITE}${LP[l]}/airport-delivery` }] }];
+  const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › <a href="${LP[l]}/delivery">${escH(P.del)}</a> › ${escH(X.nav)}</nav><h1>${escH(X.h1)}</h1><p>${escH(X.lead)}</p><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p>
+<h2>${escH(X.feeH)}</h2>${X.fee.map((x) => `<div class="card">${escH(sub(x))}</div>`).join('')}${freeTxt(S, l) ? `<p>${escH(freeTxt(S, l).trim())}</p>` : ''}
+<h2>${escH(X.howH)}</h2><ol>${X.how.map((x) => `<li>${escH(x)}</li>`).join('')}</ol>
+<h2>${escH(X.popH)}</h2><div class="grid">${pz.slice(0, 6).map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div><p><a href="${LP[l]}/menu">${escH(T.all)} →</a></p>
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/pizzeria">${escH(SEO_MALL[l].nav)} →</a> · <a href="${LP[l]}/best-pizza">${escH(SEO_BEST[l].nav)} →</a></p>`;
+  return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/airport-delivery', body, ld }));
+}
 async function seoBest(env, l) {
   const T = SEO_T[l], P = SEO_P[l], X = SEO_BEST[l];
   const [cat, S, sold] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({})),
@@ -5540,7 +5576,7 @@ async function seoSitemap(env) {
   const alt = (path) => ['ka', 'ru', 'en'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}"/>`).join('') + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${path}"/>`;
   const urls = [];
   const add = (path, pr, cf, img) => ['ka', 'ru', 'en'].forEach((l) => urls.push(`<url><loc>${SITE}${LP[l]}${path}</loc><lastmod>${today}</lastmod><changefreq>${cf}</changefreq><priority>${pr}</priority>${alt(path)}${img ? `<image:image><image:loc>${SITE}${escH(img)}</image:loc></image:image>` : ''}</url>`));
-  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); add('/pizzeria', '0.8', 'monthly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
+  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); add('/pizzeria', '0.8', 'monthly'); add('/airport-delivery', '0.7', 'monthly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
   ['terms', 'refund', 'privacy'].forEach((d) => urls.push(`<url><loc>${SITE}/${d}</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>`,
     { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -5614,6 +5650,7 @@ async function seoRoute0(request, env, url) {
   if (rest === '/combo' || rest === '/combo/') return seoDeals(env, l);
   if (rest === '/best-pizza' || rest === '/best-pizza/') return seoBest(env, l);
   if (rest === '/pizzeria' || rest === '/pizzeria/') return seoMall(env, l);
+  if (rest === '/airport-delivery' || rest === '/airport-delivery/') return seoAirport(env, l);
   if (/^\/(delivery|about)\/?$/.test(rest)) return rest.startsWith('/delivery') ? seoDelivery(env, l) : seoAbout(env, l);
   const pz = rest.match(/^\/pizza\/([a-z0-9-]+)\/?$/); if (pz) return (await seoPizza(env, l, pz[1])) || seo404(l);
   // старый сайт: товары Ecwid «…-p110725413», страницы WordPress
