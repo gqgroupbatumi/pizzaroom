@@ -3151,7 +3151,7 @@ async function comboLines(env, combo, picks, channel, platBp = 0) {
     lines.push({ product_id: opt.id, w: w || 1 });
   }
   if (PLATC) {
-    const F = PLAT_COMBO_FINAL[combo.id];
+    const F = PLAT_COMBO_FINAL[combo.id] ?? Math.round(lines.reduce((a, l) => a + ((costs[l.product_id] && costs[l.product_id].base) || 0), 0) / 10) * 10; // нет в списке — полная цена без скидки комбо (как у остальных)
     if (F != null) { // напитки — по цене платформы (на них скидки нет), пиццы — так, чтобы после −20% вышла ровно цена владельца
       const bp = Number(platBp) || 0; const D = lines.filter((l) => !PIZZA_IDS.has(l.product_id)).reduce((a, l) => a + l.w, 0);
       const pz = lines.filter((l) => PIZZA_IDS.has(l.product_id)); const need = F + extra - D;
@@ -3171,7 +3171,7 @@ async function comboLines(env, combo, picks, channel, platBp = 0) {
 // Обычные комбо — только конкретный состав (без выбора), минимум 2 пиццы, без кофе; пиво только Heineken и Corona.
 // num — номер для кассы и сотрудников («комбо №3»); наборы «Для компании» продолжают нумерацию.
 const COMBO_SETS = [ // v14 (15.12.2026): без пива — напитки только Coca-Cola (хит) и Fuse Tea; фото пересобраны (k4)
-  { id: 'prem2', num: 1, ru: 'Премиум', ka: 'პრემიუმი', en: 'Premium', items: ['premium', 'salmon', 'cola', 'icetea_peach'], photo: '/img/cmb/prem2-k4-1200.webp' },
+  { id: 'prem2', num: 1, ru: 'Премиум', ka: 'პრემიუმი', en: 'Premium', items: ['five', 'salmon', 'cola', 'icetea_peach'], photo: '/img/cmb/prem2-k5-1200.webp' }, // 21.12: пиццы «Премиум» нет → «5 сыров»
   { id: 'fire', num: 2, ru: 'Чили', ka: 'ჩილი', en: 'Chili', items: ['diablo', 'chorizo', 'cola', 'cola'], photo: '/img/cmb/fire-k4-1200.webp' },
   { id: 'kids', num: 3, ru: 'Детский — не острый', ka: 'საბავშვო — არაცხარე', en: 'Kids — not spicy', items: ['marg', 'hawaii', 'chorizo', 'cappy_orange', 'cappy_apple', 'icetea_peach'], photo: '/img/cmb/kids-k5-1200.webp' },
   { id: 'sunday', num: 4, ru: 'Семейный', ka: 'საოჯახო', en: 'Family', items: ['marg', 'carb', 'five', 'cola', 'cola', 'icetea_peach'], photo: '/img/cmb/sunday-k4-1200.webp' },
@@ -3322,9 +3322,9 @@ async function publicCombos(env, opts = {}) {
 }
 on('GET', '/api/public/combos', null, async ({ env }) => publicCombos(env));
 on('GET', '/api/combos', 'menu.read', async ({ env, me }) => {
-  const rows = await db(env).all('SELECT * FROM combos ORDER BY sort, id'); const min = await comboMinMargin(env);
+  const rows = await db(env).all('SELECT * FROM combos ORDER BY sort, id'); const min = await comboMinMargin(env); const base0 = await productCosts(env);
   await Promise.all(rows.map(async (r) => { // все комбо параллельно, а не по очереди
-    r.slots = JSON.parse(r.slots || '[]'); r.plat_final_tetri = PLAT_COMBO_FINAL[r.id] ?? null;
+    r.slots = JSON.parse(r.slots || '[]'); r.plat_final_tetri = PLAT_COMBO_FINAL[r.id] ?? (r.slots.length && r.grp !== 'party' ? Math.round(r.slots.reduce((a, sl) => a + (((base0[(sl.ids || [])[0]]) || {}).base || 0), 0) / 10) * 10 : null);
     await Promise.all(r.slots.map(async (s) => { s.options = (await comboOptions(env, s)).map((o) => ({ id: o.id, name_ru: o.name_ru, name_ka: o.name_ka, extra: o.extra, in_stock: o.in_stock })); }));
     if (can(me, 'menu.edit')) r.margin = await comboMargin(env, r);
   }));
@@ -3782,7 +3782,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm140';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm141';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4904,6 +4904,15 @@ async function migrate(env) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'plat_add1'`).catch(() => null);
     if (!f) await D.batch([D.stmt('UPDATE addons SET price_wolt_tetri = price_tetri + 100, price_glovo_tetri = price_tetri + 100'),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('plat_add1', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('plat_add1', e && e.message));
+  }
+  { // 21.12.2026 владелец: в комбо №1 «Премиум» пиццы «Премиум» нет → «5 сыров» + С лососем + Coca-Cola + Fuse Tea; новое фото, цена по правилу (2 пиццы −2%), включить
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'prem_five'`).catch(() => null);
+    if (!f) { const c = COMBO_SETS.find((x) => x.id === 'prem2'); const ids = c.items;
+      const nm = Object.fromEntries((await D.all(`SELECT id, name_ru, name_ka, name_en FROM products WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)).map((x) => [x.id, x]));
+      if (ids.every((id) => nm[id])) { const pr = (await comboPrices(env, [ids]))[0];
+        const slots = ids.map((id) => ({ ka: nm[id].name_ka || nm[id].name_ru, en: nm[id].name_en || nm[id].name_ru, ru: nm[id].name_ru, ids: [id], extra: {} }));
+        await D.batch([D.stmt(`UPDATE combos SET slots = ?, price_tetri = ?, photo = ?, desc_ru = ?, desc_ka = ?, desc_en = ?, active = 1 WHERE id = 'prem2'`, JSON.stringify(slots), pr.price, c.photo, setDesc(nm, ids, 'ru'), setDesc(nm, ids, 'ka'), setDesc(nm, ids, 'en')),
+          D.stmt(`INSERT INTO settings (key, value) VALUES ('prem_five', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('prem_five', e && e.message)); } }
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
