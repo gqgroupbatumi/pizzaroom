@@ -5244,7 +5244,7 @@ const SEO_T = {
     menu: 'მენიუ და ფასები', pizzas: 'პიცები', order: 'შეკვეთა ონლაინ', all: 'მთელი მენიუ', home: 'მთავარი', del: 'მიტანა ბათუმში 35–40 წუთში', pick: 'წაღება Batumi Mall-დან', hours: 'ყოველდღე', phone: 'ტელეფონი', addr: 'მისამართი', addrv: 'ბათუმი, ზურაბ გორგილაძის ქ. 88, Batumi Mall',
     cm: 'სმ', other: 'სხვა პიცები', ptitle: (n, p) => `${n} — ${p} ₾ | პიცის მიტანა ბათუმში | Pizza Room`, pdesc: (n, d) => `${n}: ${d}. 33 სმ. მიტანა ბათუმში 35–40 წუთში ან წაღება Batumi Mall-დან. შეუკვეთეთ pizzaroom.ge-ზე.`,
     mtitle: 'მენიუ და ფასები — პიცა ბათუმში, იაფად და მიტანით | Pizza Room', mdesc: 'Pizza Room-ის მენიუ: პიცა 33 სმ, კომბო, სასმელები. ფასები ლარში, მიტანა ბათუმში 35–40 წუთში.', nf: 'გვერდი ვერ მოიძებნა', nfp: 'შესაძლოა მისამართი შეიცვალა. აი, სად შეგიძლიათ გადახვიდეთ:' },
-  ru: { title: 'Пиццерия Pizza Room в Батуми — вкусная пицца с доставкой, Batumi Mall', desc: 'Итальянская пиццерия в Батуми с 2017 года: пицца на итальянских продуктах, оценка 9,8 в службах доставки. Доставка по Батуми за 35–40 минут или самовывоз из Batumi Mall. Пицца 33 см от 25 ₾.',
+  ru: { title: 'Пиццерия Pizza Room в Батуми — заказать вкусную пиццу с доставкой', desc: 'Итальянская пиццерия в Батуми с 2017 года: пицца на итальянских продуктах, оценка 9,8 в службах доставки. Доставка по Батуми за 35–40 минут или самовывоз из Batumi Mall. Пицца 33 см от 25 ₾.',
     h1: 'Пицца в Батуми — Pizza Room', lead: 'Горячая итальянская пицца в Batumi Mall с 2018 года. Закажите на сайте: доставка пиццы по Батуми за 35–40 минут или самовывоз из Batumi Mall (ул. Зураба Горгиладзе, 88).',
     menu: 'Меню и цены', pizzas: 'Пиццы', order: 'Заказать онлайн', all: 'Всё меню', home: 'Главная', del: 'Доставка по Батуми за 35–40 минут', pick: 'Самовывоз из Batumi Mall', hours: 'Ежедневно', phone: 'Телефон', addr: 'Адрес', addrv: 'Батуми, ул. Зураба Горгиладзе, 88, Batumi Mall',
     cm: 'см', other: 'Другие пиццы', ptitle: (n, p) => `Пицца ${n} — ${p} ₾ | доставка по Батуми | Pizza Room`, pdesc: (n, d) => `Пицца ${n}: ${d}. 33 см. Доставка по Батуми за 35–40 минут или самовывоз из Batumi Mall. Закажите онлайн на pizzaroom.ge.`,
@@ -5668,6 +5668,7 @@ async function seoRoute0(request, env, url) {
   if (/^\/(terms|refund|privacy)\/?$/.test(path)) return null; // юридические страницы — свой обработчик
   const lm = path.match(/^\/(ru|en|ka)(\/.*)?$/); const l = lm ? lm[1] : 'ka'; const rest = lm ? (lm[2] || '/') : path;
   if (l === 'ka' && lm) return R(rest + url.search); // /ka/... → без префикса
+  if (rest === '/' && !lm) { const ql = url.searchParams.get('lang'); if (ql === 'ru' || ql === 'en') return R(`/${ql}/`); if (ql === 'ka') return R('/'); } // старые ссылки /?lang=ru → /ru/ (дубли главной в Google)
   if (rest === '/' ) { if (lm && path !== `/${l}/`) return R(`/${l}/`); try { return await seoHome(request, env, l); } catch (e) { console.error('seo_home', e && e.stack || e); return env.ASSETS ? env.ASSETS.fetch(new Request(url.origin + '/', { headers: request.headers })) : null; } }
   if (path === '/review' || path === '/review/') return reviewPage(request);
   { const rg = path.match(/^\/review\/go\/(google|yandex)\/?$/); if (rg) { await reviewHit(env, rg[1], url.searchParams.get('s'), request).catch(() => {}); return Response.redirect(rg[1] === 'google' ? REVIEW_G : REVIEW_Y, 302); } }
