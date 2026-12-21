@@ -241,6 +241,9 @@ async function priceFor(env, productId, channel, delivery) {
 const tbDate = (d = new Date()) => new Date(d.getTime() + 4 * 3600e3).toISOString().slice(0, 10);
 /* акция по дням недели: wdays = '[2]' — только по вторникам; пусто — каждый день */
 const wdOk = (p, d) => { let w = null; try { w = p.wdays ? JSON.parse(p.wdays) : null; } catch (e) {} return !w || !w.length || w.includes(new Date(d + 'T12:00:00Z').getUTCDay()); };
+// Акция дня (напр. −5% по пн/вт на пиццы) — и на комбо тоже, дополнительно к цене комбо (решение владельца 21.12), иначе пиццы по отдельности выходили дешевле комбо
+const promoComboPct = (p) => (p && (p.cats || []).some((c) => c === 'pizza' || c === 'combo') ? Number(p.pct) || 0 : 0);
+const promoComboPrice = (t, pct) => (pct ? Math.round(t * (100 - pct) / 100 / 10) * 10 : t);
 async function activePromo(env, channel) {
   const t = tbDate();
   const rows = await db(env).all('SELECT * FROM promos WHERE active = 1 AND date_from <= ? AND date_to >= ? ORDER BY pct DESC', t, t);
@@ -3162,6 +3165,7 @@ async function comboLines(env, combo, picks, channel, platBp = 0) {
     const L = lines.reduce((a, l) => a + l.w, 0); total = Math.round(L * (1 - comboPct(lines.map((l) => l.product_id)) / 100) / 100) * 100;
   }
   total += extra;
+  if (!PLATC) total = promoComboPrice(total, promoComboPct(await activePromo(env, channel)));
   const W = lines.reduce((s, l) => s + l.w, 0); let left = total;
   lines.forEach((l, i) => { l.price = i === lines.length - 1 ? left : Math.round(total * l.w / W); left -= l.price; });
   return { total, lines };
@@ -3299,7 +3303,7 @@ async function comboMargin(env, combo) {
 async function comboMinMargin(env) { const S = await getSettings(env); return Number((S.combo || {}).minMargin ?? 50); }
 async function publicCombos(env, opts = {}) {
   const out = [];
-  const [combos0, costs, S] = await Promise.all([db(env).all('SELECT * FROM combos WHERE active = 1 ORDER BY sort, id'), productCosts(env), getSettings(env)]);
+  const [combos0, costs, S, PR] = await Promise.all([db(env).all('SELECT * FROM combos WHERE active = 1 ORDER BY sort, id'), productCosts(env), getSettings(env), activePromo(env, 'site')]); const PPCT = promoComboPct(PR);
   const off = (S.combo || {}).on === false; // «Комбо» выключены: на сайте они видны с надписью «Временно недоступно», заказать нельзя
   const combos = off && !opts.showPaused ? combos0.filter((c) => c.grp === 'party') : combos0;
   const SHOWP = !!opts.showPaused; const optCache = {}; const optsFor = (s) => (optCache[JSON.stringify([s.ids, s.cat])] ||= comboOptions(env, s));
@@ -3316,7 +3320,7 @@ async function publicCombos(env, opts = {}) {
       sl.push({ ka: s.ka, en: s.en, ru: s.ru, options: opts.map((o) => ({ id: o.id, ka: o.name_ka, en: o.name_en, ru: o.name_ru, extra: o.extra })) });
     }
     if (ok) out.push({ id: c.id, name_ka: c.name_ka, name_en: c.name_en, name_ru: c.name_ru, desc_ka: c.desc_ka, desc_en: c.desc_en, desc_ru: c.desc_ru,
-      price_tetri: c.price_tetri, old_price_tetri: Math.max(list, c.price_tetri), photo: c.photo, age18, slots: sl, grp: c.grp || 'combo', paused: (off && c.grp !== 'party') || stopped });
+      price_tetri: promoComboPrice(c.price_tetri, PPCT), old_price_tetri: Math.max(list, c.price_tetri), promo_pct: PPCT || undefined, photo: c.photo, age18, slots: sl, grp: c.grp || 'combo', paused: (off && c.grp !== 'party') || stopped });
   }
   return out;
 }
@@ -3328,8 +3332,8 @@ on('GET', '/api/combos', 'menu.read', async ({ env, me }) => {
     await Promise.all(r.slots.map(async (s) => { s.options = (await comboOptions(env, s)).map((o) => ({ id: o.id, name_ru: o.name_ru, name_ka: o.name_ka, extra: o.extra, in_stock: o.in_stock })); }));
     if (can(me, 'menu.edit')) r.margin = await comboMargin(env, r);
   }));
-  const S = await getSettings(env); const pc = await partyConf(env);
-  return { combos: rows, min_margin_pct: min, combos_on: (S.combo || {}).on !== false, party_on: !!pc.on };
+  const S = await getSettings(env); const pc = await partyConf(env); const PH = await activePromo(env, 'hall');
+  return { promo_combo_pct: promoComboPct(PH), combos: rows, min_margin_pct: min, combos_on: (S.combo || {}).on !== false, party_on: !!pc.on };
 });
 on('POST', '/api/combos', 'menu.edit', async ({ env, me, body }) => {
   const name = String(body.name_ru || '').trim(); if (!name) fail(400, 'no_name', 'Введите название комбо');

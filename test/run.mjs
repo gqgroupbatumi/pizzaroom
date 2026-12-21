@@ -285,10 +285,15 @@ ok((await api('GET', '/api/catalog', null, manager)).data.categories.find((c) =>
 ok((await api('POST', '/api/promos', { title_ru: 'Тест', pct: 20, date_from: tbToday, date_to: tbToday, cats: ['pizza'], channels: ['site'] }, cashier2)).status === 403, 'кассир не создаёт акции');
 DB.exec("INSERT OR IGNORE INTO categories (id, sort, name_ka, name_en, name_ru) VALUES ('pizza', 1, 'პიცა', 'Pizza', 'Пицца')");
 DB.exec("UPDATE products SET category_id = 'pizza' WHERE id IN ('marg','pep')");
-r = await api('POST', '/api/promos', { title_ru: 'Гиоргоба', pct: 20, date_from: tbToday, date_to: tbToday, cats: ['pizza'], channels: ['site'] }, manager);
+r = await api('POST', '/api/promos', { title_ru: 'Гиоргоба', pct: 20, date_from: tbToday, date_to: tbToday, cats: ['pizza'], channels: ['site'] }, manager); const giorgobaId = r.data.id;
 ok(r.status === 200, 'менеджер включил акцию −20% на пиццу на сайте на сегодня');
 const ps = (await api('GET', '/api/public/settings')).data.promo;
 ok(ps.on && ps.pct === 20 && ps.cats.includes('pizza'), 'сайт сам видит акцию в эти даты');
+{ const base = ((await api('GET', '/api/combos', null, manager)).data.combos || []).filter((c) => c.active); const pub = (await api('GET', '/api/public/combos')).data;
+  const c0 = base.find((c) => pub.some((p) => p.id === c.id)); const p0 = c0 && pub.find((p) => p.id === c0.id);
+  ok(c0 && p0.price_tetri === Math.round(c0.price_tetri * 0.8 / 10) * 10 && p0.promo_pct === 20, 'акция на пиццы (−20%) — и на комбо: сайт показывает комбо со скидкой', c0 && [c0.id, c0.price_tetri, p0.price_tetri]);
+  if (c0) { const picks = c0.slots.map((sl) => sl.options.find((o) => o.in_stock).id); const so = await api('POST', '/api/public/order', { name: 'Ника', phone: '555123124', mode: 'pickup', items: [], combos: [{ combo_id: c0.id, picks }] });
+    ok(so.data.total_tetri === p0.price_tetri, 'заказ с сайта: комбо по акции, сумма как на сайте', [so.status, so.data.total_tetri, p0.price_tetri, so.data.error]); } }
 r = await api('POST', '/api/public/order', { name: 'Ника', phone: '555123123', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
 ok(r.data.total_tetri === 2000, 'сервер сам дал скидку: Маргарита 25 → 20 ₾', r.data);
 r = await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1 }] }, cashier2);
@@ -311,6 +316,7 @@ ok((await api('GET', '/api/branches', null, cashier2)).data.some((b) => b.id ===
 
 console.log('\n18. Комбо: выгодно гостю, без минуса для нас');
 CLIENT_IP = '10.0.0.3';
+if (giorgobaId) await api('POST', `/api/promos/${giorgobaId}/active`, { active: false }, manager); // дальше — проверки комбо без акции дня
 const pc = (await api('GET', '/api/public/catalog')).data;
 const lunch = pc.combos.find((c) => c.id === 'lunch');
 ok(lunch && lunch.price_tetri === 2600 && lunch.old_price_tetri > 2600, 'комбо «Ланч» на сайте с зачёркнутой ценой', lunch && [lunch.price_tetri, lunch.old_price_tetri]);
