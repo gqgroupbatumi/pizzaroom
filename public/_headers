@@ -22,5 +22,5 @@
   Cache-Control: public, max-age=604800
 /logo-*.png
   Cache-Control: public, max-age=604800
-/favicon-v3-*.png
+/favicon-v4-*.png
   Cache-Control: public, max-age=604800
