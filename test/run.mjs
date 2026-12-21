@@ -327,7 +327,10 @@ ok(r.status === 200 && r.data.subtotal_tetri === 5200, 'касса: комбо �
 r = await api('POST', `/api/orders/${co}/items/${r.data.items[0].id}/decrease`, { qty: 1 }, cashier2);
 ok(r.status === 200 && r.data.subtotal_tetri === 0, 'убрать комбо можно только целиком — частями цену не обмануть', r.data.subtotal_tetri);
 r = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-COMBO' }, cashier2);
-ok((await api('POST', `/api/orders/${r.data.id}/combo`, { combo_id: 'duo', picks: ['marg', 'pep', 'cola', 'cola'] }, cashier2)).data.error === 'combo_channel', 'на Wolt/Glovo комбо не пробивается (там уже скидка и комиссия)');
+{ const wid = r.data.id; const wc = await api('POST', `/api/orders/${wid}/combo`, { combo_id: 'duo', picks: ['marg', 'pep', 'cola', 'cola'] }, cashier2);
+  const sumW = (wc.data.items || []).reduce((a, i) => a + i.unit_price_tetri * i.qty, 0);
+  ok(wc.status === 200 && (wc.data.items || []).length === 4 && sumW > 0 && sumW % 100 === 0, 'Wolt/Glovo: комбо пробивается по ценам платформы со скидкой за пиццы, целые лари', [wc.status, sumW, wc.data.error]);
+  await api('POST', `/api/orders/${wid}/cancel`, { reason: 'тест' }, cashier2); }
 ok((await api('POST', '/api/combos', { name_ru: 'Даром', price_tetri: 1000, slots: [{ ru: 'Пицца', ids: ['marg'] }, { ru: 'Пицца', ids: ['marg'] }] }, manager)).data.error === 'low_margin', 'комбо в минус сохранить нельзя');
 ok((await api('POST', '/api/combos', { name_ru: 'Тест', price_tetri: 9000, slots: [{ ru: 'Пицца', cat: 'pizza' }, { ru: 'Пицца', cat: 'pizza' }] }, cashier2)).status === 403, 'кассир не меняет комбо');
 ok((await api('POST', '/api/combos', { name_ru: 'Выбор', price_tetri: 9000, slots: [{ ru: 'Пицца', cat: 'pizza' }, { ru: 'Пицца', ids: ['marg'] }] }, manager)).data.error === 'combo_fixed', 'новое комбо — только конкретные позиции, без «на выбор»');

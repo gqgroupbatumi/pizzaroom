@@ -3136,15 +3136,20 @@ async function loadCombo(env, id, onlyActive = true) {
 }
 // Разбить цену комбо по позициям пропорционально обычным ценам: склад, кухня и отчёты видят настоящие пиццы
 async function comboLines(env, combo, picks, channel) {
-  if (!COMBO_CHANNELS.includes(channel)) fail(409, 'combo_channel', 'Комбо — только в зале, на сайте и при своей доставке');
+  // Wolt/Glovo (решение владельца 21.12): комбо можно, цена — по ценам этой платформы с той же скидкой за количество пицц
+  const PLATC = channel === 'wolt' || channel === 'glovo';
+  if (!COMBO_CHANNELS.includes(channel) && !PLATC) fail(409, 'combo_channel', 'Комбо — только в зале, на сайте, при своей доставке и в Wolt/Glovo');
   if (!Array.isArray(picks) || picks.length !== combo.slots.length) fail(400, 'combo_picks', 'Выберите позицию в каждом пункте комбо');
-  const costs = await productCosts(env); const lines = []; let total = combo.price_tetri;
+  const costs = await productCosts(env); const lines = []; let total = combo.price_tetri, extra = 0;
   for (let k = 0; k < combo.slots.length; k++) {
     const opt = (await comboOptions(env, combo.slots[k])).find((o) => o.id === picks[k]);
     if (!opt) fail(400, 'combo_pick', 'Эта позиция не входит в комбо');
     if (!opt.in_stock) fail(409, 'stopped', 'Позиция в стоп-листе');
-    total += opt.extra; lines.push({ product_id: opt.id, w: (costs[opt.id] && costs[opt.id].base) || 1 });
+    extra += opt.extra; const w = PLATC ? await priceFor(env, opt.id, channel) : ((costs[opt.id] && costs[opt.id].base) || 1);
+    lines.push({ product_id: opt.id, w: w || 1 });
   }
+  if (PLATC) { const L = lines.reduce((a, l) => a + l.w, 0); total = Math.round(L * (1 - comboPct(lines.map((l) => l.product_id)) / 100) / 100) * 100; }
+  total += extra;
   const W = lines.reduce((s, l) => s + l.w, 0); let left = total;
   lines.forEach((l, i) => { l.price = i === lines.length - 1 ? left : Math.round(total * l.w / W); left -= l.price; });
   return { total, lines };
