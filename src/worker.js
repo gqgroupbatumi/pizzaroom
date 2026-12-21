@@ -5356,10 +5356,14 @@ const PIZZA_FAQ = {
   ka: [['რა ღირს პიცა „%N%“?', 'პიცა „%N%“ (%S%) — %P% ₾ საიტზე და Batumi Mall-ში.'], ['შეიძლება „%N%“-ის მიტანა სახლში?', 'დიახ, ბათუმში მიტანა — %CITY% ₾, აეროპორტის რაიონში — %AIR% ₾, დრო — %T% წუთი.%FREE% შეკვეთა საიტზე ან +995 514 88 88 00.'], ['შეიძლება თვითონ წავიღო?', 'დიახ, უფასოდ — Batumi Mall, ზურაბ გორგილაძის ქ. 88, ყოველდღე 11:00–23:00. პიცა ცხვება შეკვეთისთანავე.']],
   ru: [['Сколько стоит пицца «%N%»?', 'Пицца «%N%» (%S%) — %P% ₾ на сайте и в Batumi Mall.'], ['Можно заказать «%N%» с доставкой?', 'Да, доставка по Батуми — %CITY% ₾, район аэропорта — %AIR% ₾, время — %T% минут.%FREE% Заказ на сайте или по телефону +995 514 88 88 00.'], ['Можно забрать самому?', 'Да, бесплатно — Batumi Mall, ул. Зураба Горгиладзе, 88, ежедневно 11:00–23:00. Пиццу готовим сразу после заказа.']],
   en: [['How much is the %N% pizza?', '%N% pizza (%S%) costs %P% GEL on the website and at Batumi Mall.'], ['Can I get %N% delivered?', 'Yes — delivery in Batumi is %CITY% GEL, airport area %AIR% GEL, in %T% minutes.%FREE% Order online or call +995 514 88 88 00.'], ['Can I pick it up myself?', 'Yes, free — Batumi Mall, 88 Zurab Gorgiladze St, daily 11:00–23:00. Every pizza is baked right after you order.']] };
+/* старые адреса страниц пицц (до переименования) → код пиццы */
+const PIZZA_SLUG_ALIAS = { 'pepperoni-chorizo': 'chorizo', 'spanish-chorizo': 'chorizo', 'pepperoni-diablo': 'diablo', 'pepperoni-grill': 'pepgrill' };
 async function seoPizza(env, l, slug) {
   const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]); const T = SEO_T[l];
   let p = cat.pizzas.find((x) => slugOf(x) === slug);
-  if (!p) { const byId = cat.pizzas.find((x) => x.id === slug); if (byId) return Response.redirect(`${SITE}${LP[l]}/pizza/${slugOf(byId)}`, 301); return null; }
+  if (!p) { const byId = cat.pizzas.find((x) => x.id === slug || x.id === PIZZA_SLUG_ALIAS[slug]); if (byId) return Response.redirect(`${SITE}${LP[l]}/pizza/${slugOf(byId)}`, 301);
+    /* пицца переименована или снята с меню — не 404 (Google видел старый адрес), а 301 в меню */
+    return Response.redirect(`${SITE}${LP[l]}/menu`, 301); }
   const n = NM(p, l), d = DS(p, l), pr = gelS(p.price_tetri), path = `/pizza/${slugOf(p)}`, img = photoOf(p);
   const others = cat.pizzas.filter((x) => x.id !== p.id).map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('');
   const ld = [{ '@context': 'https://schema.org', '@type': 'Product', name: n, description: d, image: SITE + img, brand: { '@type': 'Brand', name: 'Pizza Room' }, category: 'Pizza',
