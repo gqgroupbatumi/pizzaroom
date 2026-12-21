@@ -331,6 +331,12 @@ r = await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-COMBO' }
   const sumW = (wc.data.items || []).reduce((a, i) => a + i.unit_price_tetri * i.qty, 0);
   ok(wc.status === 200 && (wc.data.items || []).length === 4 && sumW > 0 && sumW % 100 === 0, 'Wolt/Glovo: комбо пробивается по ценам платформы со скидкой за пиццы, целые лари', [wc.status, sumW, wc.data.error]);
   await api('POST', `/api/orders/${wid}/cancel`, { reason: 'тест' }, cashier2); }
+{ const cb = (await api('GET', '/api/combos', null, manager)).data; const all = (cb.combos || cb || []); const fire = all.find((c) => c.id === 'evening');
+  if (fire) { for (const ch of ['wolt', 'glovo']) { const o = (await api('POST', '/api/orders', { channel: ch, external_id: ch + '-FIRE' }, cashier2)).data;
+      const r2 = await api('POST', `/api/orders/${o.id}/combo`, { combo_id: 'evening', picks: fire.slots.map((sl) => (sl.options ? sl.options[0].id : sl.ids[0])) }, cashier2);
+      ok(r2.status === 200 && r2.data.total_tetri === 9200, `${ch}: комбо «Футбол» — клиент платит ровно 92 ₾ после скидки платформы`, [r2.status, r2.data.total_tetri, r2.data.subtotal_tetri, r2.data.platform_discount_tetri, r2.data.error]);
+      await api('POST', `/api/orders/${o.id}/cancel`, { reason: 'тест' }, cashier2); } }
+  else ok(false, 'нет комбо evening в тестовой базе', all.map((c) => c.id)); }
 ok((await api('POST', '/api/combos', { name_ru: 'Даром', price_tetri: 1000, slots: [{ ru: 'Пицца', ids: ['marg'] }, { ru: 'Пицца', ids: ['marg'] }] }, manager)).data.error === 'low_margin', 'комбо в минус сохранить нельзя');
 ok((await api('POST', '/api/combos', { name_ru: 'Тест', price_tetri: 9000, slots: [{ ru: 'Пицца', cat: 'pizza' }, { ru: 'Пицца', cat: 'pizza' }] }, cashier2)).status === 403, 'кассир не меняет комбо');
 ok((await api('POST', '/api/combos', { name_ru: 'Выбор', price_tetri: 9000, slots: [{ ru: 'Пицца', cat: 'pizza' }, { ru: 'Пицца', ids: ['marg'] }] }, manager)).data.error === 'combo_fixed', 'новое комбо — только конкретные позиции, без «на выбор»');

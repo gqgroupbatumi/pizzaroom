@@ -3135,7 +3135,9 @@ async function loadCombo(env, id, onlyActive = true) {
   c.slots = JSON.parse(c.slots || '[]'); return c;
 }
 // Разбить цену комбо по позициям пропорционально обычным ценам: склад, кухня и отчёты видят настоящие пиццы
-async function comboLines(env, combo, picks, channel) {
+// Итоговые цены комбо в Wolt/Glovo (владелец 21.12): уже после постоянной скидки −20% — сколько платит клиент
+const PLAT_COMBO_FINAL = { fire: 6140, kids: 9340, sunday: 9660, meat2: 9860, evening: 9200, 'party-classic': 14610, 'party-office': 22000 };
+async function comboLines(env, combo, picks, channel, platBp = 0) {
   // Wolt/Glovo (решение владельца 21.12): комбо можно, цена — по ценам этой платформы с той же скидкой за количество пицц
   const PLATC = channel === 'wolt' || channel === 'glovo';
   if (!COMBO_CHANNELS.includes(channel) && !PLATC) fail(409, 'combo_channel', 'Комбо — только в зале, на сайте, при своей доставке и в Wolt/Glovo');
@@ -3145,10 +3147,20 @@ async function comboLines(env, combo, picks, channel) {
     const opt = (await comboOptions(env, combo.slots[k])).find((o) => o.id === picks[k]);
     if (!opt) fail(400, 'combo_pick', 'Эта позиция не входит в комбо');
     if (!opt.in_stock) fail(409, 'stopped', 'Позиция в стоп-листе');
-    extra += opt.extra; const w = PLATC ? await priceFor(env, opt.id, channel) : ((costs[opt.id] && costs[opt.id].base) || 1);
+    extra += opt.extra; const base = (costs[opt.id] && costs[opt.id].base) || 1; const w = PLATC ? await priceFor(env, opt.id, channel).catch((e) => { if (e && e.code === 'stopped') throw e; return base; }) : base;
     lines.push({ product_id: opt.id, w: w || 1 });
   }
-  if (PLATC) { const L = lines.reduce((a, l) => a + l.w, 0); total = Math.round(L * (1 - comboPct(lines.map((l) => l.product_id)) / 100) / 100) * 100; }
+  if (PLATC) {
+    const F = PLAT_COMBO_FINAL[combo.id];
+    if (F != null) { // напитки — по цене платформы (на них скидки нет), пиццы — так, чтобы после −20% вышла ровно цена владельца
+      const bp = Number(platBp) || 0; const D = lines.filter((l) => !PIZZA_IDS.has(l.product_id)).reduce((a, l) => a + l.w, 0);
+      const pz = lines.filter((l) => PIZZA_IDS.has(l.product_id)); const need = F + extra - D;
+      let P = Math.round(need / (1 - bp / 10000)); for (const d of [0, 1, -1, 2, -2]) if (P + d - Math.round((P + d) * bp / 10000) === need) { P += d; break; }
+      if (pz.length && need > 0) { const W = pz.reduce((a, l) => a + l.w, 0); let left = P; pz.forEach((l, i) => { l.price = i === pz.length - 1 ? left : Math.round(P * l.w / W); left -= l.price; });
+        lines.filter((l) => !PIZZA_IDS.has(l.product_id)).forEach((l) => { l.price = l.w; }); return { total: P + D, lines }; }
+    }
+    const L = lines.reduce((a, l) => a + l.w, 0); total = Math.round(L * (1 - comboPct(lines.map((l) => l.product_id)) / 100) / 100) * 100;
+  }
   total += extra;
   const W = lines.reduce((s, l) => s + l.w, 0); let left = total;
   lines.forEach((l, i) => { l.price = i === lines.length - 1 ? left : Math.round(total * l.w / W); left -= l.price; });
@@ -3312,7 +3324,7 @@ on('GET', '/api/public/combos', null, async ({ env }) => publicCombos(env));
 on('GET', '/api/combos', 'menu.read', async ({ env, me }) => {
   const rows = await db(env).all('SELECT * FROM combos ORDER BY sort, id'); const min = await comboMinMargin(env);
   await Promise.all(rows.map(async (r) => { // все комбо параллельно, а не по очереди
-    r.slots = JSON.parse(r.slots || '[]');
+    r.slots = JSON.parse(r.slots || '[]'); r.plat_final_tetri = PLAT_COMBO_FINAL[r.id] ?? null;
     await Promise.all(r.slots.map(async (s) => { s.options = (await comboOptions(env, s)).map((o) => ({ id: o.id, name_ru: o.name_ru, name_ka: o.name_ka, extra: o.extra, in_stock: o.in_stock })); }));
     if (can(me, 'menu.edit')) r.margin = await comboMargin(env, r);
   }));
@@ -3342,7 +3354,7 @@ on('POST', '/api/combos', 'menu.edit', async ({ env, me, body }) => {
 // Касса: добавить комбо в заказ
 on('POST', '/api/orders/:id/combo', 'order.edit', async ({ env, me, params, body }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
-  const combo = await loadCombo(env, body.combo_id); const q = await comboLines(env, combo, body.picks, o.channel);
+  const combo = await loadCombo(env, body.combo_id); const q = await comboLines(env, combo, body.picks, o.channel, o.platform_disc_bp);
   const n = (await db(env).one('SELECT COALESCE(MAX(combo_n),0) + 1 AS n FROM order_items WHERE order_id = ?', o.id)).n;
   await db(env).batch(q.lines.map((l) => db(env).stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by, combo_id, combo_n) VALUES (?,?,1,?,?,?,?)', o.id, l.product_id, l.price, me.id, combo.id, n)));
   await audit(env, me.id, 'order.add_combo', 'order', o.id, { combo: combo.id, picks: body.picks, total: q.total });
