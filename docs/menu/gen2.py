@@ -56,6 +56,8 @@ body{width:1240px;height:1754px;overflow:hidden;font-family:Montserrat,'Noto San
 .ban{margin:4px 0 2px;display:flex;gap:12px}.ban div{flex:1;background:rgba(255,195,43,.12);border:1px solid rgba(255,195,43,.35);border-radius:16px;padding:11px 14px;font-size:16px;font-weight:700;text-align:center;line-height:1.35}
 .ban b{display:block;color:#FFC32B;font-size:19px}
 .sp{flex:1}
+.qrc{flex-direction:column;align-items:center;justify-content:center;text-align:center;border:2px solid #FFC32B}.qrc img{width:230px;height:230px;background:#fff;border-radius:16px;padding:10px;margin-bottom:14px}.qrc b{display:block;font-size:26px;font-weight:900;color:#FFC32B;line-height:1.25}.qrc span{display:block;font-size:32px;font-weight:900;color:#fff;margin-top:8px}.qrc i{display:block;font-style:normal;font-size:16px;color:#E8DCC6;margin-top:6px}
+.qr{margin-top:16px;display:flex;align-items:center;gap:26px;background:rgba(20,12,7,.7);border:2px solid #FFC32B;border-radius:22px;padding:18px 24px}.qr img{width:170px;height:170px;background:#fff;border-radius:14px;padding:8px}.qr b{display:block;font-size:30px;font-weight:900;color:#FFC32B;line-height:1.25}.qr span{display:block;font-size:34px;font-weight:900;color:#fff;margin-top:6px}.qr i{display:block;font-style:normal;font-size:16px;color:#E8DCC6;margin-top:6px}
 .dp{width:var(--ph,176px);flex:none;display:flex;gap:6px}.dp div{flex:1;border-radius:16px;background:center/cover;box-shadow:0 8px 22px rgba(0,0,0,.5)}
 .dl p{display:flex;justify-content:space-between;gap:8px;font-size:16px;font-weight:700;padding:7px 0;border-bottom:1px dashed rgba(255,195,43,.3)}.dl b{color:#FFC32B;white-space:nowrap}
 .ft{background:#FFC32B;color:#2A1D13;border-radius:20px;padding:16px 24px;font-size:21px;font-weight:800;text-align:center;line-height:1.5;margin-top:16px}'''
@@ -72,7 +74,9 @@ def page(n, body, vars=''):
 DRINKS = """<div class="c dr"><div class="dp"><div style="background-image:url(drink-cola-d2-600.webp)"></div><div style="background-image:url(drink-icetea_peach-d2-600.webp)"></div></div><div class="t"><div class="ka nm">სასმელები</div><div class="nm2">Напитки · Drinks</div>
 <div class="dl"><p>Coca-Cola · Zero · Fanta · Sprite<b>3,70 ₾</b></p><p>Fuse Tea<b>4,20 ₾</b></p><p>Laimon Fresh<b>4,60 ₾</b></p><p>Квас «Лидский»<b>4,50 ₾</b></p><p>Вода · Бахмаро<b>2,40 ₾</b></p></div></div></div>"""
 page(1, BAN + sec('classic') + sec('meat', tile('50 ₾+', 'მიტანა უფასოდ', 'бесплатная доставка · free delivery')))
-page(2, sec('cream', DRINKS) + sec('sea'), '--ch:380px;--ph:240px;--df:16px;--nf:27px')
+QR = """<div class="qr"><img src="qr_site.png"><div><b class="ka">შეუკვეთეთ ონლაინ</b><b>Закажите онлайн · Order online</b><span>pizzaroom.ge</span><i>Наведите камеру телефона на QR-код · Scan with your phone camera</i></div></div>"""
+QRC = """<div class="c qrc"><img src="qr_site.png"><b class="ka">შეუკვეთეთ ონლაინ</b><b>Закажите онлайн<br>Order online</b><span>pizzaroom.ge</span><i>Наведите камеру на QR-код</i></div>"""
+page(2, '<div class="sh"><span class="ka">თეთრი სოუსით და თევზით</span> · Белый соус и рыба · Creamy &amp; seafood</div><div class="g">' + ''.join(card(i) for i in ['ranch','five','carb','tuna','salmon']) + QRC + '</div>', '--ch:420px;--ph:290px;--df:17px;--nf:28px')
 CB = [('prem2-k5', '№1 Премиум', 'პრემიუმი', '5 сыров + С лососем + Coca-Cola + Fuse Tea', 69), ('fire-k4', '№2 Чили', 'ჩილი', 'Пепперони халапеньо + Чоризо + 2 Coca-Cola', 60),
       ('kids-k5', '№3 Детский', 'საბავშვო', 'Маргарита + Гавайская + Чоризо + Cappy ×2 + Fuse Tea', 90), ('sunday-k4', '№4 Семейный', 'საოჯახო', 'Маргарита + Карбонара + 5 сыров + 2 Coca-Cola + Fuse Tea', 93),
       ('meat2-k4', '№5 Мясной', 'ხორციანი', 'Барбекю с беконом + Пицца-бургер + Курица барбекю + 2 Coca-Cola + Fuse Tea', 95), ('evening-k4', '№6 Футбол', 'ფეხბურთი', 'Пепперони + Пепперони гриль + Цыплёнок ранч + 3 Coca-Cola', 88),
