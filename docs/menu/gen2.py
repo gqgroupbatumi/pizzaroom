@@ -56,6 +56,8 @@ body{width:1240px;height:1754px;overflow:hidden;font-family:Montserrat,'Noto San
 .ban{margin:4px 0 2px;display:flex;gap:12px}.ban div{flex:1;background:rgba(255,195,43,.12);border:1px solid rgba(255,195,43,.35);border-radius:16px;padding:11px 14px;font-size:16px;font-weight:700;text-align:center;line-height:1.35}
 .ban b{display:block;color:#FFC32B;font-size:19px}
 .sp{flex:1}
+.dp{width:var(--ph,176px);flex:none;display:flex;gap:6px}.dp div{flex:1;border-radius:16px;background:center/cover;box-shadow:0 8px 22px rgba(0,0,0,.5)}
+.dl p{display:flex;justify-content:space-between;gap:8px;font-size:16px;font-weight:700;padding:7px 0;border-bottom:1px dashed rgba(255,195,43,.3)}.dl b{color:#FFC32B;white-space:nowrap}
 .ft{background:#FFC32B;color:#2A1D13;border-radius:20px;padding:16px 24px;font-size:21px;font-weight:800;text-align:center;line-height:1.5;margin-top:16px}'''
 HEAD = '''<div class="hd"><img src="logo-light.png"><h1><span class="ka">მენიუ</span> · Меню · Menu<small>ITALIAN PIZZA · BATUMI · SINCE 2017</small></h1><div class="r">+995 514 88 88 00<br>pizzaroom.ge<br>Batumi Mall, 2 этаж</div></div>'''
 FOOT = '<div class="sp"></div><div class="ft"><span class="ka">მიტანა ბათუმში 5 ₾ · 50 ₾-დან უფასოდ</span><br>Доставка по Батуми 5 ₾ · бесплатно от 50 ₾ · ежедневно 11:00–23:00</div>'
@@ -67,8 +69,10 @@ def page(n, body, vars=''):
         f'<!DOCTYPE html><html><head><meta charset="utf-8"><style>{CSS} body{{{vars}}}</style></head><body>{HEAD}{body}{FOOT}</body></html>')
 
 
+DRINKS = """<div class="c dr"><div class="dp"><div style="background-image:url(drink-cola-d2-600.webp)"></div><div style="background-image:url(drink-icetea_peach-d2-600.webp)"></div></div><div class="t"><div class="ka nm">სასმელები</div><div class="nm2">Напитки · Drinks</div>
+<div class="dl"><p>Coca-Cola · Zero · Fanta · Sprite<b>3,70 ₾</b></p><p>Fuse Tea<b>4,20 ₾</b></p><p>Laimon Fresh<b>4,60 ₾</b></p><p>Квас «Лидский»<b>4,50 ₾</b></p><p>Вода · Бахмаро<b>2,40 ₾</b></p></div></div></div>"""
 page(1, BAN + sec('classic') + sec('meat', tile('50 ₾+', 'მიტანა უფასოდ', 'бесплатная доставка · free delivery')))
-page(2, sec('cream', tile('<span class=ka style="font-size:30px">კომბო</span>от 60 ₾', 'Комбо · Combo', 'пиццы + напитки, выгоднее')) + sec('sea'), '--ch:380px;--ph:240px;--df:16px;--nf:27px')
+page(2, sec('cream', DRINKS) + sec('sea'), '--ch:380px;--ph:240px;--df:16px;--nf:27px')
 CB = [('prem2-k5', '№1 Премиум', 'პრემიუმი', '5 сыров + С лососем + Coca-Cola + Fuse Tea', 69), ('fire-k4', '№2 Чили', 'ჩილი', 'Пепперони халапеньо + Чоризо + 2 Coca-Cola', 60),
       ('kids-k5', '№3 Детский', 'საბავშვო', 'Маргарита + Гавайская + Чоризо + Cappy ×2 + Fuse Tea', 90), ('sunday-k4', '№4 Семейный', 'საოჯახო', 'Маргарита + Карбонара + 5 сыров + 2 Coca-Cola + Fuse Tea', 93),
       ('meat2-k4', '№5 Мясной', 'ხორციანი', 'Барбекю с беконом + Пицца-бургер + Курица барбекю + 2 Coca-Cola + Fuse Tea', 95), ('evening-k4', '№6 Футбол', 'ფეხბურთი', 'Пепперони + Пепперони гриль + Цыплёнок ранч + 3 Coca-Cola', 88),
