@@ -5280,7 +5280,7 @@ const SEO_SAME_AS = ['https://www.instagram.com/pizzaroom.batumi/', 'https://yan
 function restaurantLd(S, pizzas, l) {
   const info = (S && S.info) || {}; const T = seoT(l, pizzas);
   return { '@context': 'https://schema.org', '@type': 'Restaurant', '@id': SITE + '/#restaurant', name: 'Pizza Room', alternateName: ['Пицца Рум', 'პიცა რუმი', 'Pizza Room Batumi'], url: homeUrl(l),
-    description: T.desc, image: [SITE + '/img/og-1200.jpg'], logo: SITE + '/icon-v2-512.png', telephone: '+995514888800', email: 'pizzaroombatumi@gmail.com', priceRange: '₾₾', servesCuisine: ['Pizza', 'Italian'],
+    description: T.desc, image: [SITE + '/img/og-1200.jpg'], logo: SITE + '/favicon-v3-512.png', telephone: '+995514888800', email: 'pizzaroombatumi@gmail.com', priceRange: '₾₾', servesCuisine: ['Pizza', 'Italian'],
     currenciesAccepted: 'GEL', paymentAccepted: 'Cash, Credit Card', acceptsReservations: false,
     address: { '@type': 'PostalAddress', streetAddress: 'Zurab Gorgiladze St 88, Batumi Mall', addressLocality: 'Batumi', addressRegion: 'Adjara', postalCode: '6010', addressCountry: 'GE' },
     geo: { '@type': 'GeoCoordinates', latitude: 41.64326, longitude: 41.61982 }, hasMap: SEO_GMAP, sameAs: SEO_SAME_AS, areaServed: { '@type': 'City', name: 'Batumi' },
@@ -5341,7 +5341,7 @@ function seoShell(l, { title, desc, path, body, ld }) {
   return `<!DOCTYPE html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escH(title)}</title><meta name="description" content="${escH(desc)}">
 <link rel="canonical" href="${SITE}${LP[l]}${path}">${altLinks(path)}${SEO_VERIFY}<meta name="robots" content="index, follow, max-image-preview:large">
 <meta property="og:type" content="website"><meta property="og:site_name" content="Pizza Room"><meta property="og:title" content="${escH(title)}"><meta property="og:description" content="${escH(desc)}"><meta property="og:url" content="${SITE}${LP[l]}${path}"><meta property="og:image" content="${SITE}/img/og-1200.jpg"><meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/icon-v2-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon-v2.png"><meta name="theme-color" content="#2A1D13">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-v3-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-v3-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon-v3.png"><meta name="theme-color" content="#2A1D13">
 <style>body{margin:0;background:#F3E9D6;color:#2A1D13;font:16px/1.55 Inter,'Noto Sans Georgian',system-ui,sans-serif}a{color:#8A2414}main{max-width:820px;margin:0 auto;padding:14px 16px 60px}
 header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header img{height:44px}nav.bc{font-size:13px;color:#7A6450;margin:10px 0}h1{font-size:28px;line-height:1.2;margin:8px 0 12px}h2{font-size:20px;margin:26px 0 10px}
 .btn{display:inline-block;background:#F5B82E;color:#2A1D13;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:14px}.card{background:#FBF5EA;border-radius:18px;padding:14px 16px;margin:14px 0}
