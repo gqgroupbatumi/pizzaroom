@@ -3282,11 +3282,11 @@ document.addEventListener('click', (e) => {
     case 'cat': S.cat = d.c; S.q = ''; return render();
     case 'add': return addProduct(S.menu.find((p) => p.id === d.id));
     case 'cPick': S.modal.picks[Number(d.k)] = d.id; return render();
-    case 'combo': { const c = (S.combos || []).find((x) => x.id === d.id); if (!c) return; if (PLAT.includes(S.order ? S.order.channel : S.channel)) return toast('კომბო Wolt/Glovo-ზე არ იყიდება');
+    case 'combo': { const c = (S.combos || []).find((x) => x.id === d.id); if (!c) return; if ((S.order ? S.order.channel : S.channel) === 'bolt') return toast('კომბო Bolt-ზე არ იყიდება');
       S.modal = { type: 'combo', c, picks: c.slots.map((sl) => (sl.options.find((o) => o.in_stock) || sl.options[0] || {}).id) };
       return render(); /* 18.12: по нажатию — только окно с составом и ценой (кассиры смотрят состав); в чек — кнопкой «დამატება» */ }
     case 'cAdd': { const mm = S.modal; return act(async () => { S.modal = null; let fresh = null;
-      if (!S.order) { if (S.draft.length) await ensureOrder(); else { const fee = S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0; S.order = await api('POST', '/api/orders', { channel: S.channel, delivery_fee_tetri: fee }); S.orderId = S.order.id; fresh = S.order.id; } }
+      if (!S.order) { if (S.draft.length) await ensureOrder(); else { if (PLAT.includes(S.channel) && !String(S.ext || '').trim()) throw Object.assign(new Error('შეიყვანეთ ' + CH[S.channel] + '-ის შეკვეთის ნომერი'), { code: 'no_ext' }); const fee = S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0; S.order = await api('POST', '/api/orders', Object.assign({ channel: S.channel, delivery_fee_tetri: fee }, PLAT.includes(S.channel) ? { external_id: String(S.ext).trim() } : {})); S.orderId = S.order.id; fresh = S.order.id; } }
       try { S.order = await api('POST', `/api/orders/${S.order.id}/combo`, { combo_id: mm.c.id, picks: mm.picks }); }
       catch (e) { if (fresh) { await api('POST', `/api/orders/${fresh}/cancel`, { reason: 'Пустой заказ' }).catch(() => {}); S.order = null; S.orderId = null; await loadOrders().catch(() => {}); } throw e; } /* не оставлять пустой заказ на 0 ₾ */
       toast('კომბო დაემატა'); }); }
