@@ -1214,9 +1214,12 @@ console.log('\nСайт для поисковиков: страницы, ста�
       const tt = (ru.text.match(/<title>([^<]*)/) || [])[1]; ok(T && T.ru && T.ru.t.replace(/&/g, '&amp;') === tt && T.en && /near you/.test(T.en.t) && !/от 25 ₾/.test(T.ru.d) === !/от 25 ₾/.test((ru.text.match(/<meta name="description" content="([^"]*)/) || [])[1]), 'заголовки, которые ставит сайт после загрузки, совпадают с серверными (цена из базы)', [tt, T && T.ru]); }
     const ka = await h('/'); ok(ka.status === 200 && /<html lang="ka"/.test(ka.text) && /<title>პიცერია Pizza Room ბათუმში/.test(ka.text) && (ka.text.match(/application\/ld\+json/g) || []).length === 1 && /id="app"/.test(ka.text), 'грузинская главная: приложение на месте, одна разметка schema.org');
     ok((await h('/ru')).loc === 'https://pizzaroom.ge/ru/', '/ru → /ru/');
-    ok((await h('/en/')).text.includes('<title>Pizza near you in Batumi — Pizza Room'), 'английская главная /en/'); }
+    ok((await h('/en/')).text.includes('<title>Best pizza near you in Batumi — Pizza Room'), 'английская главная /en/'); }
   { const S = await (await handle(new Request('https://pizzaroom.ge/api/public/settings'), env)).json(); const D = (S.delivery || S.settings?.delivery || {}); const t = `${D.tmin || 35}–${D.tmax || 40}`;
     const d = (await g('/ru/delivery')).text, m = (await g('/en/menu')).text; ok(d.includes(t) && m.includes(t) && (t === '35–40' || !d.includes('35–40')), 'время доставки в текстах сайта = настройки админки (' + t + ')'); }
+  { const S = await (await handle(new Request('https://pizzaroom.ge/api/public/settings'), env)).json(); const D = (S.delivery || S.settings?.delivery || {}); const cz = (D.zones || []).find((z) => z.id === 'city') || {};
+    const e = (await g('/en/')).text, r = (await g('/ru/')).text; const ff = Number(D.freeFrom) || 0;
+    ok(cz.fee === 5 && ff === 50 ? e.includes('free from 50 GEL') && r.includes('от 50 ₾ — бесплатно') : !e.includes('free from 50 GEL') || ff === 50, 'цена доставки в заголовках/описаниях = настройки админки (' + cz.fee + ' / ' + ff + ')'); }
   { const tk = (await g('/terms')).text; const te = (await g('/terms?lang=en')).text; ok(tk.includes('<link rel="canonical" href="https://pizzaroom.ge/terms">') && te.includes('href="https://pizzaroom.ge/terms?lang=en"'), 'юридические страницы: canonical без дублей'); }
   ok((await g('/terms')).status === 200 && (await api('GET', '/api/public/menu')).status === 200, 'юридические страницы и API работают как раньше');
 }

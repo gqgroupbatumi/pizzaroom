@@ -5243,17 +5243,17 @@ const LP = { ka: '', ru: '/ru', en: '/en' };
 const homeUrl = (l) => SITE + (LP[l] || '') + '/';
 const slugOf = (p) => String(p.name_en || p.id).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || p.id;
 const SEO_T = {
-  ka: { title: 'პიცერია Pizza Room ბათუმში — პიცა მიტანით · Пиццерия в Батуми · Pizzeria Batumi', desc: 'Pizza Room — იტალიური პიცერია ბათუმში 2017 წლიდან: პიცა იტალიური ინგრედიენტებით, შეფასება 9,8 მიტანის სერვისებში. მიტანა 35–40 წუთში ან წაღება Batumi Mall-დან. Пиццерия в Батуми. Pizza delivery Batumi.',
+  ka: { title: 'პიცერია Pizza Room ბათუმში — პიცა მიტანით · Пиццерия в Батуми · Pizzeria Batumi', desc: 'Pizza Room — იტალიური პიცერია ბათუმში 2017 წლიდან: პიცა იტალიური ინგრედიენტებით, შეფასება 9,8 მიტანის სერვისებში. მიტანა ბათუმში 35–40 წუთში: 5 ₾, 50 ₾-დან უფასოდ, ან წაღება Batumi Mall-დან. Пиццерия в Батуми.',
     h1: 'პიცა ბათუმში — Pizza Room', lead: 'ცხელი იტალიური პიცა Batumi Mall-ში 2018 წლიდან. შეუკვეთეთ საიტზე: მიტანა ბათუმში 35–40 წუთში ან თავად წაღება Batumi Mall-დან (ზურაბ გორგილაძის ქ. 88).',
     menu: 'მენიუ და ფასები', pizzas: 'პიცები', order: 'შეკვეთა ონლაინ', all: 'მთელი მენიუ', home: 'მთავარი', del: 'მიტანა ბათუმში 35–40 წუთში', pick: 'წაღება Batumi Mall-დან', hours: 'ყოველდღე', phone: 'ტელეფონი', addr: 'მისამართი', addrv: 'ბათუმი, ზურაბ გორგილაძის ქ. 88, Batumi Mall',
     cm: 'სმ', other: 'სხვა პიცები', ptitle: (n, p) => `${n} — ${p} ₾ | პიცის მიტანა ბათუმში | Pizza Room`, pdesc: (n, d) => `${n}: ${d}. 33 სმ. მიტანა ბათუმში 35–40 წუთში ან წაღება Batumi Mall-დან. შეუკვეთეთ pizzaroom.ge-ზე.`,
     mtitle: 'მენიუ და ფასები — პიცა ბათუმში, იაფად და მიტანით | Pizza Room', mdesc: 'Pizza Room-ის მენიუ: პიცა 33 სმ, კომბო, სასმელები. ფასები ლარში, მიტანა ბათუმში 35–40 წუთში.', nf: 'გვერდი ვერ მოიძებნა', nfp: 'შესაძლოა მისამართი შეიცვალა. აი, სად შეგიძლიათ გადახვიდეთ:' },
-  ru: { title: 'Пиццерия Pizza Room в Батуми — заказать вкусную пиццу с доставкой', desc: 'Итальянская пиццерия в Батуми с 2017 года: пицца на итальянских продуктах, оценка 9,8 в службах доставки. Доставка по Батуми за 35–40 минут или самовывоз из Batumi Mall. Пицца 33 см от 25 ₾.',
+  ru: { title: 'Пиццерия Pizza Room в Батуми — пицца с доставкой, бесплатно от 50 ₾', desc: 'Итальянская пиццерия в Batumi Mall с 2017 года, оценка 9,8 в службах доставки. Пицца 33 см от 25 ₾, комбо с напитками. Доставка по Батуми за 35–40 минут: 5 ₾, от 50 ₾ — бесплатно. Ежедневно 11:00–23:00.',
     h1: 'Пицца в Батуми — Pizza Room', lead: 'Горячая итальянская пицца в Batumi Mall с 2018 года. Закажите на сайте: доставка пиццы по Батуми за 35–40 минут или самовывоз из Batumi Mall (ул. Зураба Горгиладзе, 88).',
     menu: 'Меню и цены', pizzas: 'Пиццы', order: 'Заказать онлайн', all: 'Всё меню', home: 'Главная', del: 'Доставка по Батуми за 35–40 минут', pick: 'Самовывоз из Batumi Mall', hours: 'Ежедневно', phone: 'Телефон', addr: 'Адрес', addrv: 'Батуми, ул. Зураба Горгиладзе, 88, Batumi Mall',
     cm: 'см', other: 'Другие пиццы', ptitle: (n, p) => `Пицца ${n} — ${p} ₾ | доставка по Батуми | Pizza Room`, pdesc: (n, d) => `Пицца ${n}: ${d}. 33 см. Доставка по Батуми за 35–40 минут или самовывоз из Batumi Mall. Закажите онлайн на pizzaroom.ge.`,
     mtitle: 'Меню и цены — пицца в Батуми недорого, с доставкой | Pizza Room', mdesc: 'Меню Pizza Room: пицца 33 см, комбо, напитки. Цены в лари, доставка по Батуми за 35–40 минут, самовывоз из Batumi Mall.', nf: 'Страница не найдена', nfp: 'Возможно, адрес изменился после обновления сайта. Вот куда можно перейти:' },
-  en: { title: 'Pizza near you in Batumi — Pizza Room, delivery in 35–40 min', desc: 'Italian pizzeria in Batumi since 2017: pizza made with Italian ingredients, rated 9.8 on delivery apps. Delivery across Batumi in 35–40 minutes or pick-up at Batumi Mall. 33 cm pizza from 25 GEL.',
+  en: { title: 'Best pizza near you in Batumi — Pizza Room, free delivery 50+ GEL', desc: 'Italian pizzeria at Batumi Mall since 2017, rated 9.8 on delivery apps. 33 cm pizza from 25 GEL and combos with drinks. Delivery across Batumi in 35–40 min: 5 GEL, free from 50 GEL. Daily 11:00–23:00.',
     h1: 'Pizza in Batumi — Pizza Room', lead: 'Hot Italian pizza at Batumi Mall since 2018. Order online: pizza delivery across Batumi in 35–40 minutes or pick-up at Batumi Mall (88 Zurab Gorgiladze St).',
     menu: 'Menu and prices', pizzas: 'Pizzas', order: 'Order online', all: 'Full menu', home: 'Home', del: 'Delivery across Batumi in 35–40 min', pick: 'Pick-up at Batumi Mall', hours: 'Daily', phone: 'Phone', addr: 'Address', addrv: 'Batumi, 88 Zurab Gorgiladze St, Batumi Mall',
     cm: 'cm', other: 'Other pizzas', ptitle: (n, p) => `${n} pizza — ${p} GEL | delivery in Batumi | Pizza Room`, pdesc: (n, d) => `${n} pizza: ${d}. 33 cm. Delivery across Batumi in 35–40 minutes or pick-up at Batumi Mall. Order online at pizzaroom.ge.`,
@@ -5630,8 +5630,19 @@ async function seoRoute(request, env, url) {
   const res = await seoRoute0(request, env, url);
   if (!res || res.status !== 200 || !/text\/html/.test(res.headers.get('content-type') || '')) return res;
   let D = {}; try { D = ((await getSettings(env)) || {}).delivery || {}; } catch (e) { return res; }
-  const t = `${D.tmin || 35}–${D.tmax || 40}`; if (t === '35–40') return res;
-  const html = (await res.text()).split('35–40').join(t);
+  const t = `${D.tmin || 35}–${D.tmax || 40}`;
+  // цена доставки и «бесплатно от» в заголовках/описаниях — тоже из админки (тексты написаны под 5 ₾ / 50 ₾)
+  const cz = (D.zones || []).find((z) => z.id === 'city') || {}; const fee = Number(cz.fee); const ff = Number(D.freeFrom) || 0;
+  const feeOk = fee === 5 && ff === 50;
+  if (t === '35–40' && feeOk) return res;
+  let html = (await res.text()).split('35–40').join(t);
+  if (!feeOk) { const fs = Number.isFinite(fee) && fee >= 0 ? String(fee) : '';
+    const R = [[' — пицца с доставкой, бесплатно от 50 ₾', ff ? ` — пицца с доставкой, бесплатно от ${ff} ₾` : ' — пицца с доставкой'],
+      [', free delivery 50+ GEL', ff ? `, free delivery ${ff}+ GEL` : ', pizza delivery'],
+      [': 5 ₾, от 50 ₾ — бесплатно', fs ? `: ${fs} ₾${ff ? `, от ${ff} ₾ — бесплатно` : ''}` : ''],
+      [': 5 GEL, free from 50 GEL', fs ? `: ${fs} GEL${ff ? `, free from ${ff} GEL` : ''}` : ''],
+      [': 5 ₾, 50 ₾-დან უფასოდ', fs ? `: ${fs} ₾${ff ? `, ${ff} ₾-დან უფასოდ` : ''}` : '']];
+    for (const [x, y] of R) html = html.split(x).join(y); }
   const h = new Headers(res.headers); h.delete('content-length'); h.delete('etag');
   return new Response(html, { status: res.status, headers: h });
 }
