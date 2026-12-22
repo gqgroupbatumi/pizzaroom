@@ -1345,9 +1345,9 @@ function viewProducts(kind) {
   <div class="kpis">${aKpi(L('Продано, шт', 'გაყიდულია, ც'), T.qty, cmp(T.qty, TP.qty), kind === 'pizza' && T.combo ? L('из них в комбо', 'მათ შორის კომბოში') + ' ' + T.combo : '')}${aKpi(L('Выручка', 'შემოსავალი'), money(T.rev), cmp(T.rev, TP.rev))}
     ${aKpi(L('Прибыль после продуктов и комиссий', 'მოგება პროდუქტებისა და საკომისიოს შემდეგ'), money(T.profit), cmp(T.profit, TP.profit))}${aKpi(L('В среднем с одной', 'საშუალოდ ერთზე'), money(T.qty ? Math.round(T.profit / T.qty) : 0))}</div>
   ${xSum(L('Итоги', 'შედეგები'), [[L('Период', 'პერიოდი'), fmtD(S.A.f) + ' — ' + fmtD(S.A.t)], [L('Продано, шт', 'გაყიდულია, ც'), T.qty], [L('Выручка', 'შემოსავალი'), money(T.rev)], [L('Прибыль', 'მოგება'), money(T.profit)]])}
-  ${prodShow(rows, T, kind)}${abcCard(rows)}
-  ${says}${rows.length ? `<details class="card"><summary style="cursor:pointer;font-weight:800">📋 ${L('Подробная таблица: прибыль, маржа, Wolt/Glovo', 'დეტალური ცხრილი')}</summary>${tbl(rows, kind === 'pizza' ? L('Рейтинг пицц: от самой продаваемой', 'პიცების რეიტინგი') : L('Рейтинг напитков', 'სასმელების რეიტინგი'))}</details>` : ''}${monthly}${combos}
-  ${kind === 'pizza' ? menuMatrix(rows) : ''}${tariffCard(sel, title)}${others.length ? tbl(others, L('Остальное меню (соусы, десерты и т.п.)', 'დანარჩენი მენიუ')) : ''}
+  ${prodShow(rows, T, kind)}
+  ${rows.length ? `<details class="card"><summary style="cursor:pointer;font-weight:800">📋 ${L('Подробная таблица: прибыль, маржа, Wolt/Glovo', 'დეტალური ცხრილი')}</summary>${tbl(rows, kind === 'pizza' ? L('Рейтинг пицц: от самой продаваемой', 'პიცების რეიტინგი') : L('Рейтинг напитков', 'სასმელების რეიტინგი'))}</details>` : ''}${monthly}${combos}
+  ${tariffCard(sel, title)}${others.length ? tbl(others, L('Остальное меню (соусы, десерты и т.п.)', 'დანარჩენი მენიუ')) : ''}
   <p class="mut" style="font-size:12px">${L('Прибыль = выручка − комиссия Wolt/Glovo − продукты по рецепту. Зарплаты и аренда — во вкладке «Прибыль».', 'მოგება = შემოსავალი − Wolt/Glovo საკომისიო − პროდუქტები რეცეპტით. ხელფასები და იჯარა — ჩანართში „მოგება“.')}</p>`;
 }
 /* 📅 Дни недели и часы: когда работаем хорошо, когда плохо — и скидка в слабый день */
