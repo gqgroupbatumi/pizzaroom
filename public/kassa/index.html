@@ -1638,7 +1638,7 @@ function viewReviews() {
   const sum = (t, src, f = 'n') => (st.hits || []).filter((h) => (!t || h.target === t) && (!src || h.src === src)).reduce((a, h) => a + (Number(h[f]) || 0), 0);
   const now = Date.now(); const ago = (t) => Math.floor((now - Date.parse(String(t).replace(' ', 'T') + 'Z')) / 864e5);
   const recent = (S.A.cust || []).filter((c) => c.paid_orders > 0 && ago(c.last_at) <= 14).slice(0, 60);
-  const X = S.A.rvX; const q = (S.A.rvQ || '').toLowerCase(); const list = recent.filter((c) => !q || (c.phone + ' ' + (c.name || '')).toLowerCase().includes(q));
+  if (!S.A.rvX) { S.A.rvX = { phone: '', name: '', lang: 'ka', file: null }; rvPrep(); } const X = S.A.rvX; const q = (S.A.rvQ || '').toLowerCase(); const list = recent.filter((c) => !q || (c.phone + ' ' + (c.name || '')).toLowerCase().includes(q));
   const box = X ? `<div class="card" id="rvBox" style="border:2px solid var(--gold,#FFC32B)"><h3 style="margin-top:0">⭐ ${L('Отзыв', 'შეფასება')}${X.name ? ' — ' + esc(X.name) : ''}${X.phone ? ' · ' + esc(X.phone) : ''}</h3>
     <div class="row wrap" style="gap:8px;margin-bottom:10px">${Object.entries(RVS).map(([k, v]) => `<button class="b sm ${k === X.lang ? 'by' : 'bw'}" data-a="rvL" data-l="${k}">${v}</button>`).join('')}</div>
     <button class="b by" style="width:100%;min-height:54px;font-size:16px" data-a="rvPdfGo">📄 ${L('Отправить PDF «Спасибо» в WhatsApp', 'PDF „მადლობა“ WhatsApp-ში')}</button>
@@ -1647,16 +1647,13 @@ function viewReviews() {
   return `<div class="row wrap" style="justify-content:space-between;gap:10px;align-items:center"><h1 style="margin-right:auto">⭐ ${L('Отзывы', 'შეფასებები')}</h1>
     <a class="b bw sm" style="text-decoration:none" href="https://www.google.com/maps/search/?api=1&query=Pizza+Room+Batumi&query_place_id=ChIJC_0skNKHZ0ARK-LIGrZubc4" target="_blank" rel="noopener">${L('Наш Google', 'ჩვენი Google')}</a><a class="b bw sm" style="text-decoration:none" href="https://yandex.ru/maps/org/pizza_room/164093774434/reviews/" target="_blank" rel="noopener">${L('Наш Яндекс', 'ჩვენი Yandex')}</a></div>
   <div class="kpis"><div class="kpi"><span>${L('Нажали «Google» (30 дней)', 'დააჭირეს „Google“ (30 დღე)')}</span><b>${sum('google', null, 'n30')}</b></div><div class="kpi"><span>${L('Нажали «Яндекс» (30 дней)', 'დააჭირეს „Yandex“ (30 დღე)')}</span><b>${sum('yandex', null, 'n30')}</b></div>
-    <div class="kpi"><span>${L('Из них: QR на чеке / PDF / WhatsApp', 'მათ შორის: QR ჩეკზე / PDF / WhatsApp')}</span><b>${sum(null, 'qr', 'n30')} / ${sum(null, 'pdf', 'n30')} / ${sum(null, 'wa', 'n30')}</b></div><div class="kpi"><span>${L('Попросили отзыв', 'შეფასება ვთხოვეთ')}</span><b>${(st.asked || []).length}</b></div></div>
-  ${box}
-  <div class="card"><h3 style="margin-top:0">⭐ ${L('Попросить отзыв у любого клиента', 'შეფასების თხოვნა ნებისმიერ კლიენტს')}</h3>
-    <div class="row wrap" style="gap:8px"><input class="f" id="rvPh" inputmode="tel" placeholder="${L('Телефон', 'ტელეფონი')}" style="flex:1 1 160px"><input class="f" id="rvNm" placeholder="${L('Имя (не обязательно)', 'სახელი (არასავალდებულო)')}" style="flex:1 1 160px"><button class="b by" data-a="rvNew">⭐ ${L('Попросить отзыв', 'შეფასების თხოვნა')}</button></div>
-    <div class="mut" style="font-size:12px;margin-top:8px">${L('Просите вежливо, 5–10 человек в день. Нельзя давать скидку или подарок за отзыв и просить «только 5 звёзд» — Google и Яндекс удаляют такие отзывы.', 'სთხოვეთ თავაზიანად, დღეში 5–10 ადამიანს. შეფასებისთვის ფასდაკლება ან საჩუქარი არ შეიძლება — Google და Yandex ასეთ შეფასებებს შლის.')}</div></div>
-  <div class="card"><h3 style="margin-top:0">🍕 ${L('Клиенты за последние 14 дней', 'კლიენტები ბოლო 14 დღეში')} · ${recent.length}</h3>
-    <input class="f" id="rvQ" placeholder="${L('Поиск: телефон или имя', 'ძებნა: ტელეფონი ან სახელი')}" value="${esc(S.A.rvQ || '')}" style="margin-bottom:8px">
-    ${list.length ? `<div style="overflow-x:auto"><table><tr><th>${L('Клиент', 'კლიენტი')}</th><th>${L('Последний заказ', 'ბოლო შეკვეთა')}</th><th>${L('Статус', 'სტატუსი')}</th><th></th></tr>${list.map((c) => { const at = askedAt[rvWaNum(c.phone)];
-      return `<tr><td><b>${esc(c.name || '—')}</b><div class="mut" style="font-size:12px">${esc(c.phone)}</div></td><td>${esc(tbTime(c.last_at))}</td><td>${at ? `<span class="mut" style="font-size:12px">✓ ${L('попросили', 'ვთხოვეთ')} ${esc(tbTime(at))}</span>` : ''}</td>
-      <td><button class="b ${at ? 'bw' : 'by'} sm" data-a="rvAsk" data-ph="${esc(c.phone)}" data-nm="${esc(c.name || '')}">⭐ ${at ? L('Ещё раз', 'ხელახლა') : L('Попросить', 'თხოვნა')}</button></td></tr>`; }).join('')}</table></div>` : `<span class="mut">${L('Пока нет клиентов с телефоном за 14 дней', 'ბოლო 14 დღეში ტელეფონით კლიენტები ჯერ არ არის')}</span>`}</div>`;
+    <div class="kpi"><span>${L('Из них: QR на чеке / PDF / WhatsApp', 'მათ შორის: QR ჩეკზე / PDF / WhatsApp')}</span><b>${sum(null, 'qr', 'n30')} / ${sum(null, 'pdf', 'n30')} / ${sum(null, 'wa', 'n30')}</b></div><div class="kpi" style="display:none"><span>${L('Попросили отзыв', 'შეფასება ვთხოვეთ')}</span><b>${(st.asked || []).length}</b></div></div>
+  <div class="card" style="border:2px solid var(--gold,#FFC32B)"><h3 style="margin-top:0">⭐ ${L('Попросить отзыв', 'შეფასების თხოვნა')}</h3>
+    <div class="mut" style="font-size:13px;margin-bottom:8px">${L('Выберите язык и нажмите «Отправить» — откроется WhatsApp, там выберите клиента из контактов. В PDF кнопки Google и Яндекс: клиент нажимает и сразу попадает на форму отзыва.', 'აირჩიეთ ენა და დააჭირეთ „გაგზავნას“ — გაიხსნება WhatsApp, აირჩიეთ კლიენტი კონტაქტებიდან.')}</div>
+    <div class="row wrap" style="gap:8px;margin-bottom:10px">${Object.entries(RVS).map(([k, v]) => `<button class="b ${k === X.lang ? 'by' : 'bw'}" style="flex:1 1 120px" data-a="rvL" data-l="${k}">${v}</button>`).join('')}</div>
+    <button class="b bd" style="width:100%;min-height:58px;font-size:17px" data-a="rvPdfGo">📲 ${L('Отправить в WhatsApp', 'WhatsApp-ში გაგზავნა')}</button>
+    <button class="b bw" style="width:100%;margin-top:8px" data-a="rvSee">👁 ${L('Посмотреть PDF', 'PDF-ის ნახვა')}</button>
+    <div class="mut" style="font-size:12px;margin-top:8px">${L('Просите вежливо. Нельзя давать скидку или подарок за отзыв и просить «только 5 звёзд» — Google и Яндекс удаляют такие отзывы.', 'შეფასებისთვის ფასდაკლებას ან საჩუქარს ნუ მისცემთ — Google და Яндекс ასეთ შეფასებებს შლის.')}</div></div>`;
 }
 /* ───── Меню для отзывов: табличка A6 с QR на отзыв в Google и Яндексе — на 3 языках (касса, столы, пакеты доставки) ───── */
 const RV_TX = {
