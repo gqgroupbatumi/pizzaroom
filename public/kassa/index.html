@@ -3109,12 +3109,10 @@ function viewDash() {
   const byD = Object.fromEntries(R.map((x) => [x.d, x])); const MS = S.alang === 'ka' ? ['იან', 'თებ', 'მარ', 'აპრ', 'მაი', 'ივნ', 'ივლ', 'აგვ', 'სექ', 'ოქტ', 'ნოე', 'დეკ'] : ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   const line = lineChart([{ n: L('Продажи', 'გაყიდვები'), c: '#2a78d6', v: days.map((d) => (byD[d] || {}).rev || 0) }], days.map((d) => +d.slice(8) + ' ' + MS[+d.slice(5, 7) - 1]), money, (v) => Math.round(v / 100));
   return `${head}<div class="mut" style="font-size:13px;margin:-4px 0 8px">${today ? fmtD(X.t) + ' · ' + L('сейчас', 'ახლა') + ' ' + X.now : fmtD(X.f) + ' — ' + fmtD(X.t)}</div>
-  ${fGrid(cards)}
-  ${alerts.length ? `<div class="card"><h3 style="margin:0 0 6px">🔔 ${L('Обратите внимание', 'ყურადღება')}</h3>${alerts.join('')}</div>` : `<div class="card" style="color:var(--green);font-weight:800">✅ ${L('Тревог нет: недостач, просрочек и резких падений не видно', 'პრობლემები არ არის')}</div>`}
-  ${S.A.dPM ? goalCard(Object.assign({}, S.A.dPM, { to: (() => { const t = todayS(); const md = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7), 0)).getUTCDate(); return t.slice(0, 8) + String(md).padStart(2, '0'); })() }), true) : ''}
-  <div class="card"><h3 style="margin:0 0 6px">📈 ${L('Продажи за 30 дней', 'გაყიდვები 30 დღეში')}${tipI(L('Сумма чеков по дням за последние 30 дней. Подробно — Аналитика → Продажи.', 'ჩეკების ჯამი დღეების მიხედვით.'))}</h3>${line}</div>
-  <div class="row wrap noxl" style="gap:8px">${linkTo('pnl', L('Прибыль подробно', 'მოგება დეტალურად'))}${linkTo('fchan', L('Деньги по каналам', 'ფული არხებით'))}${linkTo('asales', L('Продажи по дням и часам', 'გაყიდვები დღეებით და საათებით'))}</div>
-  ${xSum(L('Главная', 'მთავარი'), [[L('Период', 'პერიოდი'), fmtD(X.f) + ' — ' + fmtD(X.t)], [L('Продажи', 'გაყიდვები'), money(F.sales)], [L('Чистая прибыль', 'წმინდა მოგება'), money(F.profit)], [L('Заказы', 'შეკვეთები'), F.orders], [L('Средний чек', 'საშუალო ჩეკი'), money(avg)], [L('Пиццы', 'პიცები'), pizzas]])}`;
+  <div class="fgrid" style="grid-template-columns:minmax(240px,420px)">${fCard(L('Выручка', 'ნავაჭრი') + (today ? ' ' + L('за сегодня', 'დღეს') : ''), money(F.sales), c('sales'), L('сумма всех чеков, после скидок', 'ყველა ჩეკის ჯამი, ფასდაკლების შემდეგ'), L('Выручка = сумма всех оплаченных чеков за период (зал, доставка, сайт, Wolt, Glovo). Скидки уже вычтены.', 'ნავაჭრი = ყველა გადახდილი ჩეკის ჯამი.'), { big: 1, go: 'asales', c: '#2a78d6' })}</div>
+  <div class="card"><h3 style="margin:0 0 6px">📈 ${L('Выручка за 30 дней', 'ნავაჭრი 30 დღეში')}${tipI(L('Сумма чеков по дням за последние 30 дней. Прибыль и расходы — в разделе Финансы.', 'ჩეკების ჯამი დღეების მიხედვით.'))}</h3>${line}</div>
+  <div class="row wrap noxl" style="gap:8px">${linkTo('pnl', L('Прибыль и цель — в Финансах', 'მოგება და მიზანი — ფინანსებში'))}${linkTo('asales', L('Продажи подробно', 'გაყიდვები დეტალურად'))}</div>
+  ${xSum(L('Главная', 'მთავარი'), [[L('Период', 'პერიოდი'), fmtD(X.f) + ' — ' + fmtD(X.t)], [L('Выручка', 'ნავაჭრი'), money(F.sales)]])}`;
 }
 
 /* 🎯 Прибыль к распределению, точка безубыточности и цель — по месяцу (прогноз по текущему темпу) */
