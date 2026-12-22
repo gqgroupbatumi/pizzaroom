@@ -3706,6 +3706,43 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
     combos, weekdays: wd, hours: hr, menu, not_sold: menu.filter((m) => !sold.has(m.id)).map((m) => m.id), cats };
 });
 
+// Финансы и аналитика: тепловая карта, время готовности/доставки, скидки по каналам, клиенты, «к этому часу вчера», расхождения по сменам
+on('GET', '/api/reports/fa', 'reports.view', async ({ env, url }) => {
+  const q = url.searchParams; const f = dateArg(q.get('from'), 'с'), t = dateArg(q.get('to'), 'по'); if (t < f) fail(400, 'bad_date', 'Конец раньше начала');
+  const D = db(env); const W = `COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ?`;
+  const DISC = `oi.qty * oi.unit_price_tetri * (10000 - CASE WHEN (SELECT px.category_id FROM products px WHERE px.id = oi.product_id) = 'pizza' THEN o.platform_disc_bp ELSE 0 END) / 10000.0 * (10000 - o.discount_bp) / 10000.0`;
+  const upD = q.get('upto_date'), upT = q.get('upto_time');
+  const [heat, times, disc, cl, shifts, upto, piz] = await Promise.all([
+    D.all(`SELECT CAST(strftime('%w', datetime(p.created_at, ${TZ})) AS INTEGER) AS d, CAST(strftime('%H', datetime(p.created_at, ${TZ})) AS INTEGER) AS h, COUNT(*) AS n, SUM(p.total_tetri) AS rev
+      FROM sales p JOIN orders o ON o.id = p.order_id WHERE ${W} GROUP BY d, h`, f, t),
+    D.all(`SELECT o.channel, COUNT(*) AS n,
+      AVG(CASE WHEN o.ready_at IS NOT NULL AND o.ready_at > o.created_at THEN (julianday(o.ready_at) - julianday(o.created_at)) * 1440 END) AS cook_min,
+      AVG(CASE WHEN o.delivered_at IS NOT NULL AND o.out_at IS NOT NULL AND o.delivered_at > o.created_at THEN (julianday(o.delivered_at) - julianday(o.created_at)) * 1440 END) AS deliv_min,
+      SUM(CASE WHEN o.delivered_at IS NOT NULL AND o.out_at IS NOT NULL THEN 1 ELSE 0 END) AS deliv_n
+      FROM sales p JOIN orders o ON o.id = p.order_id WHERE ${W} GROUP BY o.channel`, f, t).catch(() => []),
+    D.all(`SELECT o.channel, ROUND(SUM(oi.qty * oi.unit_price_tetri) - SUM(${DISC})) AS disc FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id
+      WHERE oi.qty > 0 AND ${W} GROUP BY o.channel`, f, t),
+    D.all(`WITH c AS (SELECT o.customer_phone AS ph, COUNT(*) AS n, SUM(p.total_tetri) AS rev FROM sales p JOIN orders o ON o.id = p.order_id
+        WHERE o.customer_phone IS NOT NULL AND o.customer_phone != '' AND ${W} GROUP BY o.customer_phone),
+      fst AS (SELECT o.customer_phone AS ph, MIN(date(datetime(o.created_at, ${TZ}))) AS d FROM orders o WHERE COALESCE(o.is_test, 0) = 0 AND o.customer_phone IN (SELECT ph FROM c) GROUP BY o.customer_phone)
+      SELECT c.ph, c.n, c.rev, fst.d AS first_d, (SELECT o2.customer_name FROM orders o2 WHERE o2.customer_phone = c.ph AND o2.customer_name IS NOT NULL AND o2.customer_name != '' ORDER BY o2.id DESC LIMIT 1) AS name
+      FROM c JOIN fst ON fst.ph = c.ph`, f, t),
+    D.all(`SELECT s.id, date(datetime(s.closed_at, ${TZ})) AS d, s.expected_cash_tetri AS expected, s.counted_cash_tetri AS counted, s.diff_tetri AS diff, st.name AS staff
+      FROM shifts s LEFT JOIN staff st ON st.id = s.staff_id WHERE s.closed_at IS NOT NULL AND date(datetime(s.closed_at, ${TZ})) BETWEEN ? AND ? ORDER BY s.closed_at DESC`, f, t).catch(() => []),
+    upD && /^\d{4}-\d{2}-\d{2}$/.test(upD) && /^\d{2}:\d{2}$/.test(upT || '') ? D.one(`SELECT COUNT(*) AS orders, COALESCE(SUM(p.total_tetri),0) AS rev,
+      (SELECT COALESCE(SUM(oi.qty),0) FROM order_items oi JOIN orders o2 ON o2.id = oi.order_id JOIN sales p2 ON p2.order_id = o2.id JOIN products pr ON pr.id = oi.product_id
+        WHERE pr.category_id = 'pizza' AND COALESCE(o2.is_test, 0) = 0 AND date(datetime(p2.created_at, ${TZ})) = ? AND strftime('%H:%M', datetime(p2.created_at, ${TZ})) <= ?) AS pizzas
+      FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, ${TZ})) = ? AND strftime('%H:%M', datetime(p.created_at, ${TZ})) <= ?`, upD, upT, upD, upT) : null,
+    D.one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id WHERE pr.category_id = 'pizza' AND oi.qty > 0 AND ${W}`, f, t)]);
+  const nw = cl.filter((c) => c.first_d >= f), rep = cl.filter((c) => c.first_d < f);
+  const sm = (a, k) => a.reduce((x, c) => x + (c[k] || 0), 0);
+  return { from: f, to: t, heat, times, disc, pizzas: piz.n, upto,
+    clients: { total: cl.length, new_n: nw.length, rep_n: rep.length, new_orders: sm(nw, 'n'), rep_orders: sm(rep, 'n'), new_rev: sm(nw, 'rev'), rep_rev: sm(rep, 'rev'),
+      freq: [1, 2, 3, 5].map((k, i, A) => ({ from: k, to: A[i + 1] ? A[i + 1] - 1 : null, n: cl.filter((c) => c.n >= k && (!A[i + 1] || c.n < A[i + 1])).length })),
+      top: cl.slice().sort((a, b) => b.n - a.n || b.rev - a.rev).slice(0, 8).map((c) => ({ name: c.name || '', tail: String(c.ph).slice(-4), n: c.n, rev: c.rev, is_new: c.first_d >= f })) },
+    shifts };
+});
+
 // Сотрудники: список и смена PIN
 // Владелец управляет всеми входами; администратор (менеджер) — только кассирами и поварами
 function canManage(me, role) { if (me.role === 'owner') return true; if (me.role === 'manager' && ['cashier', 'cook'].includes(role)) return true; fail(403, 'forbidden', 'Администратор может менять только кассиров и поваров'); }

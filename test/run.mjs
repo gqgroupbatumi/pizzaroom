@@ -1088,6 +1088,14 @@ console.log('\n— Онлайн-оплата картой (банк — загл
 
 { const r = await api('GET', '/api/reports/insights?from=2020-01-01&to=2100-01-01', null, manager);
   ok(r.status === 200 && Array.isArray(r.data.menu) && r.data.menu.some((m) => m.cat === 'pizza' && m.price > 0) && r.data.pnl && r.data.pnl.cur, 'аналитика маржи и финансов: меню с маржой, сравнение периодов', r.data.message); }
+{ // финансы/аналитика: тепловая карта, скидки по каналам, клиенты, «к этому часу вчера», смены — и совпадение с отчётами до тетри
+  const fr = '2020-01-01', to = '2100-01-01'; const r = await api('GET', `/api/reports/fa?from=${fr}&to=${to}&upto_date=2020-01-01&upto_time=12:00`, null, manager);
+  ok(r.status === 200 && Array.isArray(r.data.heat) && Array.isArray(r.data.disc) && r.data.clients && Array.isArray(r.data.shifts) && r.data.upto && r.data.upto.orders === 0, 'финансы/аналитика: новый отчёт (час×день, скидки, клиенты, смены)');
+  const pr = (await api('GET', `/api/reports/products?from=${fr}&to=${to}`, null, manager)).data; const pz = pr.filter((x) => x.category_id === 'pizza').reduce((a, x) => a + x.qty, 0);
+  ok(r.data.pizzas === pz, `пицц в новом отчёте столько же, сколько в отчёте по товарам (${r.data.pizzas} = ${pz})`);
+  const hs = r.data.heat.reduce((a, x) => a + x.n, 0), dl = (await api('GET', `/api/reports/daily?from=${fr}&to=${to}`, null, manager)).data.rows.reduce((a, x) => a + x.n, 0);
+  ok(hs === dl, `заказов в тепловой карте столько же, сколько в продажах по дням (${hs} = ${dl})`);
+  ok((await api('GET', '/api/reports/fa?from=2026-02-01&to=2026-01-01', null, manager)).status === 400, 'новый отчёт: конец раньше начала — ошибка'); }
 console.log('\nАналитика 2.0: каналы, оплаты, дни недели, Wolt/Glovo');
 { CLIENT_IP = '10.0.9.9'; DB.exec('DELETE FROM login_attempts'); }
 const ownX = (await api('POST', '/api/login', { pin: '8264', device: 'office-2' })).data.token;

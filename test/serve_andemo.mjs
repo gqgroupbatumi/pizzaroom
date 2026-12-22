@@ -14,7 +14,11 @@ const TRG = DB.db.prepare("SELECT name, sql FROM sqlite_master WHERE type='trigg
 DB.exec(`UPDATE orders SET channel='takeaway' WHERE id % 4 = 1; UPDATE orders SET channel='site' WHERE id % 6 = 2; UPDATE orders SET channel='wolt' WHERE id % 7 = 3; UPDATE orders SET channel='glovo' WHERE id % 13 = 5;
 UPDATE payments SET method='online' WHERE order_id IN (SELECT id FROM orders WHERE channel='site') AND order_id % 2 = 0;
 UPDATE payments SET method='platform', commission_tetri = total_tetri * 33 / 100 WHERE order_id IN (SELECT id FROM orders WHERE channel IN ('wolt','glovo'));
-UPDATE payments SET method='card' WHERE method='cash' AND order_id % 3 = 0;`);
+UPDATE payments SET method='card' WHERE method='cash' AND order_id % 3 = 0;
+UPDATE orders SET customer_phone = '+995599' || (100000 + (id * 7) % 61), customer_name = (CASE (id * 7) % 61 % 6 WHEN 0 THEN 'Нино' WHEN 1 THEN 'Георгий' WHEN 2 THEN 'Анна' WHEN 3 THEN 'Давид' WHEN 4 THEN 'Мариам' ELSE 'Лука' END) WHERE channel IN ('site','takeaway') OR id % 5 = 0;
+UPDATE orders SET ready_at = datetime(created_at, '+' || (11 + id % 9) || ' minutes');
+UPDATE orders SET out_at = datetime(created_at, '+' || (16 + id % 6) || ' minutes'), delivered_at = datetime(created_at, '+' || (31 + id % 14) || ' minutes') WHERE channel IN ('site') AND id % 2 = 0;
+UPDATE orders SET discount_bp = 1000 WHERE id % 11 = 0;`);
 for (const t of TRG) DB.exec(t.sql);
 const PAYS = {}; let N = 0; const realFetch = globalThis.fetch;
 globalThis.fetch = async (u, opt = {}) => { u = String(u);
