@@ -4883,6 +4883,14 @@ async function migrate(env) {
     if (!done) await D.batch([D.stmt(`UPDATE people SET deleted = 1, active = 0 WHERE name LIKE '%Селиванова%' OR name LIKE '%Гиорги Катамадзе%' OR name LIKE '%Giorgi Katamadze%' OR name LIKE '%გიორგი ქათამაძე%'`),
       D.stmt(`INSERT INTO settings (key, value) VALUES ('people_owners_rm1', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
+  { // 22.12.2026: директора на зарплате с 01.12.2026 — 6000 ₾ на руки каждому, подоходный и пенсия сверху (решение владельца)
+    const done = await D.one(`SELECT value FROM settings WHERE key = 'directors_6000'`);
+    if (!done) { const DIR = [['Георгий Катамадзе', "name LIKE '%Катамадзе%' OR name LIKE '%Katamadze%' OR name LIKE '%ქათამაძე%'"], ['Анна Селиванова', "name LIKE '%Селиванова%' OR name LIKE '%Selivanova%'"]]; const st = [];
+      for (const [nm, w] of DIR) { const ex = await D.one(`SELECT id FROM people WHERE ${w} ORDER BY id LIMIT 1`);
+        if (ex) st.push(D.stmt(`UPDATE people SET name = ?, position = 'Директор', pay_type = 'month', pay_amount_tetri = 600000, pay_is_net = 1, pension = 1, active = 1, deleted = 0, owner = 0, share_pool = 0, start_date = '2026-12-01' WHERE id = ?`, nm, ex.id));
+        else st.push(D.stmt(`INSERT INTO people (name, position, pay_type, pay_amount_tetri, pay_is_net, pension, active, start_date, share_pool, owner) VALUES (?, 'Директор', 'month', 600000, 1, 1, 1, '2026-12-01', 0, 0)`, nm)); }
+      st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('directors_6000', '1') ON CONFLICT(key) DO NOTHING`)); await D.batch(st); }
+  }
   { // 07.12.2026: компания сверху 2% не платит — пенсия только 2%, удерживается из зарплаты (по указанию владельца)
     const done = await D.one(`SELECT value FROM settings WHERE key = 'pension_er0'`);
     if (!done) { const t = await D.one(`SELECT value FROM settings WHERE key = 'tax'`); let v = {}; try { v = t ? JSON.parse(t.value) : {}; } catch (e) {} v.pensionEr = 0;
