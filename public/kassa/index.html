@@ -334,12 +334,12 @@ table.heat{border-collapse:separate;border-spacing:3px;font-size:12px}table.heat
 .main.fa details.card>summary{border-left:4px solid #F2B705;padding-left:10px}
 .drp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.drp label{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700;color:#7A6450}.drp input.f{width:auto;min-width:138px;height:38px;padding:0 8px;margin:0}
 .rpk{position:relative;display:inline-block}.rpb{min-height:40px}
-.rpop{position:absolute;z-index:60;top:calc(100% + 6px);left:0;background:#FFFDF8;border:1.5px solid #E3CFAE;border-radius:16px;box-shadow:0 12px 34px rgba(40,25,10,.22);padding:12px 14px;width:max-content;max-width:calc(100vw - 24px)}
+.rpshade{position:fixed;inset:0;background:rgba(30,20,10,.35);z-index:59}.rpop{position:fixed;z-index:60;top:50%;left:50%;transform:translate(-50%,-50%);max-height:calc(100vh - 24px);overflow:auto;background:#FFFDF8;border:1.5px solid #E3CFAE;border-radius:16px;box-shadow:0 12px 34px rgba(40,25,10,.22);padding:12px 14px;width:max-content;max-width:calc(100vw - 24px)}
 .rpnav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}.rpms{display:flex;gap:22px}.rpm{width:266px}.rpt{display:block;text-align:center;font-size:15px;margin:2px 0 6px}
 .rpg{display:grid;grid-template-columns:repeat(7,38px);gap:0}.rpw{font-size:11px;color:#7A6450;text-align:center;font-weight:700;padding:4px 0}
 .rpd{height:38px;border:0;background:transparent;font-weight:600;font-size:14px;cursor:pointer;border-radius:0;color:#2A1D13;font-family:inherit}.rpd:hover:not(:disabled){outline:2px solid #2A1D13;outline-offset:-3px;border-radius:8px}
 .rpd:disabled{color:#CDBFA8;cursor:default}.rpd.now{text-decoration:underline;text-underline-offset:3px}.rpd.mid{background:#FFE9B0}.rpd.st,.rpd.en{background:#2A1D13;color:#FFD58A;border-radius:8px}.rpd.st:not(.en){border-radius:8px 0 0 8px}.rpd.en{border-radius:0 8px 8px 0}.rpd.st.en{border-radius:8px}
-@media (max-width:640px){.rpms .rpm:nth-child(2){display:none}.rpop{left:-6px}.rpg{grid-template-columns:repeat(7,36px)}.rpm{width:252px}}
+@media (max-width:640px){.rpms .rpm:nth-child(2){display:none}.rpg{grid-template-columns:repeat(7,36px)}.rpm{width:252px}}
 </style>
 </head>
 <body>
@@ -2961,7 +2961,7 @@ function rangePick(sc, a, b) {
         c += `<button class="rpd${st ? ' st' : ''}${en ? ' en' : ''}${mid ? ' mid' : ''}${ds === t0 ? ' now' : ''}" data-a="rpD" data-d="${ds}" ${ds > t0 ? 'disabled' : ''}>${d}</button>`; }
       return `<div class="rpm"><b class="rpt">${MONN(m)} ${y}</b><div class="rpg">${c}</div></div>`; };
     const nx = ymAdd(R.cm, 1);
-    pop = `<div class="rpop"><div class="rpnav"><button class="b bw sm" data-a="rpM" data-n="-1">‹</button><span class="mut" style="font-size:13px">${R.a ? L('Теперь выберите дату окончания', 'ახლა აირჩიეთ დასრულების თარიღი') : L('Выберите дату начала', 'აირჩიეთ დაწყების თარიღი')}</span><button class="b bw sm" data-a="rpM" data-n="1" ${nx > t0.slice(0, 7) ? 'disabled' : ''}>›</button></div>
+    pop = `<div class="rpshade" data-a="rpX"></div><div class="rpop"><div class="rpnav"><button class="b bw sm" data-a="rpM" data-n="-1">‹</button><span class="mut" style="font-size:13px">${R.a ? L('Теперь выберите дату окончания', 'ახლა აირჩიეთ დასრულების თარიღი') : L('Выберите дату начала', 'აირჩიეთ დაწყების თარიღი')}</span><button class="b bw sm" data-a="rpM" data-n="1" ${nx > t0.slice(0, 7) ? 'disabled' : ''}>›</button></div>
       <div class="rpms">${mon(R.cm)}${nx <= t0.slice(0, 7) ? mon(nx) : ''}</div>
       <div class="row between" style="margin-top:8px;gap:8px;flex-wrap:wrap"><div class="row" style="gap:6px;flex-wrap:wrap">${[['7', L('7 дней', '7 დღე')], ['30', L('30 дней', '30 დღე')], ['m', L('Этот месяц', 'ეს თვე')], ['pm', L('Прошлый месяц', 'წინა თვე')]].map(([k, n]) => `<button class="b bw sm" data-a="rpQ" data-k="${k}">${n}</button>`).join('')}</div><button class="b bo sm" data-a="rpX">${L('Закрыть', 'დახურვა')}</button></div></div>`; }
   return `<div class="rpk"><button class="b ${a && b ? 'bd' : 'bw'} rpb" data-a="rpOpen" data-s="${sc}" data-f="${a || ''}">📅 ${esc(lab)} ▾</button>${pop}</div>`;
