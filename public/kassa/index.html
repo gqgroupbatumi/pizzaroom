@@ -1618,7 +1618,7 @@ async function rvPdfPz(name, lang) {
   const an = (x1, y1, x2, y2, u) => pdf.context.register(pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x1 * k, PH - y2 * k, x2 * k, PH - y1 * k], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(u) } }));
   pg.node.set(PDFName.of('Annots'), pdf.context.obj([an(bx, gy, bx + bw, gy + bh, RV_GO('google')), an(bx, yy, bx + bw, yy + bh, RV_GO('yandex'))]));
   pdf.setTitle(T.file);
-  return new File([await pdf.save()], (T.file + '.pdf').normalize('NFC'), { type: 'application/pdf' }); // имя на языке клиента; без длинного тире
+  return new File([await pdf.save()], 'Pizza Room ' + ({ ka: 'Shefaseba', ru: 'Otzyv', en: 'Review' }[lang] || 'Review') + '.pdf', { type: 'application/pdf' }); // имя только латиницей: WhatsApp (ПК) показывает грузинские/русские буквы в имени файла «иероглифами»
 }
 const rvWaNum = (ph) => { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 9 && d[0] === '5') d = '995' + d; return d; };
 function rvOpen(phone, name) { S.A.rvX = { phone: phone || '', name: name || '', lang: rvLangOf(phone), file: null }; rvPrep(); render(); setTimeout(() => { const e = document.getElementById('rvBox'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50); }
