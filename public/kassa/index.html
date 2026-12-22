@@ -1618,7 +1618,7 @@ async function rvPdfPz(name, lang) {
   const an = (x1, y1, x2, y2, u) => pdf.context.register(pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [x1 * k, PH - y2 * k, x2 * k, PH - y1 * k], Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(u) } }));
   pg.node.set(PDFName.of('Annots'), pdf.context.obj([an(bx, gy, bx + bw, gy + bh, RV_GO('google')), an(bx, yy, bx + bw, yy + bh, RV_GO('yandex'))]));
   pdf.setTitle(T.file);
-  return new File([await pdf.save()], T.file + '.pdf', { type: 'application/pdf' });
+  return new File([await pdf.save()], 'Pizza-Room-' + ({ ka: 'shefaseba', ru: 'otzyv', en: 'review' }[lang] || 'review') + '.pdf', { type: 'application/pdf' }); // имя файла латиницей — WhatsApp ломает грузинские/русские имена
 }
 const rvWaNum = (ph) => { let d = String(ph || '').replace(/\D/g, ''); if (d.length === 9 && d[0] === '5') d = '995' + d; return d; };
 function rvOpen(phone, name) { S.A.rvX = { phone: phone || '', name: name || '', lang: rvLangOf(phone), file: null }; rvPrep(); render(); setTimeout(() => { const e = document.getElementById('rvBox'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50); }
@@ -1626,7 +1626,8 @@ function rvPrep() { const X = S.A.rvX; if (!X) return; X.file = null; const key 
 async function rvMark(ph) { if (rvWaNum(ph).length < 7) return; try { await api('POST', '/api/reviews/asked', { phone: ph }); (S.A.rvSt = S.A.rvSt || { hits: [], asked: [] }).asked.unshift({ phone: ph, at: new Date().toISOString().slice(0, 19).replace('T', ' ') }); render(); } catch (e) {} }
 async function rvSendPdf() {
   const X = S.A.rvX; if (!X) return; const f = X.file || await rvPdfPz(X.name, X.lang).catch((e) => { toast('PDF: ' + (e.message || e)); return null; }); if (!f) return;
-  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f] }); rvMark(X.phone); return; } catch (e) { if (e.name === 'AbortError') return; } }
+  const T = RVP[X.lang] || RVP.ka; const txt = T.wa(String(X.name || '').trim().split(/\s+/)[0], 'https://pizzaroom.ge/review?l=' + X.lang + '&s=wa');
+  if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share(navigator.canShare({ files: [f], text: txt }) ? { files: [f], text: txt } : { files: [f] }); rvMark(X.phone); return; } catch (e) { if (e.name === 'AbortError') return; } }
   const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
   if (rvWaNum(X.phone).length >= 7) window.open('https://wa.me/' + rvWaNum(X.phone), '_blank'); rvMark(X.phone);
   toast(L('PDF скачан — перетащите его в чат WhatsApp', 'PDF ჩამოიტვირთა — გადაიტანეთ WhatsApp-ის ჩატში'));
