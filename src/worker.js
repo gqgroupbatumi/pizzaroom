@@ -3832,7 +3832,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm142';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm143';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4898,6 +4898,10 @@ async function migrate(env) {
         if (ex) st.push(D.stmt(`UPDATE people SET name = ?, position = 'Директор', pay_type = 'month', pay_amount_tetri = 600000, pay_is_net = 1, pension = 1, active = 1, deleted = 0, owner = 0, share_pool = 0, start_date = '2026-12-01' WHERE id = ?`, nm, ex.id));
         else st.push(D.stmt(`INSERT INTO people (name, position, pay_type, pay_amount_tetri, pay_is_net, pension, active, start_date, share_pool, owner) VALUES (?, 'Директор', 'month', 600000, 1, 1, 1, '2026-12-01', 0, 0)`, nm)); }
       st.push(D.stmt(`INSERT INTO settings (key, value) VALUES ('directors_6000', '1') ON CONFLICT(key) DO NOTHING`)); await D.batch(st); }
+  }
+  { // 22.12.2026: Анна Селиванова — коммерческий директор
+    const done = await D.one(`SELECT value FROM settings WHERE key = 'anna_cd'`);
+    if (!done) await D.batch([D.stmt(`UPDATE people SET position = 'Коммерческий директор' WHERE name LIKE '%Селиванова%' OR name LIKE '%Selivanova%'`), D.stmt(`INSERT INTO settings (key, value) VALUES ('anna_cd', '1') ON CONFLICT(key) DO NOTHING`)]);
   }
   { // 07.12.2026: компания сверху 2% не платит — пенсия только 2%, удерживается из зарплаты (по указанию владельца)
     const done = await D.one(`SELECT value FROM settings WHERE key = 'pension_er0'`);
