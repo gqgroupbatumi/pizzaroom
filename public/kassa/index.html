@@ -1688,7 +1688,7 @@ function viewReviewQr() {
     [L('Правило', 'წესი'), L('Не давать скидку или подарок за отзыв и не просить «только 5 звёзд» — Google и Яндекс удаляют такие отзывы. Просто вежливо просить.', 'შეფასებისთვის ფასდაკლებას ან საჩუქარს ნუ მისცემთ — Google და Яндекс ასეთ შეფასებებს შლის.')],
   ];
   return `<div class="row wrap" style="justify-content:space-between;gap:10px;align-items:center"><h1>🖨 ${L('Таблички с QR для отзывов', 'დაფები QR-ით შეფასებისთვის')}</h1>
-  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b by" data-a="rvPrint" data-m="one">📄 ${L('A6 — 1 шт.', 'A6 — 1 ცალი')}</button><button class="b bd" data-a="rvPrint" data-m="four">🖨 ${L('A4 — 4 шт., разрезать', 'A4 — 4 ცალი, დასაჭრელად')}</button><button class="b bd" data-a="rvPrint" data-m="all">🌍 ${L('Все 3 языка на A4', 'სამივე ენა A4-ზე')}</button></div></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b by" data-a="rvPrint" data-m="one">📄 ${L('A6 — 1 шт.', 'A6 — 1 ცალი')}</button><button class="b by" data-a="rvPrint" data-m="a5">📄 ${L('A5 — 1 шт.', 'A5 — 1 ცალი')}</button><button class="b bd" data-a="rvPrint" data-m="four">🖨 ${L('A4 — 4 шт., разрезать', 'A4 — 4 ცალი, დასაჭრელად')}</button><button class="b bd" data-a="rvPrint" data-m="all">🌍 ${L('Все 3 языка на A4', 'სამივე ენა A4-ზე')}</button></div></div>
   <div class="seg subnav" style="margin:6px 0 10px">${tabs}</div>
   <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
   <div style="box-shadow:0 2px 12px rgba(60,40,15,.25);border-radius:6px;overflow:hidden;flex:none">${rvCard(l)}</div>
@@ -1699,9 +1699,9 @@ function viewReviewQr() {
 function rvPrint(mode) {
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr); const w = fr.contentWindow;
   const l = rvLang(); const list = mode === 'all' ? ['ka', 'ru', 'en', 'ka'] : mode === 'four' ? [l, l, l, l] : [l];
-  const body = list.length > 1 ? `<div class="sheet">${list.map((x) => `<div class="cell">${rvCard(x)}</div>`).join('')}</div>` : `<div class="one">${rvCard(l)}</div>`;
+  const a5 = mode === 'a5'; const body = list.length > 1 ? `<div class="sheet">${list.map((x) => `<div class="cell">${rvCard(x)}</div>`).join('')}</div>` : a5 ? `<div class="a5"><div class="a5in">${rvCard(l)}</div></div>` : `<div class="one">${rvCard(l)}</div>`;
   w.document.write(`<!doctype html><html lang="${l}"><head><meta charset="utf-8"><title>Pizza Room — QR для отзывов</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&family=Noto+Sans+Georgian:wght@400;600;800&display=swap"><style>
-@page{size:${list.length > 1 ? 'A4' : '105mm 148mm'};margin:0}html,body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+@page{size:${list.length > 1 ? 'A4' : a5 ? '148mm 210mm' : '105mm 148mm'};margin:0}.a5{width:148mm;height:210mm;overflow:hidden}.a5in{width:105mm;height:148mm;transform:scale(1.40952);transform-origin:0 0}.a5in .rvc{width:105mm!important;height:148mm!important}html,body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .one .rvc{width:105mm!important;height:148mm!important}.sheet{width:210mm;height:296mm;display:grid;grid-template-columns:105mm 105mm;grid-template-rows:148mm 148mm}.cell{width:105mm;height:148mm;overflow:hidden;outline:0.2mm dashed #bbb;outline-offset:-0.1mm}
 </style></head><body>${body}<script>Promise.all([document.fonts ? document.fonts.ready : 0, ...[...document.images].map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r})})]).then(function(){setTimeout(function(){window.focus();window.print();setTimeout(function(){parent.document.querySelectorAll('iframe').forEach(function(f){if(f.contentWindow===window)f.remove()})},1500)},300)});<\/script></body></html>`);
   w.document.close();
