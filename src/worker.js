@@ -3707,6 +3707,14 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
     combos, weekdays: wd, hours: hr, menu, not_sold: menu.filter((m) => !sold.has(m.id)).map((m) => m.id), cats };
 });
 
+// Цель по чистой прибыли в месяц (для «Прибыль к распределению» и точки безубыточности); по умолчанию 20 000 ₾
+on('GET', '/api/profit-goal', 'reports.view', async ({ env }) => { const r = await db(env).one(`SELECT value FROM settings WHERE key = 'profit_goal'`).catch(() => null); return { goal_tetri: r ? Number(r.value) || 0 : 2000000 }; });
+on('POST', '/api/profit-goal', 'payroll.manage', async ({ env, me, body }) => {
+  if (me.role !== 'owner') fail(403, 'forbidden', 'Цель меняет только владелец');
+  const g = Math.round(Number(body.goal_tetri)); if (!Number.isFinite(g) || g < 0 || g > 1e9) fail(400, 'bad_goal', 'Неверная сумма');
+  await db(env).run(`INSERT INTO settings (key, value) VALUES ('profit_goal', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, String(g));
+  await audit(env, me.id, 'profit_goal.set', 'settings', null, { goal_tetri: g }); return { goal_tetri: g };
+});
 // Финансы и аналитика: тепловая карта, время готовности/доставки, скидки по каналам, клиенты, «к этому часу вчера», расхождения по сменам
 on('GET', '/api/reports/fa', 'reports.view', async ({ env, url }) => {
   const q = url.searchParams; const f = dateArg(q.get('from'), 'с'), t = dateArg(q.get('to'), 'по'); if (t < f) fail(400, 'bad_date', 'Конец раньше начала');
@@ -3824,7 +3832,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm141';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm142';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);

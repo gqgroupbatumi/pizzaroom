@@ -1024,6 +1024,7 @@ async function openAdmin(tab) {
     const pq = () => S.A.pmode === 'range' ? `from=${S.A.pfrom}&to=${S.A.pto}` : 'month=' + S.A.month;
     if (tab === 'expenses') { [S.A.exp, S.A.expY] = await Promise.all([api('GET', '/api/expenses?' + pq()), api('GET', '/api/expenses/months?year=' + (S.A.pmode === 'year' ? S.A.pyear : S.A.month.slice(0, 4))).catch(() => null)]); }
     if (tab === 'pnl' || tab === 'fchan' || tab === 'cash') { const [fa, fb] = fDates(); const fbc = fCap(fb) < fa ? fa : fCap(fb);
+      api('GET', '/api/profit-goal').then((x) => { S.A.goal = x.goal_tetri; if (S.atab === 'pnl') render(); }).catch(() => {});
       [S.A.pnl, S.A.fa, S.A.fdaily] = await Promise.all([tab === 'cash' ? S.A.pnl : api('GET', `/api/pnl?from=${fa}&to=${fb}`), api('GET', `/api/reports/fa?from=${fa}&to=${fbc}`).catch(() => null), tab === 'cash' ? api('GET', `/api/reports/daily?group=day&from=${fa}&to=${fbc}`).catch(() => null) : S.A.fdaily]); }
     if (tab === 'dash') await loadDash();
     if (tab === 'taxes') { S.A.tax = await api('GET', '/api/taxes' + (S.A.taxM ? '?month=' + S.A.taxM : '')); S.A.purch = await api('GET', '/api/purchases?month=' + S.A.tax.file.month).catch(() => null); }
@@ -3014,7 +3015,8 @@ async function loadDash() {
     api('GET', `/api/reports/daily?group=day&from=${addD(t, -29)}&to=${t}`).catch(() => null),
     isBoss() ? api('GET', '/api/sup').catch(() => null) : null, isBoss() ? api('GET', '/api/settlements').catch(() => null) : null,
     r === 'today' ? api('GET', `/api/pnl?from=${pf}&to=${pt}`).catch(() => null) : null];
-  const [P, FA, PP, FP, D30, sup, sett, Y] = await Promise.all(jobs);
+  const ms = t.slice(0, 8) + '01'; jobs.push(r === 'month' ? null : api('GET', `/api/pnl?from=${ms}&to=${t}`).catch(() => null)); jobs.push(api('GET', '/api/profit-goal').catch(() => null));
+  const [P, FA, PP, FP, D30, sup, sett, Y, PM, G] = await Promise.all(jobs); S.A.dPM = r === 'month' ? P : PM; if (G) S.A.goal = G.goal_tetri;
   S.A.dsh = { r, f, t, pf, pt, now, P, FA, PP, FP, D30, Y }; if (sup) S.A.supD = sup; if (sett) S.A.settle = sett;
 }
 function viewDash() {
@@ -3055,9 +3057,39 @@ function viewDash() {
   return `${head}<div class="mut" style="font-size:13px;margin:-4px 0 8px">${today ? fmtD(X.t) + ' · ' + L('сейчас', 'ახლა') + ' ' + X.now : fmtD(X.f) + ' — ' + fmtD(X.t)}</div>
   ${fGrid(cards)}
   ${alerts.length ? `<div class="card"><h3 style="margin:0 0 6px">🔔 ${L('Обратите внимание', 'ყურადღება')}</h3>${alerts.join('')}</div>` : `<div class="card" style="color:var(--green);font-weight:800">✅ ${L('Тревог нет: недостач, просрочек и резких падений не видно', 'პრობლემები არ არის')}</div>`}
+  ${S.A.dPM ? goalCard(Object.assign({}, S.A.dPM, { to: (() => { const t = todayS(); const md = new Date(Date.UTC(+t.slice(0, 4), +t.slice(5, 7), 0)).getUTCDate(); return t.slice(0, 8) + String(md).padStart(2, '0'); })() }), true) : ''}
   <div class="card"><h3 style="margin:0 0 6px">📈 ${L('Продажи за 30 дней', 'გაყიდვები 30 დღეში')}${tipI(L('Сумма чеков по дням за последние 30 дней. Подробно — Аналитика → Продажи.', 'ჩეკების ჯამი დღეების მიხედვით.'))}</h3>${line}</div>
   <div class="row wrap noxl" style="gap:8px">${linkTo('pnl', L('Прибыль подробно', 'მოგება დეტალურად'))}${linkTo('fchan', L('Деньги по каналам', 'ფული არხებით'))}${linkTo('asales', L('Продажи по дням и часам', 'გაყიდვები დღეებით და საათებით'))}</div>
   ${xSum(L('Главная', 'მთავარი'), [[L('Период', 'პერიოდი'), fmtD(X.f) + ' — ' + fmtD(X.t)], [L('Продажи', 'გაყიდვები'), money(F.sales)], [L('Чистая прибыль', 'წმინდა მოგება'), money(F.profit)], [L('Заказы', 'შეკვეთები'), F.orders], [L('Средний чек', 'საშუალო ჩეკი'), money(avg)], [L('Пиццы', 'პიცები'), pizzas]])}`;
+}
+
+/* 🎯 Прибыль к распределению, точка безубыточности и цель — по месяцу (прогноз по текущему темпу) */
+function goalCalc(P) {
+  const F = FIN(P); const from = P.from, to = P.to; const full = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; const last = to > todayS() ? todayS() : to;
+  const el = Math.max(1, Math.round((Date.parse(last) - Date.parse(from)) / 864e5) + 1); const k = full / el;
+  const vc = F.plat + F.bank + F.cogs + F.vatPay; const v = F.sales ? vc / F.sales : null; const fixed = (F.labor + F.rentPow + F.other) * k;
+  const goal = S.A.goal ?? 2000000; const avg = F.orders ? F.sales / F.orders : 0;
+  const fcSales = F.sales * k, fcProfit = v == null ? F.profit * k : fcSales * (1 - v) - fixed;
+  const be = v != null && v < 1 ? fixed / (1 - v) : null, gs = v != null && v < 1 ? (fixed + goal) / (1 - v) : null;
+  const div = (p) => Math.max(0, p) * 0.85, own = (p) => Math.max(0, p) * 0.85 * 0.95;
+  return { F, full, el, k, v, fixed, goal, avg, fcSales, fcProfit, be, gs, div, own, partial: el < full };
+}
+function goalCard(P, compact) {
+  const G = goalCalc(P); const r = (x) => Math.round(x); const pd = (x) => money(r(x / G.full)); const od = (x) => (G.avg ? Math.round(x / G.full / G.avg) : 0);
+  const pct = G.gs ? Math.min(100, Math.round((G.fcSales * 100) / G.gs)) : 0; const beP = G.gs && G.be ? Math.min(100, (G.be * 100) / G.gs) : 0;
+  const edit = isOwner() ? `<button class="b bw sm noxl" data-a="goalEdit">✏️ ${L('Изменить цель', 'მიზნის შეცვლა')}</button>` : '';
+  const head = `<div class="row between wrap" style="gap:8px"><h3 style="margin:0">🎯 ${L('Прибыль к распределению и цель', 'გასანაწილებელი მოგება და მიზანი')}${tipI(L('Прогноз на весь месяц по текущему темпу продаж. Зарплаты (включая директоров), налоги с них, аренда и все расходы уже вычтены. Владельцы получают дивиденды: компания платит налог на прибыль 15% при выплате (с 85 ₾ дивидендов — 15 ₾ налога) и удерживает 5% налога на дивиденды.', 'პროგნოზი მთელ თვეზე. დივიდენდზე: მოგების გადასახადი 15% და 5% დივიდენდის გადასახადი.'))}</h3>${edit}</div>`;
+  if (G.v == null) return `<div class="card">${head}<span class="mut">${L('Нужны продажи за месяц, чтобы посчитать.', 'გამოსათვლელად საჭიროა გაყიდვები.')}</span></div>`;
+  const cards = fGrid([
+    fCard(G.partial ? L('Прибыль за месяц — прогноз', 'მოგება თვეში — პროგნოზი') : L('Чистая прибыль за месяц', 'წმინდა მოგება თვეში'), money(r(G.fcProfit)), G.partial ? `<span class="mut" style="font-size:12px">${L('сейчас', 'ახლა')} ${money(G.F.profit)} ${L('за', '')} ${G.el} ${L('дн.', 'დღე')}</span>` : '', L('после всех зарплат, налогов и расходов', 'ყველა ხარჯის შემდეგ'), L('Чистая прибыль = продажи − продукты − комиссии − зарплаты с налогами (и директоров) − аренда, свет, прочее − НДС. Прогноз: текущий темп × дни месяца.', 'წმინდა მოგება ყველა ხარჯის შემდეგ.'), { neg: G.fcProfit < 0, c: G.fcProfit < 0 ? '#C0392B' : '#2F6B3A' }),
+    fCard(L('Можно забрать владельцам', 'მფლობელებს შეუძლიათ აიღონ'), money(r(G.own(G.fcProfit))), `<span class="mut" style="font-size:12px">${L('дивиденды', 'დივიდენდი')} ${money(r(G.div(G.fcProfit)))} − 5%</span>`, L('на руки после налога на прибыль 15% и 5% на дивиденды', 'ხელზე, 15% და 5% გადასახადის შემდეგ'), L('Из прибыли P: дивиденды = 85% (15% — налог на прибыль при выплате), владельцам на руки = дивиденды − 5% = 80,75% прибыли.', 'P-დან: დივიდენდი 85%, ხელზე 80.75%.'), { c: '#D9822B' }),
+    fCard(L('Точка безубыточности', 'უზარალობის წერტილი'), money(r(G.be)), `<span style="font-size:12px"><b>${pd(G.be)}</b> ${L('в день', 'დღეში')} · ≈${od(G.be)} ${L('заказов/день', 'შეკვ./დღე')}</span>`, L('продажи в месяц, чтобы выйти в ноль', 'გაყიდვები თვეში, ნულზე გასასვლელად'), L('Постоянные расходы месяца (зарплаты с налогами, аренда, свет, прочее) ÷ (1 − доля переменных: продукты, комиссии, банк, НДС). Сейчас переменные — ', 'მუდმივი ხარჯები ÷ (1 − ცვლადი ხარჯების წილი).') + Math.round(G.v * 100) + '%.'),
+    fCard(L('Для цели', 'მიზნისთვის') + ' ' + money(G.goal), money(r(G.gs)), `<span style="font-size:12px"><b>${pd(G.gs)}</b> ${L('в день', 'დღეში')} · ≈${od(G.gs)} ${L('заказов/день', 'შეკვ./დღე')}</span>`, `${L('продажи в месяц · владельцам на руки', 'გაყიდვები თვეში · მფლობელებს')} ${money(r(G.own(G.goal)))}`, L('Сколько нужно продавать, чтобы чистая прибыль была равна цели. Цель меняет владелец кнопкой «Изменить цель».', 'რამდენი უნდა გაიყიდოს, რომ მოგება მიზანს უდრიდეს.'), { c: '#8338EC' })]);
+  const bar = `<div style="margin-top:4px"><div class="row between" style="font-size:13px"><b>${L('Темп сейчас', 'ახლანდელი ტემპი')}: ${pd(G.fcSales)} ${L('в день', 'დღეში')} (${money(r(G.fcSales))} ${L('за месяц', 'თვეში')})</b><span class="mut">${pct}% ${L('от цели', 'მიზნიდან')}</span></div>
+    <div style="position:relative;height:16px;background:#F1E6D2;border-radius:8px;margin-top:6px;overflow:hidden"><i style="position:absolute;inset:0 auto 0 0;width:${pct}%;background:${G.fcSales >= (G.be || 0) ? '#2F6B3A' : '#C0392B'};border-radius:8px"></i><i style="position:absolute;top:-2px;bottom:-2px;left:${beP}%;width:3px;background:#2A1D13" title="${L('точка безубыточности', 'უზარალობის წერტილი')}"></i></div>
+    <div class="row between mut" style="font-size:12px;margin-top:3px"><span>0</span><span>▲ ${L('в ноль', 'ნული')} ${money(r(G.be))}</span><span>${L('цель', 'მიზანი')} ${money(r(G.gs))}</span></div>
+    <div style="font-size:13px;margin-top:6px">${G.fcSales >= G.gs ? '✅ ' + L('Темп выше цели', 'ტემპი მიზანზე მაღალია') : G.fcSales >= G.be ? '🟡 ' + L('В плюсе, но до цели не хватает', 'პლუსშია, მიზნამდე აკლია') + ` <b>${pd(G.gs - G.fcSales)}</b> ${L('продаж в день', 'გაყიდვა დღეში')}` : '🔴 ' + L('Ниже точки безубыточности: не хватает', 'უზარალობის ქვემოთ: აკლია') + ` <b>${pd(G.be - G.fcSales)}</b> ${L('продаж в день, чтобы выйти в ноль', 'გაყიდვა დღეში ნულზე გასასვლელად')}`}</div></div>`;
+  return `<div class="card">${head}${compact ? '' : `<span class="mut" style="font-size:13px">${L('Месяц', 'თვე')}: ${fmtD(P.from)} — ${fmtD(P.to)}${G.partial ? ' · ' + L('прошло', 'გავიდა') + ' ' + G.el + ' ' + L('из', '/') + ' ' + G.full + ' ' + L('дней, дальше — прогноз', 'დღე, შემდეგ — პროგნოზი') : ''}</span>`}${cards}${bar}</div>`;
 }
 
 /* 📈 Финансы · Прибыль: водопад + подробный список */
@@ -3079,6 +3111,7 @@ function viewPnl() {
   ${fGrid([fCard(L('Продажи', 'გაყიდვები'), money(s), '', L('сумма чеков', 'ჩეკების ჯამი'), L('Сумма всех оплаченных чеков, после скидок.', 'ყველა ჩეკის ჯამი.')),
     fCard(L('Получено на руки', 'ხელზე მიღებული'), money(F.received), '', L('после скидок и комиссий Wolt/Glovo', 'ფასდაკლებისა და Wolt/Glovo საკომისიოს შემდეგ'), L('Получено = продажи − комиссии Wolt и Glovo (с НДС).', 'მიღებული = გაყიდვები − Wolt/Glovo საკომისიო.')),
     fCard(F.profit < 0 ? L('Убыток', 'ზარალი') : L('Чистая прибыль', 'წმინდა მოგება'), money(F.profit), '', `${L('маржа', 'მარჟა')} ${F.margin}%`, L('После всех расходов и налогов.', 'ყველა ხარჯისა და გადასახადის შემდეგ.'), { neg: F.profit < 0, c: F.profit < 0 ? '#C0392B' : '#2F6B3A' })])}
+  ${S.A.pmode !== 'range' ? goalCard(P) : ''}
   <div class="card"><h3 style="margin:0 0 8px">${L('Откуда прибыль: от продаж до чистой прибыли', 'საიდან მოგება: გაყიდვებიდან წმინდა მოგებამდე')}</h3>${s || F.cost ? waterfall(steps) : `<span class="mut">${L('За период продаж и расходов нет', 'პერიოდში მონაცემები არ არის')}</span>`}</div>
   <h3 style="margin:14px 0 4px">${L('Подробно по статьям', 'დეტალურად მუხლებით')}</h3>${pnlVis(P)}`;
 }
@@ -3603,6 +3636,8 @@ document.addEventListener('click', (e) => {
     case 'tab': S.A.verify = null; return openAdmin(d.k === 'advice' ? 'dash' : d.k); // советник пока убран из админки (владелец, 01.12.2026)
     case 'alang': S.alang = d.k; store.set('pr_alang', d.k); return render();
     case 'tip': return toast(d.t, 6000);
+    case 'goalEdit': { const v = prompt(L('Цель: чистая прибыль в месяц, ₾', 'მიზანი: წმინდა მოგება თვეში, ₾'), String(Math.round((S.A.goal ?? 2000000) / 100))); if (v == null) return; const n = Math.round(Number(String(v).replace(/\s/g, '').replace(',', '.')) * 100); if (!(n >= 0)) return toast(L('Неверная сумма', 'არასწორი თანხა'));
+      return run(async () => { const x = await api('POST', '/api/profit-goal', { goal_tetri: n }); S.A.goal = x.goal_tetri; toast(L('Цель сохранена', 'მიზანი შენახულია')); }); }
     case 'dRange': S.A.drange = d.k; S.A.dsh = null; render(); return run(loadDash);
     case 'aRange': S.A.range = d.k; S.A.aOpen = false; S.A.rlabel = ''; return run(loadAnalytics);
     case 'stClaim': { const D = S.A.settle; let txt = ''; for (const p of D.platforms) for (const i of p.invoices) if (String(i.id) === d.id) txt = 'Hello,\n\nPizza Room (LTD Pizzaroom, ID 445521016) — reconciliation of invoice ' + (i.invoice_no || '') + ' for ' + i.period_from + ' – ' + i.period_to + ':\n\n' + platIssues(p, i).filter((x) => x.en).map((x, k) => (k + 1) + '. ' + x.en).join('\n\n') + '\n\nThank you,\nPizza Room Batumi';
