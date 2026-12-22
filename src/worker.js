@@ -204,19 +204,25 @@ async function loadOrder(env, id) {
   if (!o) fail(404, 'not_found', 'Заказ не найден');
   o.items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id`, id);
   for (const it of o.items) it.mods = modsParse(it.mods);
-  return withTotals(o);
+  if (!FREE_FROM.at || Date.now() - FREE_FROM.at > 30000) await getSettings(env);
+  const T = withTotals(o);
+  return T;
 }
 const bulkBp = (t) => t >= 50000 ? 1000 : t >= 30000 ? 700 : 0;
+const FREE_FROM = { v: 0 }; // порог бесплатной доставки в тетри — обновляется при каждом чтении настроек
 function withTotals(o) {
   const sub = o.items.reduce((s, i) => s + i.qty * i.unit_price_tetri, 0);
   // постоянная скидка Wolt/Glovo — только на пиццы, напитки по полной цене
-  const pzSub = o.items.reduce((s, i) => s + ((i.category_id ? i.category_id === 'pizza' : PIZZA_IDS.has(i.product_id)) ? i.qty * i.unit_price_tetri : 0), 0);
+  // на добавки скидки площадок нет (владелец, 22.12.2026): скидка только на саму пиццу, без цены добавок
+  const pzSub = o.items.reduce((s, i) => s + ((i.category_id ? i.category_id === 'pizza' : PIZZA_IDS.has(i.product_id)) ? i.qty * Math.max(0, i.unit_price_tetri - modsPrice(typeof i.mods === 'string' ? modsParse(i.mods) : i.mods)) : 0), 0);
   const plat = Math.round(pzSub * (o.platform_disc_bp || 0) / 10000);
   // крупный заказ (зал, вынос, своя доставка, сайт): от 300 ₾ — 7%, от 500 ₾ — 10%; кассир скидку не ставит — программа сама
   const own = ['hall', 'takeaway', 'delivery', 'site'].includes(o.channel) && !o.meal;
   const autoBp = own ? bulkBp(sub - plat) : 0; const bp = Math.max(o.discount_bp || 0, autoBp);
   const disc = Math.round((sub - plat) * bp / 10000); o.auto_disc_bp = autoBp > (o.discount_bp || 0) ? autoBp : 0; o.discount_bp = bp;
   o.subtotal_tetri = sub; o.platform_discount_tetri = plat; o.manual_discount_tetri = disc;
+  // бесплатная доставка от суммы из настроек (сейчас 50 ₾): своя доставка и доставка с сайта
+  if (o.delivery_fee_tetri && FREE_FROM.v > 0 && (o.channel === 'delivery' || (o.channel === 'site' && o.mode === 'delivery')) && sub - plat - disc >= FREE_FROM.v) { o.delivery_fee_tetri = 0; o.free_delivery = true; }
   o.discount_tetri = plat + disc; o.total_tetri = sub - plat - disc + (o.delivery_fee_tetri || 0);
   delete o.track_token; delete o.source_ip;
   return o;
@@ -506,7 +512,7 @@ async function setPlatTotal(env, me, id, raw) {
   const target = Math.round(Number(raw)); if (!Number.isFinite(target) || target < 0) fail(400, 'bad_total', 'Укажите сумму');
   const sub = o.subtotal_tetri + (o.delivery_fee_tetri || 0);
   if (target > sub) fail(400, 'too_high', `Сумма больше полной цены заказа (${(sub / 100).toFixed(2)} ₾)`);
-  const pz = o.items.reduce((s, i) => s + ((i.category_id ? i.category_id === 'pizza' : PIZZA_IDS.has(i.product_id)) ? i.qty * i.unit_price_tetri : 0), 0);
+  const pz = o.items.reduce((s, i) => s + ((i.category_id ? i.category_id === 'pizza' : PIZZA_IDS.has(i.product_id)) ? i.qty * Math.max(0, i.unit_price_tetri - modsPrice(i.mods)) : 0), 0);
   const need = sub - target; let bp = 0;
   if (need > 0) { if (!pz) fail(400, 'no_pizza', 'Скидка площадки бывает только на пиццы — проверьте сумму');
     const b0 = Math.round(need * 10000 / pz); bp = [b0 - 1, b0, b0 + 1].filter((b) => b >= 0 && b <= 9000).sort((x, y) => Math.abs(Math.round(pz * x / 10000) - need) - Math.abs(Math.round(pz * y / 10000) - need))[0];
@@ -688,6 +694,7 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body, o
     db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id, card_tetri, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id, cardPart, offAt || isoNow()),
     ...(o.auto_disc_bp ? [db(env).stmt('UPDATE orders SET discount_bp = ? WHERE id = ?', o.auto_disc_bp, o.id)] : []),
+    ...(o.free_delivery ? [db(env).stmt('UPDATE orders SET delivery_fee_tetri = 0 WHERE id = ?', o.id)] : []), // бесплатная доставка от порога — фиксируем при оплате
     ...(await recipeMoves(env, o.items, 'sale', o.id, me.id, null, null)),
     db(env).stmt('UPDATE order_items SET sent = 1 WHERE order_id = ?', o.id),
     ...(method === 'online' && !pre ? [db(env).stmt('INSERT INTO receivables (order_id, payer, payer_tin, amount_tetri) VALUES (?,?,?,?)', o.id, payer, String(body.payer_tin || '').slice(0, 20) || null, o.total_tetri)] : []),
@@ -1103,6 +1110,7 @@ async function getSettings(env) {
   const rows = await db(env).all('SELECT key, value FROM settings');
   const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
   for (const r of rows) { try { S[r.key] = Object.assign({}, S[r.key] || {}, JSON.parse(r.value)); } catch (e) {} }
+  FREE_FROM.v = Math.round((Number((S.delivery || {}).freeFrom) || 0) * 100); FREE_FROM.at = Date.now();
   return S;
 }
 on('GET', '/api/settings', 'menu.read', async ({ env }) => {
@@ -3457,7 +3465,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   let o = await loadOrder(env, id);
   // бесплатная доставка от суммы (настройка «Бесплатно от, ₾» в админке): считаем по блюдам после скидок
   const freeFrom = Math.round((Number(S.delivery.freeFrom) || 0) * 100);
-  if (delivery && fee > 0 && freeFrom > 0 && o.total_tetri - fee >= freeFrom) { await D.run('UPDATE orders SET delivery_fee_tetri = 0 WHERE id = ?', id); fee = 0; o = await loadOrder(env, id); }
+  if (delivery && fee > 0 && freeFrom > 0 && (o.free_delivery || o.total_tetri - fee >= freeFrom)) { await D.run('UPDATE orders SET delivery_fee_tetri = 0 WHERE id = ?', id); fee = 0; o = await loadOrder(env, id); }
   if (online) { // сначала оплата в банке; касса и Telegram узнают о заказе только после подтверждения оплаты
     try { const r = await payStart(env, request, { orderId: id, amount: o.total_tetri, lang: o.lang, desc: 'Pizza Room order ' + id, back: '/?paid=' + token.slice(0, 8) });
       return { id, token, total_tetri: o.total_tetri, pay_url: r.url, ...(r.token ? { pay_token: r.token } : {}) };
@@ -5774,7 +5782,7 @@ export async function handle(request, env0, ctx) {
   const url = new URL(request.url); let staffSeen = false;
   const env = Object.create(env0); env.__qc = new Map(); env.__ctx = ctx; // свой кэш чтений у каждого запроса
   try {
-    await ensureSchema(env);
+    await ensureSchema(env); if (!FREE_FROM.at || Date.now() - FREE_FROM.at > 30000) await getSettings(env).catch(() => {});
     if (request.method !== 'GET' && /staff|people|pin|logout|login|role|owner/.test(url.pathname)) SESS.clear();
     const lg = request.method === 'GET' && url.pathname.match(/^\/(terms|refund|privacy)\/?$/);
     const sp = await seoRoute(request, env, url); if (sp) return sp;

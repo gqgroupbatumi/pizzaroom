@@ -699,10 +699,10 @@ function cpRefresh() { const m = S.modal; if (!m || m.type !== 'cashpay') return
 const Q = { get: () => store.get('pr_queue', []), set: (q) => store.set('pr_queue', q) };
 const isNet = (e) => e && e.code === 'network';
 function draftCalc() { const ch = S.channel; const plat = PLAT.includes(ch);
-  const sub = draftTotal(); const pz = S.draft.reduce((t, l) => t + (l.pz ? l.price * l.qty : 0), 0);
+  const sub = draftTotal(); const pz = S.draft.reduce((t, l) => t + (l.pz ? (l.base || l.price) * l.qty : 0), 0); // скидка площадок — без добавок
   const aggPct = plat && ch !== 'bolt' ? Number(S.settings?.delivery?.aggDisc || 0) : 0; const platD = Math.round(pz * aggPct / 100);
   const bp = !plat ? bulkBp(sub - platD) : 0; const disc = Math.round((sub - platD) * bp / 10000);
-  const fee = ch === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0;
+  const ff = Math.round((Number(S.settings.delivery.freeFrom) || 0) * 100); const fee = ch === 'delivery' && !(ff > 0 && sub - platD - disc >= ff) ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0;
   return { sub, platD, disc, bp, fee, total: sub - platD - disc + fee }; }
 function queueSale(kind, extra) {
   if (S.order) throw Object.assign(new Error('ინტერნეტი არ არის. ეს შეკვეთა სერვერზეა — დაელოდეთ კავშირს.'), { code: 'offline_order' });
@@ -846,10 +846,10 @@ function viewPos() {
   const o = S.order; const plat = PLAT.includes(o ? o.channel : S.channel);
   const aggPct = plat && (o ? o.channel : S.channel) !== 'bolt' ? Number(S.settings?.delivery?.aggDisc || 0) : 0;
   const sub = o ? o.subtotal_tetri : draftTotal();
-  const platDisc = o ? o.platform_discount_tetri : Math.round(S.draft.reduce((t, l) => t + (l.pz ? l.price * l.qty : 0), 0) * aggPct / 100);
+  const platDisc = o ? o.platform_discount_tetri : Math.round(S.draft.reduce((t, l) => t + (l.pz ? (l.base || l.price) * l.qty : 0), 0) * aggPct / 100);
   const own = !plat && (o ? !o.meal : true); const autoBp = o ? (o.auto_disc_bp || 0) : (own ? bulkBp(sub) : 0);
   const autoDisc = o ? (autoBp ? o.manual_discount_tetri : 0) : Math.round(sub * autoBp / 10000);
-  let total = o ? o.total_tetri : sub - platDisc - autoDisc + (S.channel === 'delivery' ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0);
+  const ffT = Math.round((Number(S.settings.delivery.freeFrom) || 0) * 100); let total = o ? o.total_tetri : sub - platDisc - autoDisc + (S.channel === 'delivery' && !(ffT > 0 && sub - platDisc - autoDisc >= ffT) ? Math.round(Number(S.settings.delivery.zones[0].fee) * 100) : 0);
   let platD2 = platDisc; if (!o && plat && pamtT() != null && pamtT() <= sub) { total = pamtT(); platD2 = sub - total; }
   S.posTotal = total;
   const has = lines.length > 0;
@@ -880,7 +880,7 @@ function viewPos() {
       ${autoDisc ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>დიდი შეკვეთა −${autoBp / 100}% · ავტომატურად</span><span>−${money(autoDisc)}</span></div>` : ''}
       ${!plat && !autoDisc && sub >= 25000 && sub < 30000 ? `<div class="mut" style="font-size:12px">300 ₾-დან ავტომატურად −7%</div>` : ''}
       ${o && o.manual_discount_tetri && !autoBp ? `<div class="row between" style="color:var(--redink);font-weight:700"><span>ფასდაკლება ${o.discount_bp / 100}% · მენეჯერი</span><span>−${money(o.manual_discount_tetri)}</span></div>` : ''}
-      ${(o ? o.delivery_fee_tetri : S.channel === 'delivery') ? `<div class="row between"><span>მიტანა</span><span>${money(o ? o.delivery_fee_tetri : Math.round(Number(S.settings.delivery.zones[0].fee) * 100))}</span></div>` : ''}
+      ${(o ? (o.delivery_fee_tetri || o.free_delivery) : S.channel === 'delivery') ? `<div class="row between"><span>მიტანა</span><span>${(o ? o.free_delivery : (ffT > 0 && sub - platDisc - autoDisc >= ffT)) ? '<b style="color:var(--green)">უფასო</b>' : money(o ? o.delivery_fee_tetri : Math.round(Number(S.settings.delivery.zones[0].fee) * 100))}</span></div>` : ''}
       <div class="tot"><span>სულ</span><b id="posTot">${money(total)}</b></div></div>
     <div class="pay">
       ${S.me && S.me.role === 'owner' ? `<button class="b bo" style="grid-column:1/3" data-a="disc" ${has && !S.busy ? '' : 'disabled'}>ფასდაკლება</button>` : ''}

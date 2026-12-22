@@ -609,6 +609,10 @@ console.log('\n15j. Крупный заказ, ½ нал + ½ карта, Wolt �
   ok((await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: ['mozz_half'] }] }, cash2)).data.error === 'bad_addon' && (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, rm: ['mozz'] }] }, cash2)).data.error === 'bad_remove', 'к Маргарите нельзя ½ моцареллы и нельзя убрать сыр — по таблице владельца');
   const mo = (await api('POST', '/api/orders', { channel: 'hall', items: [{ product_id: 'marg', qty: 1, add: [ad.id], rm: [rmable.ing] }, { product_id: 'marg', qty: 1 }] }, cash2)).data;
   const mi = mo.items.find((i) => i.mods); const pl = mo.items.find((i) => !i.mods);
+  { // Wolt/Glovo: −20% только на саму пиццу, добавки по полной цене (владелец, 22.12.2026)
+    const wo = (await api('POST', '/api/orders', { channel: 'wolt', external_id: 'W-ADD1', items: [{ product_id: 'marg', qty: 1, add: [ad.id] }] }, cash2)).data;
+    const it = wo.items && wo.items[0]; const base = it ? it.unit_price_tetri - it.mods.add.reduce((t, x) => t + x.p, 0) : 0;
+    ok(it && wo.platform_disc_bp > 0 && wo.platform_discount_tetri === Math.round(base * wo.platform_disc_bp / 10000), 'Wolt: скидка площадки только на пиццу, без добавок', { disc: wo.platform_discount_tetri, base, bp: wo.platform_disc_bp }); }
   ok(mi && mi.unit_price_tetri === pl.unit_price_tetri + ad.price_tetri && mi.mods.rm[0].ing === rmable.ing, 'пицца с добавкой дороже на цену добавки, «без …» сохранено', mi);
   { const all = (await api('GET', '/api/addons', null, manager)).data.addons; ok(all.length && all.every((a) => a.price_wolt_tetri === a.price_tetri + 100 && a.price_glovo_tetri === a.price_tetri + 100), 'добавки в Wolt и Glovo — цена сайта + 1 ₾', all.map((a) => [a.id, a.price_tetri, a.price_wolt_tetri, a.price_glovo_tetri])); }
   { const A1 = (await api('GET', '/api/addons', null, manager)).data.addons.find((a) => a.id === ad.id); await api('PUT', '/api/addons/' + ad.id, Object.assign({}, A1, { price_wolt_tetri: null }), manager);
@@ -1345,5 +1349,12 @@ console.log('\nЧистый лист: удаление пробных прода
   ok((await api('POST', '/api/sales-reset', { confirm: 'УДАЛИТЬ', orders: 0 }, ownX)).status === 409, 'второй раз удалить продажи нельзя — защита выручки');
   ok(DB.db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type='trigger' AND name IN ('pay_no_delete','orders_no_delete','moves_no_delete','items_no_delete')").get().n === 4, 'защита от удаления оплат и заказов снова включена');
   const au = (await api('GET', '/api/audit?limit=20', null, ownX)).data; ok(JSON.stringify(au).includes('sales.reset'), 'удаление записано в журнал'); }
+{ // своя доставка: от порога (настройки «бесплатно от») доставка 0
+  const st = (await api('GET', '/api/settings', null, manager)).data; const ff = Number(st.delivery.freeFrom) || 0;
+  if (ff > 0) { const ownT = (await api('POST', '/api/login', { pin: '9999', device: 'office' })).data.token; await api('POST', '/api/shifts/open', { opening_cash_tetri: 0 }, ownT);
+    const big = (await api('POST', '/api/orders', { channel: 'delivery', delivery_fee_tetri: 500, items: [{ product_id: 'salmon', qty: 3 }] }, ownT)).data;
+    const small = (await api('POST', '/api/orders', { channel: 'delivery', delivery_fee_tetri: 500, items: [{ product_id: 'marg', qty: 1 }] }, ownT)).data;
+    ok(big.id && big.free_delivery && big.total_tetri === big.subtotal_tetri - big.discount_tetri && small.id && small.delivery_fee_tetri === 500 && !small.free_delivery, `своя доставка: от ${ff} ₾ бесплатно, меньше — 5 ₾`, { big: [big.subtotal_tetri, big.total_tetri, big.error], small: [small.subtotal_tetri, small.total_tetri, small.error] }); }
+  else ok(true, 'порог бесплатной доставки не задан в тестовых настройках'); }
 console.log(`\nИтого: ${passed} проверок прошло, ${failed} не прошло`);
 process.exit(failed ? 1 : 0);
