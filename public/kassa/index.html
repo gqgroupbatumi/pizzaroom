@@ -332,6 +332,7 @@ table.heat{border-collapse:separate;border-spacing:3px;font-size:12px}table.heat
 .main.fa .card>h3:first-child,.main.fa .card>h2:first-child,.main.fa .card>b:first-child,.main.fa .card>.row:first-child>h3,.main.fa .card>.row:first-child>b{border-left:4px solid #F2B705;padding-left:10px}
 .main.fa .fcard{border:1.5px solid #EADBC0;box-shadow:0 2px 8px rgba(60,40,20,.05)}
 .main.fa details.card>summary{border-left:4px solid #F2B705;padding-left:10px}
+.drp{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.drp label{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700;color:#7A6450}.drp input.f{width:auto;min-width:138px;height:38px;padding:0 8px;margin:0}
 </style>
 </head>
 <body>
@@ -1144,11 +1145,9 @@ const xSum = (title, rows) => `<div class="card" style="display:none"><h3>${titl
 function aBar() { return periodBar(); }
 /* Период во всей аналитике: «Сегодня» или удобный календарь по дням (один день или «с — по») */
 function periodBar() {
-  const pick = S.A.range === 'custom' && S.A.from; const one = pick && S.A.from === S.A.to;
-  const lab = pick ? (one ? fmtD(S.A.from) : fmtD(S.A.from) + ' — ' + fmtD(S.A.to)) : L('Календарь', 'კალენდარი');
-  return `<div class="abar"><div class="seg">${[['today', L('Сегодня', 'დღეს')], ['week', L('Неделя', 'კვირა')], ['month', L('Месяц', 'თვე')]].map(([k, n]) => `<button class="${S.A.range === k ? 'on' : ''}" data-a="aRange" data-k="${k}">${n}</button>`).join('')}</div>
-    <div class="mpick"><button class="b ${pick ? 'bd' : 'bw'} mpb" data-a="aOpen">📅 ${esc(lab)} ▾</button>${S.A.aOpen ? calPop() : ''}</div>
-    ${S.A.range === 'today' ? `<span class="mut" style="font-size:13px">${fmtD(todayS())}</span>` : ''}</div>`;
+  const [a, b] = rangeDates(); const td = S.A.range === 'today';
+  return `<div class="abar"><div class="seg"><button class="${td ? 'on' : ''}" data-a="aRange" data-k="today">${L('Сегодня', 'დღეს')}</button></div>${drPick('a', td ? '' : a > '2001' ? a : '', td ? '' : b)}
+    ${td ? `<span class="mut" style="font-size:13px">${fmtD(todayS())}</span>` : ''}</div>`;
 }
 function calPop() {
   const t0 = todayS(); const cm = S.A.cm || (S.A.range === 'custom' && S.A.from ? S.A.from.slice(0, 7) : t0.slice(0, 7));
@@ -1677,9 +1676,24 @@ function rvCard(l) {
 <div style="display:flex;gap:19px;margin-top:24px">${[['google', 'Google'], ['yandex', T.y]].map(([k, t]) => `<div style="background:#F3E9D6;border-radius:15px;padding:9px 9px 8px;text-align:center;width:155px"><img src="${o}/img/rv/qr-${k}.png" alt="QR ${t}" style="width:136px;height:136px;display:block"><b style="display:block;color:#2A1D13;font-size:13.5px;margin-top:4px;font-weight:800">${t}</b></div>`).join('')}</div>
 <div style="margin-top:auto;font-size:10.5px;text-align:center;opacity:.85;line-height:1.45">${T.f}<br><b style="color:#F5B82E">pizzaroom.ge</b> · +995 514 88 88 00 · ${T.a}</div></div>`;
 }
+/* двуязычная табличка: грузинский + русский или грузинский + английский */
+const rvPair = () => (S.A.rvPair === 'en' ? 'en' : 'ru');
+function rvCard2(sec) {
+  const o = location.origin, K = RV_TX.ka, T = RV_TX[sec] || RV_TX.ru;
+  return `<div class="rvc" style="width:397px;height:559px;box-sizing:border-box;background:linear-gradient(rgba(28,18,10,.42),rgba(28,18,10,.62)),url(${o}/img/wood-800.jpg) center/cover #2A1D13;color:#F3E9D6;position:relative;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:24px 24px 18px;font-family:'Noto Sans Georgian',Montserrat,Inter,sans-serif">
+<div style="position:absolute;width:250px;height:250px;right:-88px;top:-104px;border-radius:50%;background:url(${o}/img/pz/pep-w8-800.webp) center/cover"></div>
+<img src="${o}/logo-light.png" alt="Pizza Room" style="width:104px;align-self:flex-start;position:relative">
+<div style="font-weight:800;font-size:24px;line-height:1.12;text-align:center;margin-top:40px;color:#F5B82E;position:relative">${K.h}</div>
+<div style="font-weight:800;font-size:20px;line-height:1.12;text-align:center;margin-top:3px;color:#FFE3A3;font-family:Montserrat,Inter,sans-serif">${T.h}</div>
+<div style="font-size:10.5px;text-align:center;margin-top:8px;line-height:1.35">${K.s.replace('<br>', ' ')}</div>
+<div style="font-size:10.5px;text-align:center;margin-top:2px;line-height:1.35;opacity:.92;font-family:Montserrat,Inter,sans-serif">${T.s.replace('<br>', ' ')}</div>
+<div style="color:#F5B82E;font-size:18px;letter-spacing:4px;margin-top:12px">★★★★★</div>
+<div style="display:flex;gap:17px;margin-top:12px">${[['google', 'Google'], ['yandex', sec === 'ru' ? 'Yandex · Яндекс' : 'Yandex']].map(([k, t]) => `<div style="background:#F3E9D6;border-radius:15px;padding:9px 9px 8px;text-align:center;width:152px"><img src="${o}/img/rv/qr-${k}.png" alt="QR ${t}" style="width:134px;height:134px;display:block"><b style="display:block;color:#2A1D13;font-size:13px;margin-top:4px;font-weight:800;font-family:Montserrat,Inter,sans-serif">${t}</b></div>`).join('')}</div>
+<div style="margin-top:auto;font-size:9.8px;text-align:center;opacity:.9;line-height:1.45">${K.f}<br><span style="font-family:Montserrat,Inter,sans-serif">${T.f}</span><br><b style="color:#F5B82E">pizzaroom.ge</b> · +995 514 88 88 00 · ${K.a} / <span style="font-family:Montserrat,Inter,sans-serif">${T.a.replace('Batumi Mall, ', '')}</span></div></div>`;
+}
 function viewReviewQr() {
-  const l = rvLang();
-  const tabs = Object.keys(RV_TX).map((k) => `<button class="${k === l ? 'on' : ''}" data-a="rvLang" data-l="${k}">${RV_TX[k].nm}</button>`).join('');
+  const l = rvPair();
+  const tabs = [['ru', 'ქართული + Русский'], ['en', 'ქართული + English']].map(([k, n]) => `<button class="${k === l ? 'on' : ''}" data-a="rvPairSet" data-l="${k}">${n}</button>`).join('');
   const tips = [
     [L('Касса', 'სალარო'), L('Табличка у терминала оплаты. Кассир после оплаты: «Если понравится — будем рады отзыву». Это главное место — гость уже стоит с телефоном в руке.', 'დაფა გადახდის ტერმინალთან. მოლარე გადახდის შემდეგ: „თუ მოგეწონებათ — მადლობელი ვიქნებით შეფასებისთვის“.')],
     [L('Столы', 'მაგიდები'), L('Подставка-домик (A6) на каждый стол — гость ждёт пиццу 10–15 минут и успеет отсканировать.', 'სადგამი (A6) ყველა მაგიდაზე — სტუმარი პიცას 10–15 წუთი ელოდება.')],
@@ -1688,22 +1702,21 @@ function viewReviewQr() {
     [L('Правило', 'წესი'), L('Не давать скидку или подарок за отзыв и не просить «только 5 звёзд» — Google и Яндекс удаляют такие отзывы. Просто вежливо просить.', 'შეფასებისთვის ფასდაკლებას ან საჩუქარს ნუ მისცემთ — Google და Яндекс ასეთ შეფასებებს შლის.')],
   ];
   return `<div class="row wrap" style="justify-content:space-between;gap:10px;align-items:center"><h1>🖨 ${L('Таблички с QR для отзывов', 'დაფები QR-ით შეფასებისთვის')}</h1>
-  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b by" data-a="rvPrint" data-m="one">📄 ${L('A6 — 1 шт.', 'A6 — 1 ცალი')}</button><button class="b by" data-a="rvPrint" data-m="a5">📄 ${L('A5 — 1 шт.', 'A5 — 1 ცალი')}</button><button class="b bd" data-a="rvPrint" data-m="four">🖨 ${L('A4 — 4 шт., разрезать', 'A4 — 4 ცალი, დასაჭრელად')}</button><button class="b bd" data-a="rvPrint" data-m="all">🌍 ${L('Все 3 языка на A4', 'სამივე ენა A4-ზე')}</button></div></div>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="b by" data-a="rvPrint" data-m="a4">🖨 ${L('Печать A4', 'ბეჭდვა A4')}</button><button class="b by" data-a="rvPrint" data-m="a5">🖨 ${L('Печать A5', 'ბეჭდვა A5')}</button></div></div>
   <div class="seg subnav" style="margin:6px 0 10px">${tabs}</div>
   <div style="display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start">
-  <div style="box-shadow:0 2px 12px rgba(60,40,15,.25);border-radius:6px;overflow:hidden;flex:none">${rvCard(l)}</div>
+  <div style="box-shadow:0 2px 12px rgba(60,40,15,.25);border-radius:6px;overflow:hidden;flex:none">${rvCard2(l)}</div>
   <div class="card" style="flex:1 1 320px;max-width:560px"><h3>📍 ${L('Где разместить, чтобы набирать отзывы', 'სად განვათავსოთ')}</h3>
   ${tips.map(([t, x]) => `<div style="margin:8px 0"><b>${t}.</b> ${x}</div>`).join('')}
   <div class="note" style="margin-top:10px">${L('Печать: плотная бумага 200–300 г/м², лучше ламинировать. «Все 3 языка на A4» — грузинский, русский, английский + ещё один грузинский на одном листе.', 'ბეჭდვა: სქელი ქაღალდი 200–300 გ/მ². „სამივე ენა A4-ზე“ — ქართული, რუსული, ინგლისური + კიდევ ერთი ქართული.')}</div></div></div>`;
 }
 function rvPrint(mode) {
   const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0'; document.body.appendChild(fr); const w = fr.contentWindow;
-  const l = rvLang(); const list = mode === 'all' ? ['ka', 'ru', 'en', 'ka'] : mode === 'four' ? [l, l, l, l] : [l];
-  const a5 = mode === 'a5'; const body = list.length > 1 ? `<div class="sheet">${list.map((x) => `<div class="cell">${rvCard(x)}</div>`).join('')}</div>` : a5 ? `<div class="a5"><div class="a5in">${rvCard(l)}</div></div>` : `<div class="one">${rvCard(l)}</div>`;
-  w.document.write(`<!doctype html><html lang="${l}"><head><meta charset="utf-8"><title>Pizza Room — QR для отзывов</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&family=Noto+Sans+Georgian:wght@400;600;800&display=swap"><style>
-@page{size:${list.length > 1 ? 'A4' : a5 ? '148mm 210mm' : '105mm 148mm'};margin:0}.a5{width:148mm;height:210mm;overflow:hidden}.a5in{width:105mm;height:148mm;transform:scale(1.40952);transform-origin:0 0}.a5in .rvc{width:105mm!important;height:148mm!important}html,body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.one .rvc{width:105mm!important;height:148mm!important}.sheet{width:210mm;height:296mm;display:grid;grid-template-columns:105mm 105mm;grid-template-rows:148mm 148mm}.cell{width:105mm;height:148mm;overflow:hidden;outline:0.2mm dashed #bbb;outline-offset:-0.1mm}
-</style></head><body>${body}<script>Promise.all([document.fonts ? document.fonts.ready : 0, ...[...document.images].map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r})})]).then(function(){setTimeout(function(){window.focus();window.print();setTimeout(function(){parent.document.querySelectorAll('iframe').forEach(function(f){if(f.contentWindow===window)f.remove()})},1500)},300)});<\/script></body></html>`);
+  const sec = rvPair(); const a4 = mode !== 'a5'; const pw = a4 ? 210 : 148, ph = a4 ? 297 : 210, k = a4 ? 2 : 1.40952;
+  w.document.write(`<!doctype html><html lang="ka"><head><meta charset="utf-8"><title>Pizza Room — QR ${a4 ? 'A4' : 'A5'} ${sec === 'ru' ? 'KA-RU' : 'KA-EN'}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;800&family=Noto+Sans+Georgian:wght@400;600;800&display=swap"><style>
+@page{size:${pw}mm ${ph}mm;margin:0}html,body{margin:0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pg{width:${pw}mm;height:${ph}mm;overflow:hidden}.in{width:105mm;height:148mm;transform:scale(${k});transform-origin:0 0}.in .rvc{width:105mm!important;height:148mm!important}
+</style></head><body><div class="pg"><div class="in">${rvCard2(sec)}</div></div><script>Promise.all([document.fonts ? document.fonts.ready : 0, ...[...document.images].map(function(i){return i.complete?0:new Promise(function(r){i.onload=i.onerror=r})})]).then(function(){setTimeout(function(){window.focus();window.print();setTimeout(function(){parent.document.querySelectorAll('iframe').forEach(function(f){if(f.contentWindow===window)f.remove()})},1500)},300)});<\/script></body></html>`);
   w.document.close();
 }
 
@@ -2929,6 +2942,8 @@ function viewOnlinePay() {
 }
 /* ═══════════ Финансы и аналитика: единые определения, общие элементы, новые вкладки ═══════════ */
 /* «i» у каждой цифры: на ПК — подсказка при наведении, на телефоне — по нажатию */
+/* выбор периода: два календаря «с» и «по» (одинаково во всех разделах) */
+const drPick = (sc, a, b) => `<div class="drp"><label>${L('с', 'დან')}<input type="date" class="f" data-a="drSet" data-s="${sc}" data-k="from" value="${a || ''}" max="${todayS()}"></label><label>${L('по', 'მდე')}<input type="date" class="f" data-a="drSet" data-s="${sc}" data-k="to" value="${b || ''}" max="${todayS()}"></label></div>`;
 const tipI = (t) => `<button class="itip noxl" data-a="tip" data-t="${esc(t)}" title="${esc(t)}" aria-label="${esc(t)}">i</button>`;
 /* изменение к прошлому периоду: до первых продаж — «продаж ещё не было», а не «▼100%» */
 function chg(a, b, o) {
@@ -2998,13 +3013,14 @@ const CHN6 = ['hall', 'takeaway', 'delivery', 'site', 'wolt', 'glovo', 'bolt'];
 /* период финансов: один на весь раздел (месяц или свои даты) */
 const fDates = () => { if (S.A.pmode === 'range') return [S.A.pfrom, S.A.pto]; const m = S.A.month || todayS().slice(0, 7); const md = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate(); return [m + '-01', m + '-' + String(md).padStart(2, '0')]; };
 const fCap = (t) => (t > todayS() ? todayS() : t);
-const fHead = (t) => `<div class="row between wrap" style="gap:10px"><h1 style="margin:0">${t}</h1>${monthBar('fGo', ['month'])}</div>`;
+const fHead = (t) => `<div class="row between wrap" style="gap:10px"><h1 style="margin:0">${t}</h1><div class="row wrap" style="gap:8px;align-items:center">${monthBar('fGo', ['month'])}${drPick('f', S.A.pmode === 'range' ? S.A.pfrom : '', S.A.pmode === 'range' ? S.A.pto : '')}</div></div>`;
 const fPeriodTxt = () => { const [a, b] = fDates(); return fmtD(a) + ' — ' + fmtD(fCap(b)); };
 const inner = (list) => `<div class="seg inseg noxl">${list.map(([k, t]) => `<button class="${S.atab === k ? 'on' : ''}" data-a="tab" data-k="${k}">${t}</button>`).join('')}</div>`;
 
 /* 🏠 Главная: сегодня / неделя / месяц — продажи, прибыль, касса, заказы, сравнение, тревоги */
 function dRangeDates(r) {
-  const t = todayS(); if (r === 'week') return [addD(t, -6), t, addD(t, -13), addD(t, -7)];
+  const t = todayS();
+  if (r === 'custom' && S.A.dfrom && S.A.dto) { const ln = Math.round((Date.parse(S.A.dto) - Date.parse(S.A.dfrom)) / 864e5) + 1; return [S.A.dfrom, S.A.dto, addD(S.A.dfrom, -ln), addD(S.A.dfrom, -1)]; } if (r === 'week') return [addD(t, -6), t, addD(t, -13), addD(t, -7)];
   if (r === 'month') { const a = t.slice(0, 8) + '01'; const pm = ymAdd(t.slice(0, 7), -1); const pmd = new Date(Date.UTC(+pm.slice(0, 4), +pm.slice(5), 0)).getUTCDate(); const d = Math.min(+t.slice(8), pmd); return [a, t, pm + '-01', pm + '-' + String(d).padStart(2, '0')]; }
   return [t, t, addD(t, -1), addD(t, -1)];
 }
@@ -3020,7 +3036,7 @@ async function loadDash() {
   S.A.dsh = { r, f, t, pf, pt, now, P, FA, PP, FP, D30, Y }; if (sup) S.A.supD = sup; if (sett) S.A.settle = sett;
 }
 function viewDash() {
-  const r = S.A.drange || 'today'; const seg = `<div class="seg">${[['today', L('Сегодня', 'დღეს')], ['week', L('Неделя', 'კვირა')], ['month', L('Месяц', 'თვე')]].map(([k, n]) => `<button class="${r === k ? 'on' : ''}" data-a="dRange" data-k="${k}">${n}</button>`).join('')}</div>`;
+  const r = S.A.drange || 'today'; const seg = `<div class="abar" style="margin:0"><div class="seg"><button class="${r === 'today' ? 'on' : ''}" data-a="dRange" data-k="today">${L('Сегодня', 'დღეს')}</button></div>${drPick('d', r === 'today' ? '' : (S.A.dsh || {}).f || S.A.dfrom, r === 'today' ? '' : (S.A.dsh || {}).t || S.A.dto)}</div>`;
   const head = `<div class="row between wrap" style="gap:10px"><h1 style="margin:0">${L('Главная', 'მთავარი')}</h1>${seg}</div>`;
   const X = S.A.dsh; if (!X || X.r !== r || !X.P) return `${head}<div class="mut" style="padding:50px 0;text-align:center;font-size:18px;font-weight:700">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`;
   const F = FIN(X.P), today = r === 'today'; const pizzas = X.FA ? X.FA.pizzas : 0; const avg = F.orders ? Math.round(F.sales / F.orders) : 0;
@@ -3380,6 +3396,10 @@ document.addEventListener('change', (e) => {
   if (e.target.id === 'x_pay' && S.modal && S.modal.data) { S.modal.data.pay = e.target.value; return; }
   if (e.target.id === 'bk_file') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) bkUpload(f); return; }
   if (e.target.dataset && e.target.dataset.adc && e.target.tagName === 'SELECT') { adRecalc(e.target.dataset.adc); return; }
+  if (e.target.dataset && e.target.dataset.a === 'drSet') { const t = e.target, sc = t.dataset.s, k = t.dataset.k, v = t.value; if (!v) return; const sw = (x, y) => (x <= y ? [x, y] : [y, x]);
+    if (sc === 'a') { const [a0, b0] = S.A.range === 'today' ? [v, v] : rangeDates(); let [x, y] = k === 'from' ? [v, b0 > '2001' ? b0 : v] : [a0 > '2001' ? a0 : v, v]; [x, y] = sw(x, y); S.A.range = 'custom'; S.A.rkind = 'dates'; S.A.from = x; S.A.to = y; S.A.rlabel = ''; return run(loadAnalytics); }
+    if (sc === 'd') { const X = S.A.dsh || {}; const a0 = S.A.drange === 'custom' ? S.A.dfrom : X.f || v, b0 = S.A.drange === 'custom' ? S.A.dto : X.t || v; let [x, y] = k === 'from' ? [v, S.A.drange === 'today' ? v : b0] : [S.A.drange === 'today' ? v : a0, v]; [x, y] = sw(x, y); S.A.drange = 'custom'; S.A.dfrom = x; S.A.dto = y; S.A.dsh = null; render(); return run(loadDash); }
+    if (sc === 'f') { const [a0, b0] = fDates(); let [x, y] = k === 'from' ? [v, fCap(b0)] : [a0, v]; [x, y] = sw(x, y); S.A.pmode = 'range'; S.A.pfrom = x; S.A.pto = y; return openAdmin(S.atab); } }
   const t = e.target; const a = t.dataset.a; const m = S.modal; if (t.id === 'i_unit') document.querySelectorAll('[id^=i_bu]').forEach((e) => { e.textContent = t.value === 'ml' ? L('мл', 'მლ') : t.value === 'pcs' ? L('шт', 'ც') : L('г', 'გ'); }); if (!a || !m) return;
   if (a === 'rIng') { readProdForm(); if (t.value === '__new') { const back = m; ingForm(null, (id) => { S.modal = back; back.data.lines[t.dataset.k].ing = id; const i = S.A.cat.ingredients.find((x) => x.id === id); back.data.lines[t.dataset.k].unit = i.unit === 'g' ? 'g' : i.unit; render(); }); return; }
     m.data.lines[t.dataset.k].ing = t.value; const i = S.A.cat.ingredients.find((x) => x.id === t.value); if (i && !ingUnits(i).some((u) => u[0] === m.data.lines[t.dataset.k].unit)) m.data.lines[t.dataset.k].unit = i.unit; render(); }
@@ -3618,6 +3638,7 @@ document.addEventListener('click', (e) => {
     case 'pmPrint': return pmPrint();
     case 'rvPrint': return rvPrint(d.m);
     case 'rvLang': S.A.rvLang = d.l; return render();
+    case 'rvPairSet': S.A.rvPair = d.l; return render();
     case 'adPrices': S.modal = { type: 'adprices' }; render(); api('GET', '/api/addons').then((x) => { S.addons = x; store.set('pr_c_addons', x); if (S.modal && S.modal.type === 'adprices') render(); }).catch(() => {}); return;
     case 'rvAsk': rvOpen(d.ph, d.nm); return;
     case 'rvNew': { const ph = (document.getElementById('rvPh') || {}).value || ''; const nm = (document.getElementById('rvNm') || {}).value || ''; if (rvWaNum(ph).length < 7) { toast(L('Введите телефон', 'შეიყვანეთ ტელეფონი')); return; } rvOpen(ph.trim(), nm.trim()); return; }
