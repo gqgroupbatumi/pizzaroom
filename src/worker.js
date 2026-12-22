@@ -3739,10 +3739,12 @@ on('GET', '/api/reports/fa', 'reports.view', async ({ env, url }) => {
       FROM sales p JOIN orders o ON o.id = p.order_id WHERE ${W} GROUP BY o.channel`, f, t).catch(() => []),
     D.all(`SELECT o.channel, ROUND(SUM(oi.qty * oi.unit_price_tetri) - SUM(${DISC})) AS disc FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id
       WHERE oi.qty > 0 AND ${W} GROUP BY o.channel`, f, t),
-    D.all(`WITH c AS (SELECT o.customer_phone AS ph, COUNT(*) AS n, SUM(p.total_tetri) AS rev FROM sales p JOIN orders o ON o.id = p.order_id
-        WHERE o.customer_phone IS NOT NULL AND o.customer_phone != '' AND ${W} GROUP BY o.customer_phone),
+    // все, кто оставил телефон: сайт, касса, телефонный заказ, доставка — оплаченные и неоплаченные (кроме отменённых)
+    D.all(`WITH c AS (SELECT o.customer_phone AS ph, COUNT(DISTINCT o.id) AS n, COALESCE(SUM(p.total_tetri), 0) AS rev, MAX(o.created_at) AS last_at,
+          GROUP_CONCAT(DISTINCT o.channel) AS chs FROM orders o LEFT JOIN sales p ON p.order_id = o.id
+        WHERE o.customer_phone IS NOT NULL AND o.customer_phone != '' AND COALESCE(o.is_test, 0) = 0 AND o.status != 'cancelled' AND date(datetime(o.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY o.customer_phone),
       fst AS (SELECT o.customer_phone AS ph, MIN(date(datetime(o.created_at, ${TZ}))) AS d FROM orders o WHERE COALESCE(o.is_test, 0) = 0 AND o.customer_phone IN (SELECT ph FROM c) GROUP BY o.customer_phone)
-      SELECT c.ph, c.n, c.rev, fst.d AS first_d, (SELECT o2.customer_name FROM orders o2 WHERE o2.customer_phone = c.ph AND o2.customer_name IS NOT NULL AND o2.customer_name != '' ORDER BY o2.id DESC LIMIT 1) AS name
+      SELECT c.ph, c.n, c.rev, c.last_at, c.chs, fst.d AS first_d, (SELECT o2.customer_name FROM orders o2 WHERE o2.customer_phone = c.ph AND o2.customer_name IS NOT NULL AND o2.customer_name != '' ORDER BY o2.id DESC LIMIT 1) AS name
       FROM c JOIN fst ON fst.ph = c.ph`, f, t),
     D.all(`SELECT s.id, date(datetime(s.closed_at, ${TZ})) AS d, s.expected_cash_tetri AS expected, s.counted_cash_tetri AS counted, s.diff_tetri AS diff, st.name AS staff
       FROM shifts s LEFT JOIN staff st ON st.id = s.staff_id WHERE s.closed_at IS NOT NULL AND date(datetime(s.closed_at, ${TZ})) BETWEEN ? AND ? ORDER BY s.closed_at DESC`, f, t).catch(() => []),
@@ -3756,6 +3758,7 @@ on('GET', '/api/reports/fa', 'reports.view', async ({ env, url }) => {
   return { from: f, to: t, heat, times, disc, pizzas: piz.n, upto,
     clients: { total: cl.length, new_n: nw.length, rep_n: rep.length, new_orders: sm(nw, 'n'), rep_orders: sm(rep, 'n'), new_rev: sm(nw, 'rev'), rep_rev: sm(rep, 'rev'),
       freq: [1, 2, 3, 5].map((k, i, A) => ({ from: k, to: A[i + 1] ? A[i + 1] - 1 : null, n: cl.filter((c) => c.n >= k && (!A[i + 1] || c.n < A[i + 1])).length })),
+      list: cl.slice().sort((a, b) => String(b.last_at).localeCompare(String(a.last_at))).slice(0, 1000).map((c) => ({ name: c.name || '', phone: c.ph, n: c.n, rev: c.rev, last_at: c.last_at, chs: c.chs || '', is_new: c.first_d >= f })),
       top: cl.slice().sort((a, b) => b.n - a.n || b.rev - a.rev).slice(0, 8).map((c) => ({ name: c.name || '', tail: String(c.ph).slice(-4), n: c.n, rev: c.rev, is_new: c.first_d >= f })) },
     shifts };
 });

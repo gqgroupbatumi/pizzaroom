@@ -1644,7 +1644,7 @@ function viewReviews() {
   const st = S.A.rvSt || { hits: [], asked: [] }; const askedAt = {}; for (const a of st.asked || []) askedAt[rvWaNum(a.phone)] = a.at;
   const sum = (t, src, f = 'n') => (st.hits || []).filter((h) => (!t || h.target === t) && (!src || h.src === src)).reduce((a, h) => a + (Number(h[f]) || 0), 0);
   const now = Date.now(); const ago = (t) => Math.floor((now - Date.parse(String(t).replace(' ', 'T') + 'Z')) / 864e5);
-  const recent = (S.A.cust || []).filter((c) => c.paid_orders > 0 && ago(c.last_at) <= 14).slice(0, 60);
+  const recent = (S.A.cust || []).filter((c) => ago(c.last_at) <= 14).slice(0, 200);
   if (!S.A.rvX) { S.A.rvX = { phone: '', name: '', lang: 'ka', file: null }; rvPrep(); } const X = S.A.rvX; const q = (S.A.rvQ || '').toLowerCase(); const list = recent.filter((c) => !q || (c.phone + ' ' + (c.name || '')).toLowerCase().includes(q));
   const box = X ? `<div class="card" id="rvBox" style="border:2px solid var(--gold,#FFC32B)"><h3 style="margin-top:0">⭐ ${L('Отзыв', 'შეფასება')}${X.name ? ' — ' + esc(X.name) : ''}${X.phone ? ' · ' + esc(X.phone) : ''}</h3>
     <div class="row wrap" style="gap:8px;margin-bottom:10px">${Object.entries(RVS).map(([k, v]) => `<button class="b sm ${k === X.lang ? 'by' : 'bw'}" data-a="rvL" data-l="${k}">${v}</button>`).join('')}</div>
@@ -1660,7 +1660,13 @@ function viewReviews() {
     <div class="row wrap" style="gap:8px;margin-bottom:10px">${Object.entries(RVS).map(([k, v]) => `<button class="b ${k === X.lang ? 'by' : 'bw'}" style="flex:1 1 120px" data-a="rvL" data-l="${k}">${v}</button>`).join('')}</div>
     <button class="b bd" style="width:100%;min-height:58px;font-size:17px" data-a="rvPdfGo">📲 ${L('Отправить в WhatsApp', 'WhatsApp-ში გაგზავნა')}</button>
     <button class="b bw" style="width:100%;margin-top:8px" data-a="rvSee">👁 ${L('Посмотреть PDF', 'PDF-ის ნახვა')}</button>
-    <div class="mut" style="font-size:12px;margin-top:8px">${L('Просите вежливо. Нельзя давать скидку или подарок за отзыв и просить «только 5 звёзд» — Google и Яндекс удаляют такие отзывы.', 'შეფასებისთვის ფასდაკლებას ან საჩუქარს ნუ მისცემთ — Google და Яндекс ასეთ შეფასებებს შლის.')}</div></div>`;
+    <div class="mut" style="font-size:12px;margin-top:8px">${L('Просите вежливо. Нельзя давать скидку или подарок за отзыв и просить «только 5 звёзд» — Google и Яндекс удаляют такие отзывы.', 'შეფასებისთვის ფასდაკლებას ან საჩუქარს ნუ მისცემთ — Google და Яндекс ასეთ შეფასებებს შლის.')}</div></div>
+  <div class="card"><h3 style="margin-top:0">🍕 ${L('Клиенты, которые заказывали (14 дней)', 'კლიენტები, ვინც შეუკვეთა (14 დღე)')} · ${recent.length}</h3>
+    <input class="f" id="rvQ" placeholder="${L('Поиск: телефон или имя', 'ძებნა: ტელეფონი ან სახელი')}" value="${esc(S.A.rvQ || '')}" style="margin-bottom:8px">
+    ${list.length ? `<div style="overflow:auto;max-height:560px"><table><tr><th>${L('Клиент', 'კლიენტი')}</th><th>${L('Последний заказ', 'ბოლო შეკვეთა')}</th><th>${L('Статус', 'სტატუსი')}</th><th></th></tr>${list.map((c) => { const at = askedAt[rvWaNum(c.phone)];
+      return `<tr><td><b>${esc(c.name || '—')}</b><div class="mut" style="font-size:12px">${esc(c.phone)}</div></td><td>${esc(tbTime(c.last_at))}</td><td>${at ? `<span class="mut" style="font-size:12px">✓ ${L('попросили', 'ვთხოვეთ')} ${esc(tbTime(at))}</span>` : ''}</td>
+      <td><button class="b ${at ? 'bw' : 'by'} sm" data-a="rvAsk" data-ph="${esc(c.phone)}" data-nm="${esc(c.name || '')}">📲 ${at ? L('Ещё раз', 'ხელახლა') : L('Отправить', 'გაგზავნა')}</button></td></tr>`; }).join('')}</table></div>` : `<span class="mut">${L('За 14 дней клиентов с телефоном нет', '14 დღეში კლიენტები ტელეფონით არ არის')}</span>`}
+    <div class="mut" style="font-size:12px;margin-top:6px">${L('«Отправить» — PDF на языке клиента (по номеру), откроется WhatsApp, выберите этого клиента.', '„გაგზავნა“ — PDF კლიენტის ენაზე, გაიხსნება WhatsApp.')}</div></div>`;
 }
 /* ───── Меню для отзывов: табличка A6 с QR на отзыв в Google и Яндексе — на 3 языках (касса, столы, пакеты доставки) ───── */
 const RV_TX = {
@@ -3251,15 +3257,16 @@ function viewAclients() {
   const A = S.A.afa; if (!A) return aWait(L('Клиенты', 'კლიენტები')); const C = A.clients;
   const fr = C.freq.map((x) => ({ l: x.to == null ? x.from + '+' : x.from === x.to ? String(x.from) : x.from + '–' + x.to, v: x.n }));
   const mx = Math.max(1, ...fr.map((x) => x.v));
-  return `${aHead(L('Клиенты', 'კლიენტები'))}<div class="mut" style="font-size:13px;margin:0 0 8px">${L('Считаем тех, кто оставил телефон (сайт, доставка, телефон, касса). Зал без телефона сюда не попадает.', 'ვითვლით მათ, ვინც ტელეფონი დატოვა.')}</div>
+  return `${aHead(L('Клиенты', 'კლიენტები'))}<div class="mut" style="font-size:13px;margin:0 0 8px">${L('Все, кто оставил телефон: заказы с сайта, по телефону, доставка, касса — оплаченные и ещё не оплаченные (кроме отменённых). Гости в зале без телефона сюда не попадают.', 'ყველა, ვინც ტელეფონი დატოვა: საიტი, ტელეფონი, მიტანა, სალარო.')}</div>
   ${fGrid([fCard(L('Клиентов с телефоном', 'კლიენტები ტელეფონით'), C.total, '', L('заказывали в периоде', 'შეუკვეთეს პერიოდში'), L('Сколько разных людей (по телефону) заказывали за период.', 'რამდენმა სხვადასხვა ადამიანმა შეუკვეთა.')),
     fCard(L('Новые', 'ახალი'), C.new_n, '', `${C.new_orders} ${L('зак.', 'შეკვ.')} · ${money(C.new_rev)}`, L('Первый заказ — в этом периоде.', 'პირველი შეკვეთა — ამ პერიოდში.'), { c: '#06D6A0' }),
     fCard(L('Повторные', 'განმეორებითი'), C.rep_n, '', `${C.rep_orders} ${L('зак.', 'შეკვ.')} · ${money(C.rep_rev)}`, L('Заказывали и раньше — вернулись.', 'ადრეც შეუკვეთეს — დაბრუნდნენ.'), { c: '#3A86FF' }),
     fCard(L('Заказов на клиента', 'შეკვეთა კლიენტზე'), C.total ? Math.round(((C.new_orders + C.rep_orders) * 10) / C.total) / 10 : 0, '', L('в среднем за период', 'საშუალოდ პერიოდში'), L('Сколько раз в среднем заказывал один клиент за период.', 'საშუალოდ რამდენჯერ შეუკვეთა ერთმა კლიენტმა.'))])}
   ${C.total ? `<div class="g2">${chartCard('🍩 ' + L('Новые и повторные', 'ახალი და განმეორებითი'), donut([{ l: L('Новые', 'ახალი'), v: C.new_n, c: '#06D6A0', t: C.new_n + '' }, { l: L('Повторные', 'განმეორებითი'), v: C.rep_n, c: '#3A86FF', t: C.rep_n + '' }], C.total + '', L('клиентов', 'კლიენტი')))}
     ${chartCard('🔁 ' + L('Сколько раз заказывали за период', 'რამდენჯერ შეუკვეთეს პერიოდში'), vbars(fr.map((x) => ({ l: x.l + ' ' + L('раз', 'ჯერ'), v: x.v, top: x.v || '', t: x.v + ' ' + L('клиентов', 'კლიენტი'), c: '#8338EC' })), 170))}</div>
-  <div class="card"><h3 style="margin:0">${L('Самые частые клиенты', 'ყველაზე ხშირი კლიენტები')}</h3><table><tr><th>${L('Имя', 'სახელი')}</th><th>${L('Телефон', 'ტელეფონი')}</th><th class="n">${L('Заказов', 'შეკვ.')}</th><th class="n">${L('Сумма', 'თანხა')}</th><th></th></tr>
-    ${C.top.map((x) => `<tr><td><b>${esc(x.name || '—')}</b></td><td class="mut">…${esc(x.tail)}</td><td class="n">${x.n}</td><td class="n">${money(x.rev)}</td><td>${x.is_new ? `<span class="pos-pill good">${L('новый', 'ახალი')}</span>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="card"><span class="mut">${L('За период нет заказов с телефоном', 'პერიოდში ტელეფონით შეკვეთა არ არის')}</span></div>`}
+  <div class="card"><div class="row between wrap" style="gap:8px"><h3 style="margin:0">${L('Все клиенты за период', 'ყველა კლიენტი პერიოდში')} · ${(C.list || []).length}</h3><input class="f" id="acQ" placeholder="${L('Поиск: имя или телефон', 'ძებნა: სახელი ან ტელეფონი')}" value="${esc(S.A.acQ || '')}" style="max-width:260px;margin:0"></div>
+    <div style="overflow:auto;max-height:620px"><table><tr><th>${L('Имя', 'სახელი')}</th><th>${L('Телефон', 'ტელეფონი')}</th><th>${L('Откуда', 'საიდან')}</th><th class="n">${L('Заказов', 'შეკვ.')}</th><th class="n">${L('Сумма', 'თანხა')}</th><th>${L('Последний заказ', 'ბოლო შეკვეთა')}</th><th></th></tr>
+    ${(C.list || []).filter((x) => { const q = (S.A.acQ || '').toLowerCase().trim(); return !q || (x.name + ' ' + x.phone).toLowerCase().includes(q); }).map((x) => `<tr><td><b>${esc(x.name || '—')}</b></td><td style="white-space:nowrap"><a href="tel:${esc(x.phone)}">${esc(x.phone)}</a></td><td class="mut" style="font-size:12px">${esc(String(x.chs).split(',').filter(Boolean).map((c) => (Object.assign(CHNM(), { takeaway: L('Навынос', 'გატანით') }))[c] || c).join(', '))}</td><td class="n">${x.n}</td><td class="n">${money(x.rev)}</td><td style="white-space:nowrap">${esc(tbTime(x.last_at))}</td><td>${x.is_new ? `<span class="pos-pill good">${L('новый', 'ახალი')}</span>` : ''}</td></tr>`).join('')}</table></div>` : `<div class="card"><span class="mut">${L('За период нет заказов с телефоном', 'პერიოდში ტელეფონით შეკვეთა არ არის')}</span></div>`}
   <div class="row wrap noxl" style="gap:8px">${linkTo('customers', L('Все клиенты', 'ყველა კლიენტი'))}${linkTo('reviews', L('Отзывы', 'შეფასებები'))}</div>`;
 }
 /* ABC: A — 80% выручки, B — следующие 15%, C — остальные 5% */
@@ -3410,6 +3417,7 @@ document.addEventListener('input', (e) => {
   if (t.id === 'q') { S.q = t.value; render(); return; }
   if (t.id === 'cq') { S.A.cq = t.value; render(); return; }
   if (t.id === 'rvQ') { S.A.rvQ = t.value; render(); return; }
+  if (t.id === 'acQ') { S.A.acQ = t.value; render(); return; }
   if (t.dataset && t.dataset.adc) { adRecalc(t.dataset.adc); return; }
   if (t.id === 'iq' || t.id === 'sq') { S.A[t.id] = t.value; quickFilter(t); return; } // поиск: прячем строки без перерисовки страницы — набор без задержки
   if (t.id === 'ext') { S.ext = t.value; return; }
@@ -3672,7 +3680,7 @@ document.addEventListener('click', (e) => {
     case 'rvLang': S.A.rvLang = d.l; return render();
     case 'rvPairSet': S.A.rvPair = d.l; return render();
     case 'adPrices': S.modal = { type: 'adprices' }; render(); api('GET', '/api/addons').then((x) => { S.addons = x; store.set('pr_c_addons', x); if (S.modal && S.modal.type === 'adprices') render(); }).catch(() => {}); return;
-    case 'rvAsk': rvOpen(d.ph, d.nm); return;
+    case 'rvAsk': { S.A.rvX = { phone: d.ph || '', name: '', lang: rvLangOf(d.ph), file: null }; render(); return rvSendPdf(); }
     case 'rvNew': { const ph = (document.getElementById('rvPh') || {}).value || ''; const nm = (document.getElementById('rvNm') || {}).value || ''; if (rvWaNum(ph).length < 7) { toast(L('Введите телефон', 'შეიყვანეთ ტელეფონი')); return; } rvOpen(ph.trim(), nm.trim()); return; }
     case 'rvL': if (S.A.rvX) { S.A.rvX.lang = d.l; rvPrep(); } return render();
     case 'rvPdfGo': return rvSendPdf();
