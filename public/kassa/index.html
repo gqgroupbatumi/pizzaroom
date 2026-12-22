@@ -315,6 +315,23 @@ tr.ptot td{font-weight:900;background:#F4EAD6}
 table.heat{border-collapse:separate;border-spacing:3px;font-size:12px}table.heat th{text-align:center;font-weight:700;color:#7A6450}table.heat td{text-align:center;min-width:30px;height:28px;border-radius:6px;font-weight:700;padding:0}
 .inseg{margin:6px 0 8px}
 @media (max-width:600px){.wfr{grid-template-columns:1fr 84px;gap:2px 8px}.wft{grid-column:1/3;grid-row:2;height:16px}.wfp{display:none}.fgrid{grid-template-columns:1fr 1fr}.fcv{font-size:20px}.fcard.big .fcv{font-size:22px}.fcard{min-height:84px;padding:10px}}
+
+/* таблицы и карточки в Финансах и Аналитике: рамки, шапка, полосы, группы колонок */
+.main.fa table:not(.heat){border-collapse:separate;border-spacing:0;border:1.5px solid #E3CFAE;border-radius:12px;overflow:hidden;background:#fff}
+.main.fa table:not(.heat) th{background:#3B2A1C;color:#FFD58A;border-bottom:0;border-right:1px solid rgba(255,255,255,.12);padding:10px 9px;letter-spacing:.02em}
+.main.fa table:not(.heat) th:last-child,.main.fa table:not(.heat) td:last-child{border-right:0}
+.main.fa table:not(.heat) td{border-right:1px solid #F0E4CF;border-bottom:1px solid #EFE3CE}
+.main.fa table:not(.heat) tr:nth-child(even) td{background:#FBF6EC}
+.main.fa table:not(.heat) tr:hover td{background:#FFF3D6}
+.main.fa table:not(.heat) tr:last-child td{border-bottom:0}
+.main.fa table:not(.heat) tr.ptot td{background:#FFE9B0;border-top:2px solid #E3B65A}
+.main.fa table:not(.heat) th.co{background:#2F6B3A;color:#fff}.main.fa table:not(.heat) th.cw{background:#0A7FB5;color:#fff}.main.fa table:not(.heat) th.cg{background:#E8A800;color:#2A1D13}
+.main.fa table:not(.heat) td.co{background:rgba(47,107,58,.05)}.main.fa table:not(.heat) td.cw{background:rgba(0,157,224,.07)}.main.fa table:not(.heat) td.cg{background:rgba(255,194,68,.12)}
+.main.fa table:not(.heat) tr:nth-child(even) td.co{background:rgba(47,107,58,.09)}.main.fa table:not(.heat) tr:nth-child(even) td.cw{background:rgba(0,157,224,.12)}.main.fa table:not(.heat) tr:nth-child(even) td.cg{background:rgba(255,194,68,.2)}
+.main.fa .card{border:1.5px solid #EADBC0;box-shadow:0 2px 8px rgba(60,40,20,.05)}
+.main.fa .card>h3:first-child,.main.fa .card>h2:first-child,.main.fa .card>b:first-child,.main.fa .card>.row:first-child>h3,.main.fa .card>.row:first-child>b{border-left:4px solid #F2B705;padding-left:10px}
+.main.fa .fcard{border:1.5px solid #EADBC0;box-shadow:0 2px 8px rgba(60,40,20,.05)}
+.main.fa details.card>summary{border-left:4px solid #F2B705;padding-left:10px}
 </style>
 </head>
 <body>
@@ -1473,11 +1490,11 @@ function platVerdict(only) {
 function tariffCard(sel, title) {
   const I = S.A.ins; const RT = I.rates || {}; const M = (I.menu || []).filter((m) => sel(m.cat) && m.price);
   if (!M.length) return '';
-  const cell = (price, rate, cost) => { if (!price) return `<td class="n mut">—</td><td class="n mut">—</td>`; const left = Math.round(price - (price * (rate || 0)) / 100 - cost); const mg = (left * 100) / price; return `<td class="n">${money(price)}</td><td class="n"><b class="${left < 0 ? 'neg' : ''}">${money(left)}</b> ${mPill(mg)}</td>`; };
+  const cell = (price, rate, cost, g) => { if (!price) return `<td class="n mut ${g}">—</td><td class="n mut ${g}">—</td>`; const left = Math.round(price - (price * (rate || 0)) / 100 - cost); const mg = (left * 100) / price; return `<td class="n ${g}">${money(price)}</td><td class="n ${g}"><b class="${left < 0 ? 'neg' : ''}">${money(left)}</b> ${mPill(mg)}</td>`; };
   return `<div class="card"><h3 style="margin:0">${title}: ${L('цены и наценка по тарифам — у нас, Wolt, Glovo', 'ფასები და მარჟა — ჩვენთან, Wolt, Glovo')}</h3>
     <span class="mut" style="font-size:13px">${L('У Wolt и Glovo свои цены — программа считает выручку, маржу и прибыль по их ценам. Комиссия', 'Wolt-სა და Glovo-ს საკუთარი ფასები აქვთ. საკომისიო')}: Wolt <b>${RT.wolt ?? '—'}%</b>, Glovo <b>${RT.glovo ?? '—'}%</b> ${L('(по их инвойсам, если внесены)', '(ინვოისებით, თუ შეტანილია)')}</span>
-    <div style="overflow-x:auto"><table><tr><th>${L('Позиция', 'პოზიცია')}</th><th class="n">${L('Себестоимость', 'თვითღირებულება')}</th><th class="n">${L('Цена у нас', 'ფასი ჩვენთან')}</th><th class="n">${L('Остаётся', 'რჩება')}</th><th class="n">${L('Цена Wolt', 'ფასი Wolt')}</th><th class="n">${L('Остаётся', 'რჩება')}</th><th class="n">${L('Цена Glovo', 'ფასი Glovo')}</th><th class="n">${L('Остаётся', 'რჩება')}</th></tr>
-    ${M.map((m) => `<tr><td><b>${esc(L(m.name_ru, m.name_ka))}</b>${m.est ? ` <span class="pos-pill mid" title="${L('нет рецепта — себестоимость примерная', 'რეცეპტი არ არის')}">≈</span>` : ''}</td><td class="n">${money(m.cost)}</td>${cell(m.price, 0, m.cost)}${cell(m.price_wolt, RT.wolt, m.cost)}${cell(m.price_glovo, RT.glovo, m.cost)}</tr>`).join('')}</table></div></div>`;
+    <div style="overflow-x:auto"><table><tr><th>${L('Позиция', 'პოზიცია')}</th><th class="n">${L('Себестоимость', 'თვითღირებულება')}</th><th class="n co">${L('Цена у нас', 'ფასი ჩვენთან')}</th><th class="n co">${L('Остаётся', 'რჩება')}</th><th class="n cw">${L('Цена Wolt', 'ფასი Wolt')}</th><th class="n cw">${L('Остаётся', 'რჩება')}</th><th class="n cg">${L('Цена Glovo', 'ფასი Glovo')}</th><th class="n cg">${L('Остаётся', 'რჩება')}</th></tr>
+    ${M.map((m) => `<tr><td><b>${esc(L(m.name_ru, m.name_ka))}</b>${m.est ? ` <span class="pos-pill mid" title="${L('нет рецепта — себестоимость примерная', 'რეცეპტი არ არის')}">≈</span>` : ''}</td><td class="n">${money(m.cost)}</td>${cell(m.price, 0, m.cost, 'co')}${cell(m.price_wolt, RT.wolt, m.cost, 'cw')}${cell(m.price_glovo, RT.glovo, m.cost, 'cg')}</tr>`).join('')}</table></div></div>`;
 }
 async function plFileUp(id) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/pdf,image/*,.xlsx,.csv';
@@ -3178,7 +3195,7 @@ function viewAdmin() {
   const body = { recipes: () => viewMenu('rec'), addons: viewAddons, aaddons: viewAddonsA, preps: viewPreps, printer: viewPrinter, printmenu: viewPrintMenu, tvmenu: viewTvMenu, reviewqr: viewReviewQr, reviews: viewReviews, dash: viewDash, cash: viewCashFin, fchan: viewFchan, achan: viewAchan, aclients: viewAclients, advice: viewAdvice, orders: viewOrdersAdm, promos: viewPromos, combos: viewCombos, taxes: viewTaxes, frev: viewFchan, bank: viewBank, suppliers: viewSuppliers, ssup: viewSuppliers, settle: () => viewSettle('wolt'), sglovo: () => viewSettle('glovo'), onlinepay: viewOnlinePay, pnl: viewPnl, apizza: () => viewProducts('pizza'), adrinks: () => viewProducts('drinks'), adays: viewDays, acontrol: viewControl, asite: viewSite, expenses: viewExpenses, payroll: viewPayroll, customers: viewCustomers, courier: viewCourier, analytics: viewSales, asales: viewSales, margin: viewMargin, finance: viewFinance, menu: viewMenu, stock: viewStock, sreceipt: () => viewStockOp('receipt'), swrite: () => viewStockOp('writeoff'), sinv: () => viewStockOp('inventory'), ingredients: viewIngredients, shifts: viewShifts, settings: viewSettings, staff: viewStaff, audit: viewAudit }[S.atab];
   return `${topBar()}<div class="adm${S.mOpen ? ' mopen' : ''}"><div class="mshade" data-a="mmenu"></div><nav class="side">${sideNav()}
 </nav>
-    <main class="main">${subNav()}<div class="xbar" style="${S.view === 'admin' && (S.atab === 'printmenu' || S.atab === 'tvmenu' || S.atab === 'reviewqr' || S.atab === 'reviews') ? 'display:none' : ''}"><button class="b bd sm" data-a="prt">${ico('pdf')} ${L('PDF — скачать или отправить', 'PDF — ჩამოტვირთვა ან გაგზავნა')}</button></div>${S.A.custExport ? '' : reminder()}${(body && body()) || `<div class="mut" style="padding:60px 0;text-align:center;font-size:18px;font-weight:700">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`}</main></div>`;
+    <main class="main${S.atab === 'dash' || SUBS[0].includes(S.atab) || SUBS[1].includes(S.atab) ? ' fa' : ''}">${subNav()}<div class="xbar" style="${S.view === 'admin' && (S.atab === 'printmenu' || S.atab === 'tvmenu' || S.atab === 'reviewqr' || S.atab === 'reviews') ? 'display:none' : ''}"><button class="b bd sm" data-a="prt">${ico('pdf')} ${L('PDF — скачать или отправить', 'PDF — ჩამოტვირთვა ან გაგზავნა')}</button></div>${S.A.custExport ? '' : reminder()}${(body && body()) || `<div class="mut" style="padding:60px 0;text-align:center;font-size:18px;font-weight:700">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`}</main></div>`;
 }
 
 /* ───────── отрисовка и события ───────── */
