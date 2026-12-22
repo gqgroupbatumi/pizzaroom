@@ -3699,9 +3699,10 @@ on('GET', '/api/reports/insights', 'reports.view', async ({ env, url }) => {
   const rates = {}; for (const c of chs) if (['wolt', 'glovo', 'bolt'].includes(c.id)) { const r = sett.platforms.find((x) => x.platform === c.id); rates[c.id] = r && r.invoices.length ? r.real_rate_pct : c.commission_bp / 100; }
   const tariff = {}; for (const r of tp) { (tariff[r.product_id] = tariff[r.product_id] || {})[r.price_list] = r.price_tetri; }
   // «по меню»: сколько зарабатываем с одной штуки по текущей цене и рецепту — даже если продаж ещё мало
+  const aggD = Number((await getSettings(env)).delivery.aggDisc) || 0; // постоянная скидка Wolt/Glovo на пиццы (−20%)
   const menu = prods.map((p) => { const c = costs[p.id] || {}; const cost = costOf(c); return { id: p.id, name_ru: p.name_ru, name_ka: p.name_ka, cat: p.cat, price: c.base || 0, price_wolt: (tariff[p.id] || {}).wolt || null, price_glovo: (tariff[p.id] || {}).glovo || null, cost, est: !!c.est, profit: (c.base || 0) - cost, margin: c.base ? Math.round(((c.base - cost) / c.base) * 1000) / 10 : 0 }; });
   const sold = new Set(cur.map((x) => x.id));
-  return { from: f, to: t, prev_from: pf, prev_to: pt, cur, prev, pnl: { cur: pnlC.totals, prev: pnlP.totals, kpi: pnlC.kpi, kpi_prev: pnlP.kpi, findings: pnlC.findings, expenses: pnlC.expenses },
+  return { from: f, to: t, prev_from: pf, prev_to: pt, agg_disc_pct: aggD, cur, prev, pnl: { cur: pnlC.totals, prev: pnlP.totals, kpi: pnlC.kpi, kpi_prev: pnlP.kpi, findings: pnlC.findings, expenses: pnlC.expenses },
     rates, by_ch: byCh, cats, channels: pnlC.channels, channels_prev: pnlP.channels, pay_split: onl, first_day: firstRow && firstRow.d, plat: sett.platforms.map((x) => ({ platform: x.platform, real_rate_pct: x.real_rate_pct, setting_rate_pct: x.setting_rate_pct, invoices: x.invoices.length })),
     combos, weekdays: wd, hours: hr, menu, not_sold: menu.filter((m) => !sold.has(m.id)).map((m) => m.id), cats };
 });
