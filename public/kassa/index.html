@@ -2979,7 +2979,9 @@ function rangePick(sc, a, b) {
 function applyRange(sc, x, y) { if (x > y) [x, y] = [y, x]; S.A.rp = null;
   if (sc === 'a') { S.A.range = 'custom'; S.A.rkind = 'dates'; S.A.from = x; S.A.to = y; S.A.rlabel = ''; return run(loadAnalytics); }
   if (sc === 'd') { S.A.drange = 'custom'; S.A.dfrom = x; S.A.dto = y; S.A.dsh = null; render(); return run(loadDash); }
-  if (sc === 'f') { S.A.pmode = 'range'; S.A.pfrom = x; S.A.pto = y; return openAdmin(S.atab); } }
+  if (sc === 'f') { const ym = x.slice(0, 7); const me = ym + '-' + String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate()).padStart(2, '0');
+    if (x.slice(8) === '01' && y.slice(0, 7) === ym && (y === me || y === todayS())) { S.A.pmode = 'month'; S.A.month = ym; return openAdmin(S.atab); } /* целый месяц — как раньше «месяц» (цель прибыли видна) */
+    S.A.pmode = 'range'; S.A.pfrom = x; S.A.pto = y; return openAdmin(S.atab); } }
 const tipI = (t) => `<button class="itip noxl" data-a="tip" data-t="${esc(t)}" title="${esc(t)}" aria-label="${esc(t)}">i</button>`;
 /* изменение к прошлому периоду: до первых продаж — «продаж ещё не было», а не «▼100%» */
 function chg(a, b, o) {
@@ -3055,7 +3057,7 @@ function mergeHall(list, avgKeys) { if (!list) return list; const t = list.find(
 /* период финансов: один на весь раздел (месяц или свои даты) */
 const fDates = () => { if (S.A.pmode === 'range') return [S.A.pfrom, S.A.pto]; const m = S.A.month || todayS().slice(0, 7); const md = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5), 0)).getUTCDate(); return [m + '-01', m + '-' + String(md).padStart(2, '0')]; };
 const fCap = (t) => (t > todayS() ? todayS() : t);
-const fHead = (t) => `<div class="row between wrap" style="gap:10px"><h1 style="margin:0">${t}</h1><div class="row wrap" style="gap:8px;align-items:center">${monthBar('fGo', ['month'])}${drPick('f', S.A.pmode === 'range' ? S.A.pfrom : '', S.A.pmode === 'range' ? S.A.pto : '')}</div></div>`;
+const fHead = (t, noCal) => `<div class="row between wrap" style="gap:10px"><h1 style="margin:0">${t}</h1><div class="row wrap" style="gap:8px;align-items:center">${noCal ? '' : (() => { const [a0, b0] = fDates(); return drPick('f', a0, fCap(b0)); })()}</div></div>`;
 const fPeriodTxt = () => { const [a, b] = fDates(); return fmtD(a) + ' — ' + fmtD(fCap(b)); };
 const inner = (list) => `<div class="seg inseg noxl">${list.map(([k, t]) => `<button class="${S.atab === k ? 'on' : ''}" data-a="tab" data-k="${k}">${t}</button>`).join('')}</div>`;
 
@@ -3248,7 +3250,7 @@ function goalCard(P, compact) {
 /* 🧮 Финансы · Себестоимость: пиццы и напитки отдельно — себестоимость по закупкам, цена, сколько остаётся и маржа (у нас, Wolt, Glovo) */
 function viewFcost() {
   const I = S.A.ins; const k = ['drinks', 'addons'].includes(S.A.fcK) ? S.A.fcK : 'pizza';
-  const top = `${fHead(L('Себестоимость', 'თვითღირებულება'))}<div class="seg inseg noxl"><button class="${k === 'pizza' ? 'on' : ''}" data-a="fcK" data-k="pizza">🍕 ${L('Пиццы', 'პიცები')}</button><button class="${k === 'drinks' ? 'on' : ''}" data-a="fcK" data-k="drinks">🥤 ${L('Напитки', 'სასმელები')}</button><button class="${k === 'addons' ? 'on' : ''}" data-a="fcK" data-k="addons">🧀 ${L('Добавки', 'დანამატები')}</button></div>
+  const top = `${fHead(L('Себестоимость', 'თვითღირებულება'), 1)}<div class="seg inseg noxl"><button class="${k === 'pizza' ? 'on' : ''}" data-a="fcK" data-k="pizza">🍕 ${L('Пиццы', 'პიცები')}</button><button class="${k === 'drinks' ? 'on' : ''}" data-a="fcK" data-k="drinks">🥤 ${L('Напитки', 'სასმელები')}</button><button class="${k === 'addons' ? 'on' : ''}" data-a="fcK" data-k="addons">🧀 ${L('Добавки', 'დანამატები')}</button></div>
   <div class="mut" style="font-size:13px;margin:0 0 6px">${L('Себестоимость — по рецепту и ценам закупок (средняя цена прихода продуктов на склад). Маржа — сколько остаётся от цены после себестоимости и комиссии площадки.', 'თვითღირებულება — რეცეპტით და შესყიდვის ფასებით.')}</div>`;
   if (!I || !I.menu) return `${top}<div class="mut" style="padding:40px;text-align:center">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`;
   if (k === 'addons') { const A = ((S.A.adc && S.A.adc.items) || []).filter((a) => a.price_tetri); const RT = I.rates || {};
