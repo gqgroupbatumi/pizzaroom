@@ -1356,5 +1356,10 @@ console.log('\nЧистый лист: удаление пробных прода
     const small = (await api('POST', '/api/orders', { channel: 'delivery', delivery_fee_tetri: 500, items: [{ product_id: 'marg', qty: 1 }] }, ownT)).data;
     ok(big.id && big.free_delivery && big.total_tetri === big.subtotal_tetri - big.discount_tetri && small.id && small.delivery_fee_tetri === 500 && !small.free_delivery, `своя доставка: от ${ff} ₾ бесплатно, меньше — 5 ₾`, { big: [big.subtotal_tetri, big.total_tetri, big.error], small: [small.subtotal_tetri, small.total_tetri, small.error] }); }
   else ok(true, 'порог бесплатной доставки не задан в тестовых настройках'); }
+{ // База клиентов: удалить (скрыть) тестовый номер — только владелец, заказы не меняются, можно вернуть
+  const ownT = (await api('POST', '/api/login', { pin: '9999', device: 'office' })).data.token; const all = (await api('GET', '/api/customers', null, ownT)).data;
+  if (all.length) { const ph = all[0].phone; const mgr = await api('POST', '/api/customers/hide', { phone: ph }, manager); const h = await api('POST', '/api/customers/hide', { phone: ph }, ownT);
+    const after = (await api('GET', '/api/customers', null, ownT)).data; await api('POST', '/api/customers/hide', { phone: ph, hide: false }, ownT); const back = (await api('GET', '/api/customers', null, ownT)).data;
+    ok(mgr.status === 403 && h.status === 200 && !after.some((c) => c.phone === ph) && back.some((c) => c.phone === ph), 'база клиентов: удалить номер может только владелец, вернуть можно', [mgr.status, h.status]); } }
 console.log(`\nИтого: ${passed} проверок прошло, ${failed} не прошло`);
 process.exit(failed ? 1 : 0);

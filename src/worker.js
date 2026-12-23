@@ -2068,13 +2068,23 @@ on('POST', '/api/sales-reset', 'settings.edit', async ({ env, me, body }) => {
 });
 
 // ───────── Клиенты (по телефону) ─────────
+// скрытые из базы клиенты (тестовые номера и т.п.) — заказы и деньги не меняются, вернуть можно
+const hiddenClients = async (env) => { const r = await db(env).one(`SELECT value FROM settings WHERE key = 'hidden_clients'`).catch(() => null); try { return r ? JSON.parse(r.value) : []; } catch (e) { return []; } };
+on('GET', '/api/customers/hidden', 'reports.view', async ({ env }) => ({ phones: await hiddenClients(env) }));
+on('POST', '/api/customers/hide', 'payroll.manage', async ({ env, me, body }) => {
+  if (me.role !== 'owner') fail(403, 'forbidden', 'Удалять клиентов из базы может только владелец');
+  const ph = String(body.phone || '').trim(); if (!ph || ph.length > 40) fail(400, 'bad_phone', 'Нет телефона');
+  const L = new Set(await hiddenClients(env)); if (body.hide === false) L.delete(ph); else L.add(ph);
+  await db(env).run(`INSERT INTO settings (key, value) VALUES ('hidden_clients', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify([...L]));
+  await audit(env, me.id, body.hide === false ? 'customer.unhide' : 'customer.hide', 'customer', null, { phone: ph }); return { ok: true, phones: [...L] };
+});
 on('GET', '/api/customers', 'reports.view', async ({ env }) => { // все, кто хоть раз заказывал (сайт, касса, телефон) — даже если заказ ещё не оплачен
   const rows = await db(env).all(`WITH g AS (SELECT o.customer_phone AS ph, COUNT(DISTINCT o.id) AS orders, SUM(CASE WHEN o.status = 'paid' THEN 1 ELSE 0 END) AS paid_orders,
       COALESCE(SUM(p.total_tetri), 0) AS total_tetri, MAX(o.id) AS last_id, MIN(o.created_at) AS first_at, MAX(o.created_at) AS last_at, SUM(CASE WHEN o.channel = 'site' THEN 1 ELSE 0 END) AS site_orders
     FROM orders o LEFT JOIN sales p ON p.order_id = o.id WHERE o.customer_phone IS NOT NULL AND o.customer_phone != '' AND COALESCE(o.is_test, 0) = 0 GROUP BY o.customer_phone)
     SELECT g.ph AS phone, o.customer_name AS name, o.address AS address, g.orders, g.paid_orders, g.total_tetri, g.first_at, g.last_at, g.site_orders
     FROM g JOIN orders o ON o.id = g.last_id ORDER BY g.last_at DESC LIMIT 2000`);
-  return rows;
+  const H = new Set(await hiddenClients(env)); return rows.filter((r) => !H.has(r.phone));
 });
 
 // ───────── Прогноз склада: на сколько дней хватит и что заказать ─────────
@@ -3770,6 +3780,7 @@ on('GET', '/api/reports/fa', 'reports.view', async ({ env, url }) => {
         WHERE pr.category_id = 'pizza' AND COALESCE(o2.is_test, 0) = 0 AND date(datetime(p2.created_at, ${TZ})) = ? AND strftime('%H:%M', datetime(p2.created_at, ${TZ})) <= ?) AS pizzas
       FROM sales p JOIN orders o ON o.id = p.order_id WHERE COALESCE(o.is_test, 0) = 0 AND date(datetime(p.created_at, ${TZ})) = ? AND strftime('%H:%M', datetime(p.created_at, ${TZ})) <= ?`, upD, upT, upD, upT) : null,
     D.one(`SELECT COALESCE(SUM(oi.qty),0) AS n FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id WHERE pr.category_id = 'pizza' AND oi.qty > 0 AND ${W}`, f, t)]);
+  { const H = new Set(await hiddenClients(env)); for (let i = cl.length - 1; i >= 0; i--) if (H.has(cl[i].ph)) cl.splice(i, 1); }
   const nw = cl.filter((c) => c.first_d >= f), rep = cl.filter((c) => c.first_d < f);
   const sm = (a, k) => a.reduce((x, c) => x + (c[k] || 0), 0);
   return { from: f, to: t, heat, times, disc, pizzas: piz.n, upto,
