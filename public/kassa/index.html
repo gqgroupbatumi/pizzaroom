@@ -1224,7 +1224,9 @@ async function loadAnalytics() {
   if (tab === 'analytics') api('GET', `/api/reports/meals?${qs}`).then((x) => { S.A.meals = x; if (S.atab === 'analytics') render(); }).catch(() => {});
   if (tab === 'asite') S.A.site = await api('GET', `/api/reports/site?${qs}`);
   if (tab === 'aaddons') S.A.adds = await api('GET', `/api/reports/addons?${qs}`);
-  if (tab === 'acontrol') S.A.ctl = await api('GET', `/api/reports/control?${qs}`);
+  if (tab === 'acontrol') { const t0 = todayS(), m0 = t0.slice(0, 7), md = new Date(Date.UTC(+m0.slice(0, 4), +m0.slice(5), 0)).getUTCDate(); const me = m0 + '-' + String(md).padStart(2, '0');
+    [S.A.ctl, S.A.plP, S.A.plPay, S.A.plFa, S.A.plG] = await Promise.all([api('GET', `/api/reports/control?${qs}`), api('GET', `/api/pnl?from=${m0}-01&to=${me}`).catch(() => null), api('GET', `/api/payroll?month=${m0}`).catch(() => null),
+      api('GET', `/api/reports/fa?from=${addD(t0, -27)}&to=${t0}`).catch(() => null), api('GET', '/api/profit-goal').catch(() => null)]); if (S.A.plG) S.A.goal = S.A.plG.goal_tetri; }
   if (tab === 'asales') S.A.daily = await api('GET', `/api/reports/daily?group=${S.A.group}&${qs}`);
   if (tab === 'asales' || tab === 'achan' || tab === 'aclients') { const now = new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16); S.A.upT = now; const tc = t > todayS() ? todayS() : t;
     S.A.afa = await api('GET', `/api/reports/fa?from=${f}&to=${tc}` + (S.A.range === 'today' ? `&upto_date=${addD(todayS(), -1)}&upto_time=${now}` : ''));
@@ -1426,7 +1428,7 @@ function viewControl() {
       return `<tr><td><b>${esc(r.name)}</b></td><td class="n">${r.received ? q(r.received, r.unit) : '—'}</td><td class="n">${q(r.by_recipe, r.unit)}</td><td class="n">${r.waste ? q(r.waste, r.unit) : '—'}</td><td class="n">${r.meals ? q(r.meals, r.unit) : '—'}</td>
       <td class="n">${r.counted ? `${r.inventory < 0 ? '−' : '+'}${q(Math.abs(r.inventory), r.unit)} <span class="mut">(${money(Math.abs(r.inventory_cost_tetri))})</span>` : `<span class="mut">${L('не считали', 'არ დაითვალეს')}</span>`}</td>
       <td class="n">${r.variance_pct == null ? '—' : `<span class="pos-pill ${bad ? 'bad' : warn ? 'mid' : 'good'}">${r.variance_pct > 0 ? '−' : '+'}${Math.abs(r.variance_pct)}%</span>`}</td></tr>`; }).join('') || `<tr><td colspan="7" class="mut">${L('Нет движения продуктов за период', 'პერიოდში პროდუქტის მოძრაობა არ არის')}</td></tr>`}</table></div>`;
-  return `${aHead(L('План', 'გეგმა'))}
+  return `${aHead(L('План', 'გეგმა'))}${profitPlan()}
   <div class="card"><div class="row between wrap"><h3 style="margin:0">🎯 ${L('План на', 'გეგმა')} ${MONS()[+P.month.slice(5) - 1]}</h3><button class="b bo sm" data-a="ctlGoal">${P.goal_tetri ? L('Изменить план', 'გეგმის შეცვლა') : L('Поставить план', 'გეგმის დასმა')}</button></div>
     ${P.goal_tetri ? `<div style="height:16px;background:var(--line);border-radius:9px;overflow:hidden;margin:8px 0"><div style="height:100%;width:${prog}%;background:${paceOk ? '#2F6B3A' : '#E67E22'}"></div></div>
       <div class="row wrap" style="gap:18px"><span>${L('Сделано', 'შესრულდა')}: <b>${money(P.mtd_tetri)}</b> ${L('из', '/')} ${money(P.goal_tetri)} (${prog}%)</span>
@@ -3158,6 +3160,62 @@ function viewDash() {
   <div class="card"><h3 style="margin:0 0 6px">📈 ${L('Продажи за 30 дней', 'გაყიდვები 30 დღეში')}${tipI(L('Сумма чеков по дням за последние 30 дней.', 'ჩეკების ჯამი დღეების მიხედვით.'))}</h3>${line}</div>
   ${pzCard}${ckCard}
   ${xSum(L('Главная', 'მთავარი'), [[L('Период', 'პერიოდი'), fmtD(X.f) + ' — ' + fmtD(X.t)], [L('Продажи', 'გაყიდვები'), money(F.sales)], [L('Средний чек', 'საშუალო ჩეკი'), money(avg)], [L('Чеки', 'ჩეკები'), F.orders], [L('Наличные', 'ნაღდი'), money(cash)], [L('Терминал', 'ტერმინალი'), money(card)], [L('Через сайт', 'საიტით'), money(site)], ['Wolt', money(wolt)], ['Glovo', money(glovo)], [L('Наша доставка', 'ჩვენი მიტანა'), money(own)]])}`;
+}
+
+/* 🎯 План на чистую прибыль (цель 20 000 ₾): сколько продавать в месяц и в день — всего и по каналам; советник — коротко и по делу */
+function profitPlan() {
+  const P = S.A.plP; if (!P) return '';
+  const G = goalCalc(P); if (G.v == null || !G.gs) return `<div class="card"><h3 style="margin:0">🎯 ${L('План на прибыль', 'მოგების გეგმა')}</h3><span class="mut">${L('Нужны продажи за месяц, чтобы посчитать план.', 'გეგმისთვის საჭიროა გაყიდვები.')}</span></div>`;
+  const r = Math.round; const days = G.full; const chs = mergeHall(P.channels || []) || []; const tot = chs.reduce((a, c) => a + c.revenue_tetri, 0) || 1;
+  const NM = Object.assign(CHNM(), { hall: L('Зал и навынос', 'დარბაზი და გატანით'), delivery: L('Наша доставка', 'ჩვენი მიტანა') });
+  const order = ['hall', 'site', 'delivery', 'wolt', 'glovo'];
+  const rows = order.map((k) => { const c = chs.find((x) => x.channel === k) || { revenue_tetri: 0, orders: 0 }; const sh = c.revenue_tetri / tot; const tgt = G.gs * sh; const now = c.revenue_tetri * G.k; const avg = c.orders ? c.revenue_tetri / c.orders : G.avg;
+    return { k, n: NM[k] || k, sh, tgt, now, avg, od: avg ? tgt / days / avg : 0, odNow: avg ? now / days / avg : 0 }; }).filter((x) => x.sh > 0 || x.k === 'hall');
+  const pct = Math.min(100, r((G.fcSales * 100) / G.gs));
+  const head = `<div class="card" style="border:2px solid #8338EC"><div class="row between wrap" style="gap:8px"><h3 style="margin:0">🎯 ${L('План: чистая прибыль', 'გეგმა: წმინდა მოგება')} ${money(G.goal)} ${L('в месяц', 'თვეში')}${tipI(L('Считаем от сегодняшних данных: постоянные расходы месяца (зарплаты с налогами, аренда, свет, расходники) и доля переменных (продукты, комиссии, НДС). Чтобы после всех расходов осталось столько чистыми, нужно продавать так.', 'ვითვლით დღევანდელი მონაცემებით.'))}</h3>${isOwner() ? `<button class="b bw sm noxl" data-a="goalEdit">✏️ ${L('Изменить цель', 'მიზნის შეცვლა')}</button>` : ''}</div>
+    ${fGrid([fCard(L('Нужно продавать в месяц', 'თვეში უნდა გაიყიდოს'), money(r(G.gs)), `<span style="font-size:12px"><b>${money(r(G.gs / days))}</b> ${L('в день', 'დღეში')}</span>`, L('чтобы чистыми было', 'რომ წმინდა იყოს') + ' ' + money(G.goal), '', { big: 1, c: '#8338EC' }),
+      fCard(L('Сейчас по темпу', 'ახლა ტემპით'), money(r(G.fcSales)), `<span style="font-size:12px"><b>${money(r(G.fcSales / days))}</b> ${L('в день', 'დღეში')} · ${pct}% ${L('плана', 'გეგმის')}</span>`, L('прогноз месяца', 'თვის პროგნოზი'), '', { c: pct >= 100 ? '#2F6B3A' : '#D9822B' }),
+      fCard(L('Не хватает', 'აკლია'), money(Math.max(0, r(G.gs - G.fcSales))), `<span style="font-size:12px"><b>${money(Math.max(0, r((G.gs - G.fcSales) / days)))}</b> ${L('в день', 'დღეში')}</span>`, L('продаж до цели', 'გაყიდვები მიზნამდე'), '', { neg: G.gs > G.fcSales, c: '#C0392B' }),
+      fCard(L('Точка «в ноль»', 'ნულოვანი წერტილი'), money(r(G.be)), `<span style="font-size:12px"><b>${money(r(G.be / days))}</b> ${L('в день', 'დღეში')}</span>`, L('продажи, чтобы не было убытка', 'ზარალის გარეშე'), '', { c: '#8D6E63' })])}
+    <div style="overflow-x:auto"><table><tr><th>${L('Канал', 'არხი')}</th><th class="n">${L('Доля', 'წილი')}</th><th class="n">${L('План в месяц', 'გეგმა თვეში')}</th><th class="n">${L('План в день', 'გეგმა დღეში')}</th><th class="n">${L('Заказов в день: надо', 'შეკვ. დღეში: საჭიროა')}</th><th class="n">${L('сейчас', 'ახლა')}</th><th class="n">${L('Сейчас по темпу (месяц)', 'ახლა ტემპით')}</th></tr>
+    ${rows.map((x) => `<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${CHCOL[x.k] || '#8D6E63'};margin-right:6px"></i><b>${esc(x.n)}</b></td><td class="n">${r(x.sh * 100)}%</td><td class="n"><b>${money(r(x.tgt))}</b></td><td class="n">${money(r(x.tgt / days))}</td><td class="n"><b>${r(x.od)}</b></td><td class="n">${r(x.odNow)}</td><td class="n" style="color:${x.now >= x.tgt ? 'var(--green)' : 'var(--redink)'}">${money(r(x.now))}</td></tr>`).join('')}
+    <tr class="ptot"><td><b>${L('Итого', 'სულ')}</b></td><td class="n">100%</td><td class="n"><b>${money(r(G.gs))}</b></td><td class="n"><b>${money(r(G.gs / days))}</b></td><td class="n"><b>${r(rows.reduce((a, x) => a + x.od, 0))}</b></td><td class="n">${r(rows.reduce((a, x) => a + x.odNow, 0))}</td><td class="n"><b>${money(r(G.fcSales))}</b></td></tr></table></div>
+    <span class="mut" style="font-size:12px">${L('План по каналам — по нынешней доле каждого канала. Заказы в день — по среднему чеку канала.', 'არხების გეგმა — ამჟამინდელი წილით.')}</span></div>`;
+  return head + adviser(G, rows);
+}
+function adviser(G, rows) {
+  const r = Math.round; const F = G.F; const days = G.full; const out = []; const add = (ic, h, t, eff) => out.push({ ic, h, t, eff: eff || 0 });
+  const gap = Math.max(0, G.gs - G.fcSales); const need = G.goal - G.fcProfit; // сколько прибыли не хватает в месяц
+  // 1. персонал: кто сколько стоит, нагрузка по дням недели
+  const PP = ((S.A.plPay && S.A.plPay.people) || []).filter((x) => (x.employer_cost || x.gross || 0) > 0);
+  const cost = (x) => x.employer_cost || x.gross || 0; const lab = F.labor * G.k; const labP = G.fcSales ? r((lab * 100) / G.fcSales) : 0;
+  const heat = (S.A.plFa && S.A.plFa.heat) || []; const WN = S.alang === 'ka' ? ['კვირა', 'ორშაბათი', 'სამშაბათი', 'ოთხშაბათი', 'ხუთშაბათი', 'პარასკევი', 'შაბათი'] : ['воскресенье', 'понедельник', 'вторник', 'среда', 'четверг', 'пятница', 'суббота'];
+  const byD = [0, 1, 2, 3, 4, 5, 6].map((d) => ({ d, n: heat.filter((h) => h.d === d).reduce((a, h) => a + h.n, 0) / 4 })).sort((a, b) => a.n - b.n);
+  const byH = {}; heat.forEach((h) => { byH[h.h] = (byH[h.h] || 0) + h.n / 28; }); const slowH = Object.entries(byH).filter(([h]) => +h >= 11).sort((a, b) => a[1] - b[1]).slice(0, 3).map(([h, n]) => `${h}:00 (${Math.round(n * 10) / 10})`);
+  const ordDay = F.orders / Math.max(1, G.el);
+  if (PP.length) { const pos = (re) => PP.filter((x) => re.test(x.position || '')); const cooks = pos(/повар|cook|მზარ|пицца/i), cash = pos(/касс|cashier|მოლარ/i), clean = pos(/убор|clean|დამლაგ/i);
+    const cheap = PP.filter((x) => !/директор|director|დირექტ/i.test(x.position || '')).sort((a, b) => cost(b) - cost(a));
+    add('👥', L('Персонал', 'პერსონალი'), `${L('Зарплаты с налогами', 'ხელფასები გადასახადებით')} — <b>${labP}%</b> ${L('от выручки', 'ნავაჭრიდან')} (${L('норма для пиццерии 25–30%', 'პიცერიის ნორმა 25–30%')}). ${L('В среднем', 'საშუალოდ')} <b>${r(ordDay)}</b> ${L('заказов в день на', 'შეკვეთა დღეში')} ${PP.length} ${L('чел.', 'კაცზე')}${cooks.length ? `, ${L('поваров', 'მზარეულები')} ${cooks.length}` : ''}${cash.length ? `, ${L('кассиров', 'მოლარეები')} ${cash.length}` : ''}.
+      ${byD.length && byD[0].n ? `${L('Самые слабые дни', 'ყველაზე სუსტი დღეები')}: <b>${WN[byD[0].d]}</b> (${r(byD[0].n)} ${L('зак.', 'შეკვ.')}), <b>${WN[byD[1].d]}</b> (${r(byD[1].n)}) — ${L('в эти дни хватит одного повара и одного кассира', 'ამ დღეებში საკმარისია ერთი მზარეული და ერთი მოლარე')}.` : ''}
+      ${slowH.length ? `${L('Пустые часы', 'ცარიელი საათები')}: ${slowH.join(', ')} ${L('заказов в час — смены можно начинать позже', 'შეკვეთა საათში — ცვლა შეიძლება გვიან დაიწყოს')}.` : ''}
+      ${cheap[0] ? `${L('Если убрать одну ставку', 'თუ ერთ შტატს მოვაკლებთ')} (${esc(cheap[0].position || '')}, ${money(cost(cheap[0]))}/${L('мес', 'თვე')}) — ${L('прибыль', 'მოგება')} <b>+${money(cost(cheap[0]))}</b>.${clean.length ? ` ${L('Уборку можно отдать сменщикам — экономия', 'დასუფთავება — ეკონომია')} ${money(clean.reduce((a, x) => a + cost(x), 0))}.` : ''}` : ''}`, cheap[0] ? cost(cheap[0]) : 0); }
+  // 2. цена: +1 ₾ на пиццу
+  const pzMonth = S.A.plFa && S.A.plFa.pizzas ? (S.A.plFa.pizzas / 28) * days : F.orders * G.k;
+  const ownSh = rows.filter((x) => !['wolt', 'glovo'].includes(x.k)).reduce((a, x) => a + x.sh, 0);
+  const pr1 = r(pzMonth * ownSh * 100 * (1 - 0.18 / 1.18)); // +1 ₾ в зале/сайте/доставке, без НДС
+  add('🏷', L('Цена', 'ფასი'), `${L('+1 ₾ на пиццы в зале, на сайте и в доставке даст около', '+1 ₾ პიცაზე მისცემს დაახლოებით')} <b>+${money(pr1)}</b> ${L('в месяц', 'თვეში')}. ${L('Поднимать на 1–2 позиции-лидера и проверять продажи 2 недели: если заказы упали больше чем на 4% — вернуть цену.', 'გაზარდეთ 1–2 ლიდერზე და 2 კვირა შეამოწმეთ.')}`, pr1);
+  // 3. площадки vs свой канал
+  const plSh = rows.filter((x) => ['wolt', 'glovo'].includes(x.k)).reduce((a, x) => a + x.sh, 0); const plFee = (F.wolt + F.glovo) * G.k;
+  if (plSh > 0.1) add('🛵', L('Wolt и Glovo', 'Wolt და Glovo'), `${L('Через площадки идёт', 'პლატფორმებით მოდის')} <b>${r(plSh * 100)}%</b> ${L('продаж, комиссия', 'გაყიდვების, საკომისიო')} ≈ <b>${money(r(plFee))}</b>/${L('мес', 'თვე')}. ${L('Каждый клиент, перешедший с площадки на наш сайт, экономит ~25–30% от чека: вкладывайте в коробку QR-карточку «закажи на сайте — доставка бесплатно от 50 ₾».', 'ყოველი კლიენტი საიტზე ზოგავს 25–30%-ს.')}`, r(plFee * 0.2));
+  // 4. реклама / акции
+  const site = rows.find((x) => x.k === 'site'); const siteSh = site ? site.sh : 0;
+  add('📣', L('Реклама и акции', 'რეკლამა და აქციები'), `${L('Сайт сейчас', 'საიტი ახლა')} — <b>${r(siteSh * 100)}%</b> ${L('продаж. Чтобы закрыть разрыв', 'გაყიდვების. სხვაობის დასაფარად')} ${money(r(gap / days))} ${L('в день, нужно ещё', 'დღეში საჭიროა კიდევ')} ≈ <b>${G.avg ? r(gap / days / G.avg) : 0}</b> ${L('заказов в день', 'შეკვეთა დღეში')}. ${L('Реклама в Google/Яндекс/Instagram на Батуми с бюджетом 15–20 ₾ в день окупается, если даёт от 3 заказов в день. Акции — только на слабые дни и часы (см. выше), не на всю неделю.', 'რეკლამა ბიუჯეტით 15–20 ₾ დღეში ანაზღაურდება 3+ შეკვეთით.')}`, 0);
+  // 5. себестоимость
+  const fcP = G.fcSales ? r((F.cogs * G.k * 100) / G.fcSales) : 0; if (fcP > 32) add('🍅', L('Продукты', 'პროდუქტები'), `${L('Себестоимость продуктов', 'პროდუქტების თვითღირებულება')} — <b>${fcP}%</b> ${L('от выручки (норма 25–30%). Пересмотрите закупочные цены у поставщиков и граммовки в рецептах самых дорогих пицц.', 'ნავაჭრიდან (ნორმა 25–30%).')}`, 0);
+  const sum = out.reduce((a, x) => a + x.eff, 0);
+  return `<div class="card" style="border-left:5px solid #2F6B3A"><h3 style="margin:0 0 4px">🧭 ${L('Советник: что изменить, чтобы выйти на цель', 'მრჩეველი: რა შევცვალოთ მიზნისთვის')}</h3>
+    <div class="mut" style="font-size:13px;margin-bottom:6px">${G.fcProfit >= G.goal ? '✅ ' + L('По текущему темпу цель достигается.', 'მიმდინარე ტემპით მიზანი მიიღწევა.') : `${L('Сейчас до цели не хватает', 'მიზნამდე აკლია')} <b style="color:var(--redink)">${money(r(need))}</b> ${L('прибыли в месяц', 'მოგება თვეში')}.${sum ? ` ${L('Меры ниже вместе дают около', 'ქვემოთ მოცემული ზომები ერთად იძლევა')} <b>+${money(r(sum))}</b>.` : ''}`}</div>
+    ${out.map((x) => `<div style="display:grid;grid-template-columns:30px 1fr;gap:8px;padding:8px 0;border-top:1px dashed #EADBC0"><span style="font-size:20px">${x.ic}</span><div><b>${x.h}</b>${x.eff ? ` <span class="pos-pill good">+${money(r(x.eff))}/${L('мес', 'თვე')}</span>` : ''}<div style="font-size:14px;margin-top:2px">${x.t}</div></div></div>`).join('')}</div>`;
 }
 
 /* 🎯 Прибыль к распределению, точка безубыточности и цель — по месяцу (прогноз по текущему темпу) */
