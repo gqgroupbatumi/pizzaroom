@@ -407,7 +407,7 @@ ok(PL.totals.revenue_tetri > 0 && PL.totals.vat_tetri === Math.round(PL.channels
 { const TT = PL.totals; const prod = TT.products_mode === 'purchases' ? TT.purchases_tetri - TT.purchases_vat_in_tetri : TT.cogs_tetri + TT.waste_tetri;
   ok(TT.profit_tetri === TT.net_revenue_tetri - prod - TT.platform_fees_tetri - (TT.bank_fees_tetri || 0) - TT.labor_tetri - TT.expenses_tetri, 'прибыль = выручка без НДС − продукты (закупки или по рецептам) − площадки − комиссия банка − зарплаты − расходы', [TT.products_mode]); }
 { const t = new Date(Date.now() + 4 * 3600e3); const md = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate(); const k = t.getUTCDate() / md;
-  ok(Math.abs(PL.expenses.find((e) => e.category === 'rent').net_tetri - Math.round((300000 + 550000) * k)) <= 2, 'аренда 3000 ₾ + постоянная 5500 ₾ — полной суммой (зачёт НДС только по продуктам), по дням месяца', [PL.expenses.find((e) => e.category === 'rent').net_tetri, k]); }
+  const re = PL.expenses.find((e) => e.category === 'rent'); ok(Math.abs(re.gross_tetri - Math.round((300000 + 550000) * k)) <= 2 && Math.abs(re.net_tetri - Math.round(re.gross_tetri * 100 / 118)) <= 2, 'аренда 3000 ₾ + постоянная 5500 ₾ по дням месяца, НДС 18% с аренды — в зачёт', [re.gross_tetri, re.net_tetri, k]); }
 ok(Array.isArray(PL.findings) && PL.findings.length > 0, 'система пишет выводы: где перерасход', PL.findings.map((f) => f[1]).join(' | ').slice(0, 160));
 ok(Array.isArray((await api('GET', '/api/setup-check', null, manager)).data), 'список «что ещё заполнить» работает');
 const mdays = new Date(Date.UTC(+mon.slice(0, 4), +mon.slice(5, 7), 0)).getUTCDate();

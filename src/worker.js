@@ -1238,7 +1238,7 @@ async function taxReminder(env) {
   const [y, mo] = td.slice(0, 7).split('-').map(Number); const prev = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
   const t = await taxMonth(env, prev); const m = (v) => (v / 100).toFixed(2) + ' ₾';
   let x = `🏛 Налоги за ${prev.slice(5)}.${prev.slice(0, 4)} — оплатить до ${t.due_date.slice(8)}.${t.due_date.slice(5, 7)}\nВсего: ${m(t.total_tetri)}`;
-  if (t.vat_payer) x += `\n• НДС: ${m(Math.max(0, t.vat_due_tetri))} (НДС в выручке 18/118: ${m(t.vat_out_tetri)} − зачёт закупок ${m(t.vat_in_tetri)}${t.vat_in_power_tetri ? ' − свет ' + m(t.vat_in_power_tetri) : ''})` + (t.vat_due_tetri < 0 ? `\n  переплата ${m(-t.vat_due_tetri)} переходит на следующий месяц` : '');
+  if (t.vat_payer) x += `\n• НДС: ${m(Math.max(0, t.vat_due_tetri))} (НДС в выручке 18/118: ${m(t.vat_out_tetri)} − зачёт закупок ${m(t.vat_in_tetri)}${t.vat_in_power_tetri ? ' − свет и аренда ' + m(t.vat_in_power_tetri) : ''})` + (t.vat_due_tetri < 0 ? `\n  переплата ${m(-t.vat_due_tetri)} переходит на следующий месяц` : '');
   x += `\n• Подоходный 20%: ${m(t.income_tax_tetri)}\n• Пенсия: ${m(t.pension_tetri)}\nПодробно: админка → Финансы → Налоги. Сверьте с бухгалтером перед подачей.`;
   await notify(env, x); await db(env).run(`INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO NOTHING`, k);
 }
@@ -2899,7 +2899,7 @@ async function pnlRange(env, from, to, opts = {}) {
     for (const key of ['gross', 'net', 'income_tax', 'pension_emp', 'pension_er', 'employer_cost', 'to_pay', 'advances']) prT[key] += Math.round(pr.totals[key] * k);
     prT.pool += Math.round(pr.pool.pool_tetri * k);
   }
-  const expenses = ex.map((e) => { const vatIn = T.vatPayer && e.category === 'utilities' ? Math.round(e.with_vat * T.vat / (100 + T.vat)) : 0; /* зачёт НДС — по продуктам и за свет; прочие расходы полной суммой */ return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
+  const expenses = ex.map((e) => { const vatIn = T.vatPayer && (e.category === 'utilities' || e.category === 'rent') ? Math.round(e.gross * T.vat / (100 + T.vat)) : 0; /* зачёт НДС — по продуктам, за свет и аренду (аренда и свет всегда с НДС 18% — владелец, 23.12.2026); прочие расходы полной суммой */ return { category: e.category, gross_tetri: e.gross, vat_in_tetri: vatIn, net_tetri: e.gross - vatIn }; });
   const expNet = expenses.reduce((a, e) => a + e.net_tetri, 0);
   const rev = sum('revenue_tetri'), netRev = sum('net_revenue_tetri'), cogs = sum('cogs_tetri'), fees = sum('platform_fees_tetri');
   const labor = prT.employer_cost; const BF = await bfP; const bankFees = BF.total_tetri;

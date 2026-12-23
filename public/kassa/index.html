@@ -340,6 +340,8 @@ table.heat{border-collapse:separate;border-spacing:3px;font-size:12px}table.heat
 .rpd{height:38px;border:0;background:transparent;font-weight:600;font-size:14px;cursor:pointer;border-radius:0;color:#2A1D13;font-family:inherit}.rpd:hover:not(:disabled){outline:2px solid #2A1D13;outline-offset:-3px;border-radius:8px}
 .rpd:disabled{color:#CDBFA8;cursor:default}.rpd.now{text-decoration:underline;text-underline-offset:3px}.rpd.mid{background:#FFE9B0}.rpd.st,.rpd.en{background:#2A1D13;color:#FFD58A;border-radius:8px}.rpd.st:not(.en){border-radius:8px 0 0 8px}.rpd.en{border-radius:0 8px 8px 0}.rpd.st.en{border-radius:8px}
 @media (max-width:640px){.rpms .rpm:nth-child(2){display:none}.rpg{grid-template-columns:repeat(7,36px)}.rpm{width:252px}}
+.pl-l{display:grid;grid-template-columns:1fr auto 56px;gap:10px;align-items:center;padding:6px 2px;border-bottom:1px dashed #EADBC0;font-size:14px}.pl-l>span:first-child{display:flex;align-items:center;gap:6px}.pl-l.tot{border-bottom:0;border-top:2px solid #2A1D13;font-weight:900;font-size:15px;margin-top:2px}.pl-l .mut{text-align:right;font-size:12px}
+.pl-g{margin:4px 0 12px}.pl-gh{display:grid;grid-template-columns:1fr auto 56px;gap:10px;background:#F6EEDF;border-radius:8px;padding:7px 10px;font-size:14px}.pl-gh .mut{text-align:right;font-size:12px}.pl-g .pl-l{padding-left:14px}.pl-dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
 </style>
 </head>
 <body>
@@ -3236,25 +3238,48 @@ function viewFsales() {
 /* 📈 Финансы · Прибыль: водопад + подробный список */
 function viewPnl() {
   const P = S.A.pnl; if (!P) return `${fHead(L('Прибыль', 'მოგება'))}<div class="mut" style="padding:40px;text-align:center">⏳ ${L('Загрузка…', 'იტვირთება…')}</div>`;
-  const F = FIN(P); const disc = ((S.A.fa && S.A.fa.disc) || []).reduce((a, x) => a + (x.disc || 0), 0); const s = F.sales; const pc = (v) => (s ? fpct(v, s) : null);
-  const steps = [...(disc > 0 ? [{ k: 'start', l: L('По цене меню', 'მენიუს ფასით'), v: s + disc, c: '#8D6E63', tip: L('Сколько стоили бы все проданные позиции по цене меню, без скидок и акций.', 'რა ეღირებოდა ყველაფერი მენიუს ფასით, ფასდაკლების გარეშე.') },
-    { k: 'minus', l: L('Скидки и акции', 'ფასდაკლება და აქციები'), v: disc, c: '#F4A261', tip: L('Скидки кассира, акции и скидки на площадках. Уже вычтены из чеков.', 'მოლარის ფასდაკლება, აქციები. უკვე გამოკლებულია ჩეკებიდან.') }] : []),
-    { k: 'total', l: L('Продажи (сумма чеков)', 'გაყიდვები (ჩეკების ჯამი)'), v: s, c: '#2a78d6', tip: L('Сумма всех оплаченных чеков за период, после скидок.', 'ყველა გადახდილი ჩეკის ჯამი.') },
-    { k: 'minus', l: L('Комиссии Wolt и Glovo (с НДС)', 'Wolt და Glovo საკომისიო (დღგ-ით)'), v: F.plat, c: '#00A6D6', pct: pc(F.plat), tip: L('Сколько забрали площадки за услуги — по их инвойсам (если внесены), иначе по ставке из настроек.', 'რამდენი აიღეს პლატფორმებმა.') },
-    ...(F.bank ? [{ k: 'minus', l: L('Комиссия банка', 'ბანკის საკომისიო'), v: F.bank, c: '#457B9D', pct: pc(F.bank), tip: bankFeeHint(P.totals.bank_fees) }] : []),
-    { k: 'minus', l: L('Себестоимость продуктов', 'პროდუქტების თვითღირებულება'), v: F.cogs, c: '#FF6B35', pct: pc(F.cogs), tip: L('Продукты в проданных пиццах и напитках по рецептам (с НДС) + списания, недостачи и пиццы сотрудникам.', 'პროდუქტები გაყიდულ პიცებში რეცეპტით + ჩამოწერა.') },
-    { k: 'minus', l: L('Зарплаты и налоги с них', 'ხელფასები და გადასახადები'), v: F.labor, c: '#8338EC', pct: pc(F.labor), tip: L('На руки + подоходный 20% + пенсионные. Набегает по дням.', 'ხელზე + საშემოსავლო 20% + საპენსიო.') },
-    { k: 'minus', l: L('Аренда и свет', 'იჯარა და დენი'), v: F.rentPow, c: '#3A86FF', pct: pc(F.rentPow), tip: L('Аренда и электричество. Постоянные расходы делятся по дням месяца.', 'იჯარა და ელექტროენერგია.') },
-    { k: 'minus', l: L('Прочие расходы', 'სხვა ხარჯები'), v: F.other, c: '#90A4AE', pct: pc(F.other), tip: L('Реклама, ремонт, упаковка, сборы, хозтовары, связь и прочее — расшифровка ниже.', 'რეკლამა, რემონტი, შეფუთვა და სხვა.') },
-    { k: 'minus', l: L('НДС к уплате', 'გადასახდელი დღგ'), v: F.vatPay, c: '#E63946', pct: pc(F.vatPay), tip: L('НДС 18/118 в продажах минус зачёт НДС в продуктах и за свет.', 'დღგ გაყიდვებში მინუს ჩათვლა.') },
-    { k: 'total', l: F.profit < 0 ? L('Убыток', 'ზარალი') : L('Чистая прибыль', 'წმინდა მოგება'), v: F.profit, pct: s ? F.margin : null, tip: L('Что осталось после всех расходов и налогов. Маржа — процент от продаж.', 'რა დარჩა ყველა ხარჯის შემდეგ.') }];
+  const F = FIN(P), T = P.totals || {}; const exp = Object.fromEntries((P.expenses || []).map((e) => [e.category, e]));
+  const net = (k) => { const e = exp[k]; return e ? (e.gross_tetri || 0) - (e.vat_in_tetri || 0) : 0; }, vin = (k) => ((exp[k] || {}).vat_in_tetri || 0);
+  const vatInBuy = F.buyMode ? (T.purchases_vat_in_tetri || 0) : (T.vat_in_cogs_tetri || 0); // НДС в продуктах — в зачёт
+  const rows = []; const add = (g, l, v, tip, c) => { if (v) rows.push({ g, l, v, tip, c }); };
+  const RT = Object.fromEntries((P.channels || []).map((c) => [c.channel, c.platform_rate_pct || 0]));
+  const rateTxt = (ch, def) => { const r = RT[ch] || def * 1.18; const base = Math.round((r / 1.18) * 10) / 10; return `${base}% + ${L('НДС', 'დღგ')} 18%`; };
+  add('staff', L('Зарплата (на руки)', 'ხელფასი (ხელზე)'), F.net, L('Сумма, которую сотрудники получают на руки, без налогов. Набегает по дням.', 'ხელზე მისაღები თანხა.'), '#8338EC');
+  add('staff', L('Подоходный налог 20%', 'საშემოსავლო 20%'), F.income, L('Подоходный налог с зарплат — платится в бюджет до 15-го числа.', 'საშემოსავლო გადასახადი.'), '#A06CF0');
+  add('staff', L('Пенсионные взносы', 'საპენსიო'), F.pens, L('Пенсионные отчисления с зарплат.', 'საპენსიო შენატანები.'), '#C3A6F7');
+  add('rent', L('Аренда (без НДС)', 'იჯარა (დღგ-ს გარეშე)'), net('rent'), L('Аренда без НДС: НДС 18% с аренды идёт в зачёт.', 'იჯარა დღგ-ს გარეშე.'), '#3A86FF');
+  add('rent', L('Свет (без НДС)', 'დენი (დღგ-ს გარეშე)'), net('utilities'), L('Электричество без НДС: НДС 18% идёт в зачёт.', 'დენი დღგ-ს გარეშე.'), '#7FB2FF');
+  add('plat', 'Glovo · ' + rateTxt('glovo', 25), F.glovo, L('Комиссия Glovo по их инвойсам, если внесены, иначе по ставке.', 'Glovo-ს საკომისიო.'), '#FFC244');
+  add('plat', 'Wolt · ' + rateTxt('wolt', 18), F.wolt, L('Комиссия Wolt по их инвойсам, если внесены, иначе по ставке.', 'Wolt-ის საკომისიო.'), '#00A6D6');
+  add('plat', 'Bolt', F.bolt, '', '#34D186');
+  add('food', L('Продукты (себестоимость)', 'პროდუქტები (თვითღირებულება)'), F.food - vatInBuy, L('Продукты в проданных пиццах и напитках по рецептам и ценам закупок.', 'პროდუქტები რეცეპტით.'), '#FF6B35');
+  add('food', L('Списания и питание персонала', 'ჩამოწერა და პერსონალის კვება'), F.loss, '', '#FFA37A');
+  add('cons', L('Расходники (упаковка, хозтовары)', 'სახარჯი მასალა'), net('packaging') + net('cleaning'), L('Коробки, упаковка, хозтовары — фиксированные расходы месяца, без НДС.', 'შეფუთვა, სამეურნეო.'), '#90A4AE');
+  add('other', L('Банк и терминал', 'ბანკი და ტერმინალი'), F.bank, '', '#457B9D');
+  const shownNet = rows.reduce((a, r) => a + r.v, 0); const vatOut = F.vatOut; const vatIn = vatOut - F.vatPay; // зачёт = продукты + свет + аренда
+  const netRev = F.sales - vatOut; const other = netRev - shownNet - F.profit; // всё остальное (реклама, ремонт, связь…) без НДС — так итог совпадает с расчётом до тетри
+  if (Math.abs(other) >= 1) rows.push({ g: 'other', l: L('Прочие расходы (без НДС)', 'სხვა ხარჯები'), v: other, tip: L('Реклама, ремонт, связь, бухгалтер и другие мелкие статьи — без НДС.', 'სხვა ხარჯები.'), c: '#B0BEC5' });
+  const totExp = rows.reduce((a, r) => a + r.v, 0); const vatPay = vatOut - vatIn;
+  const G = [['staff', '👥 ' + L('Персонал', 'პერსონალი')], ['rent', '🏠 ' + L('Аренда и свет', 'იჯარა და დენი')], ['plat', '🛵 ' + L('Комиссии площадок', 'პლატფორმების საკომისიო')], ['food', '🍅 ' + L('Продукты', 'პროდუქტები')], ['cons', '📦 ' + L('Расходники', 'სახარჯი მასალა')], ['other', '🧾 ' + L('Прочее', 'სხვა')]];
+  const pc = (v) => (F.sales ? (Math.round((v * 1000) / F.sales) / 10) + '%' : '');
+  const line = (l, v, o) => `<div class="pl-l${o && o.tot ? ' tot' : ''}"><span>${l}${o && o.tip ? tipI(o.tip) : ''}</span><b ${o && o.neg ? 'style="color:var(--redink)"' : ''}>${o && o.minus ? '−' : ''}${money(v)}</b><span class="mut">${o && o.p != null ? o.p : ''}</span></div>`;
+  const sec = (h, body, c) => `<div class="card pl-sec" style="border-left:5px solid ${c}"><h3 style="margin:0 0 6px">${h}</h3>${body}</div>`;
+  const groups = G.map(([g, h]) => { const R = rows.filter((r) => r.g === g); if (!R.length) return ''; const sm = R.reduce((a, r) => a + r.v, 0);
+    return `<div class="pl-g"><div class="pl-gh"><b>${h}</b><b>${money(sm)}</b><span class="mut">${pc(sm)}</span></div>${R.map((r) => line(`<i class="pl-dot" style="background:${r.c}"></i>${r.l}`, r.v, { tip: r.tip, p: pc(r.v) })).join('')}</div>`; }).join('');
+  const dIt = G.map(([g, h]) => ({ l: h.replace(/^\S+\s/, ''), v: rows.filter((r) => r.g === g).reduce((a, r) => a + r.v, 0), c: (rows.find((r) => r.g === g) || {}).c || '#ccc' })).filter((x) => x.v > 0)
+    .concat([{ l: L('НДС с продаж', 'დღგ გაყიდვებიდან'), v: vatOut, c: '#E63946' }]).concat(F.profit > 0 ? [{ l: L('Чистая прибыль', 'წმინდა მოგება'), v: F.profit, c: '#2F6B3A' }] : []).map((x) => Object.assign(x, { t: money(x.v) }));
   return `${fHead(L('Прибыль', 'მოგება'))}<div class="mut" style="font-size:13px;margin:-2px 0 8px">${fPeriodTxt()}</div>
-  ${fGrid([fCard(L('Продажи', 'გაყიდვები'), money(s), '', L('сумма чеков', 'ჩეკების ჯამი'), L('Сумма всех оплаченных чеков, после скидок.', 'ყველა ჩეკის ჯამი.')),
-    fCard(L('Получено на руки', 'ხელზე მიღებული'), money(F.received), '', L('после скидок и комиссий Wolt/Glovo', 'ფასდაკლებისა და Wolt/Glovo საკომისიოს შემდეგ'), L('Получено = продажи − комиссии Wolt и Glovo (с НДС).', 'მიღებული = გაყიდვები − Wolt/Glovo საკომისიო.')),
-    fCard(F.profit < 0 ? L('Убыток', 'ზარალი') : L('Чистая прибыль', 'წმინდა მოგება'), money(F.profit), '', `${L('маржа', 'მარჟა')} ${F.margin}%`, L('После всех расходов и налогов.', 'ყველა ხარჯისა და გადასახადის შემდეგ.'), { neg: F.profit < 0, c: F.profit < 0 ? '#C0392B' : '#2F6B3A' })])}
-  ${S.A.pmode !== 'range' ? goalCard(P) : ''}
-  <div class="card"><h3 style="margin:0 0 8px">${L('Откуда прибыль: от продаж до чистой прибыли', 'საიდან მოგება: გაყიდვებიდან წმინდა მოგებამდე')}</h3>${s || F.cost ? waterfall(steps) : `<span class="mut">${L('За период продаж и расходов нет', 'პერიოდში მონაცემები არ არის')}</span>`}</div>
-  <h3 style="margin:14px 0 4px">${L('Подробно по статьям', 'დეტალურად მუხლებით')}</h3>${pnlVis(P)}`;
+  ${fGrid([fCard(L('Общая выручка', 'საერთო ნავაჭრი'), money(F.sales), '', L('сумма всех чеков, с НДС', 'ყველა ჩეკის ჯამი, დღგ-ით'), L('Все оплаченные чеки за период, после скидок, включая НДС.', 'ყველა გადახდილი ჩეკი.'), { c: '#2a78d6' }),
+    fCard(L('Расходы', 'ხარჯები'), money(totExp), '', L('все расходы без НДС', 'ყველა ხარჯი დღგ-ს გარეშე'), L('Зарплаты с налогами, аренда, свет, продукты, комиссии, расходники — без НДС (НДС учтён отдельно).', 'ხარჯები დღგ-ს გარეშე.'), { c: '#D9822B' }),
+    fCard(F.profit < 0 ? L('Убыток', 'ზარალი') : L('Чистая прибыль', 'წმინდა მოგება'), money(F.profit), '', `${L('маржа', 'მარჟა')} ${F.margin}%`, L('Выручка без НДС − все расходы без НДС.', 'ნავაჭრი დღგ-ს გარეშე − ხარჯები.'), { neg: F.profit < 0, c: F.profit < 0 ? '#C0392B' : '#2F6B3A' })])}
+  <div class="g2">
+    ${sec('💰 ' + L('Выручка', 'ნავაჭრი'), line(L('Общая выручка (с НДС)', 'საერთო ნავაჭრი (დღგ-ით)'), F.sales, { p: '100%' }) + line(L('НДС с продаж 18% (18/118)', 'დღგ გაყიდვებიდან 18%'), vatOut, { minus: 1, p: pc(vatOut), tip: L('НДС, который сидит внутри цен продаж: выручка × 18/118.', 'დღგ ფასებში: ნავაჭრი × 18/118.') }) + line(L('Выручка без НДС', 'ნავაჭრი დღგ-ს გარეშე'), netRev, { tot: 1, p: pc(netRev) }), '#2a78d6')}
+    ${sec('🏛 ' + L('НДС к уплате', 'გადასახდელი დღგ'), line(L('НДС с продаж', 'დღგ გაყიდვებიდან'), vatOut) + line(L('Зачётный НДС (аренда, свет, продукты, расходы)', 'ჩასათვლელი დღგ'), vatIn, { minus: 1, tip: L('НДС 18% из счетов за аренду, свет, продукты и другие расходы с НДС — уменьшает налог.', 'ჩასათვლელი დღგ.') }) + line(L('К уплате в бюджет (до 15-го)', 'გადასახდელი ბიუჯეტში (15-მდე)'), vatPay, { tot: 1, neg: vatPay < 0 }), '#E63946')}
+  </div>
+  ${sec('📉 ' + L('Расходы (без НДС)', 'ხარჯები (დღგ-ს გარეშე)') + ` <span class="mut" style="font-size:13px;font-weight:600">· ${money(totExp)} · ${pc(totExp)} ${L('от выручки', 'ნავაჭრიდან')}</span>`, groups, '#D9822B')}
+  <div class="g2">${chartCard('🍩 ' + L('Куда уходит выручка', 'სად მიდის ნავაჭრი'), donut(dIt, money(F.sales), L('выручка', 'ნავაჭრი')))}
+  ${sec((F.profit < 0 ? '🔴 ' + L('Убыток', 'ზარალი') : '🟢 ' + L('Чистая прибыль', 'წმინდა მოგება')), line(L('Выручка без НДС', 'ნავაჭრი დღგ-ს გარეშე'), netRev) + line(L('Расходы без НДС', 'ხარჯები დღგ-ს გარეშე'), totExp, { minus: 1 }) + line(F.profit < 0 ? L('Убыток', 'ზარალი') : L('Чистая прибыль', 'წმინდა მოგება'), F.profit, { tot: 1, neg: F.profit < 0, p: F.margin + '%' }), F.profit < 0 ? '#C0392B' : '#2F6B3A')}</div>
+  ${S.A.pmode !== 'range' ? goalCard(P) : ''}`;
 }
 
 /* 🛵 Финансы · Каналы: деньги по каждому каналу */
