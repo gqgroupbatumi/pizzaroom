@@ -3723,6 +3723,23 @@ on('POST', '/api/profit-goal', 'payroll.manage', async ({ env, me, body }) => {
   await db(env).run(`INSERT INTO settings (key, value) VALUES ('profit_goal', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, String(g));
   await audit(env, me.id, 'profit_goal.set', 'settings', null, { goal_tetri: g }); return { goal_tetri: g };
 });
+// Себестоимость добавок: цена (у нас / Wolt / Glovo), граммы, себестоимость порции по закупкам
+on('GET', '/api/reports/addon-costs', 'reports.view', async ({ env }) => ({ items: await db(env).all(`SELECT a.id, a.name_ru, a.name_ka, a.name_en, a.grams, a.price_tetri, a.price_wolt_tetri, a.price_glovo_tetri, a.active,
+  ROUND(a.grams * COALESCE(i.cost_per_1000_tetri, 0) / 1000.0) AS cost_tetri, i.name AS ing FROM addons a LEFT JOIN ingredients i ON i.id = a.ingredient_id ORDER BY a.active DESC, a.sort, a.name_ru`).catch(() => []) }));
+// Главная: все чеки по порядку номеров (чтобы видеть пропуски), пиццы, суммы по оплате и каналам
+on('GET', '/api/reports/day', 'reports.view', async ({ env, url }) => {
+  const q = url.searchParams; const f = dateArg(q.get('from'), 'с'), t = dateArg(q.get('to'), 'по'); if (t < f) fail(400, 'bad_date', 'Конец раньше начала');
+  const D = db(env); const W = `date(datetime(o.created_at, ${TZ})) BETWEEN ? AND ?`;
+  const [checks, piz, edge] = await Promise.all([
+    D.all(`SELECT o.id, o.channel, o.mode, o.status, COALESCE(o.is_test, 0) AS is_test, o.created_at, o.paid_at, o.cancel_reason, o.external_id,
+        p.method, p.total_tetri, p.card_tetri, (SELECT 1 FROM voids v WHERE v.order_id = o.id) AS voided, fr.fiscal_number, st.name AS staff
+      FROM orders o LEFT JOIN payments p ON p.order_id = o.id LEFT JOIN fiscal_receipts fr ON fr.order_id = o.id LEFT JOIN staff st ON st.id = COALESCE(p.staff_id, o.created_by)
+      WHERE ${W} ORDER BY o.id LIMIT 3000`, f, t),
+    D.all(`SELECT pr.id, pr.name_ru, pr.name_ka, pr.name_en, SUM(oi.qty) AS qty FROM order_items oi JOIN orders o ON o.id = oi.order_id JOIN sales p ON p.order_id = o.id JOIN products pr ON pr.id = oi.product_id
+      WHERE oi.qty > 0 AND pr.category_id = 'pizza' AND date(datetime(p.created_at, ${TZ})) BETWEEN ? AND ? GROUP BY pr.id ORDER BY qty DESC`, f, t),
+    D.one(`SELECT (SELECT MAX(o.id) FROM orders o WHERE date(datetime(o.created_at, ${TZ})) < ?) AS before_id`, f)]);
+  return { from: f, to: t, checks, pizzas: piz, before_id: edge ? edge.before_id : null };
+});
 // Финансы и аналитика: тепловая карта, время готовности/доставки, скидки по каналам, клиенты, «к этому часу вчера», расхождения по сменам
 on('GET', '/api/reports/fa', 'reports.view', async ({ env, url }) => {
   const q = url.searchParams; const f = dateArg(q.get('from'), 'с'), t = dateArg(q.get('to'), 'по'); if (t < f) fail(400, 'bad_date', 'Конец раньше начала');
