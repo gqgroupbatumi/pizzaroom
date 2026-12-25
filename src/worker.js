@@ -138,7 +138,9 @@ const ackKb = (id) => ({ inline_keyboard: [[{ text: '✅ Приняли зака
 async function notifyOrderFull(env, o, head, only) {
   try { const P = await tgPeople(env); if (!P.c.token) return; const text = await orderTgText(env, o, head);
     const conf = only === 'watch' ? [] : P.confirm, wat = only === 'confirm' ? [] : P.watch;
-    await Promise.all([...conf.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML', reply_markup: ackKb(o.id) })), ...wat.map((ch) => tgSend(env, ch, text, { parse_mode: 'HTML' }))]);
+    const snd = (ch, ex) => tgSend(env, ch, text, ex).then(async (ok) => ok || (await new Promise((r) => setTimeout(r, 1500)), tgSend(env, ch, text, ex))); // повтор, если Telegram не принял с первого раза
+    const res = await Promise.all([...conf.map((ch) => snd(ch, { parse_mode: 'HTML', reply_markup: ackKb(o.id) })), ...wat.map((ch) => snd(ch, { parse_mode: 'HTML' }))]);
+    if (!only && res.some(Boolean)) await db(env).run('UPDATE orders SET tg_sent = 1 WHERE id = ?', o.id).catch(() => {});
   } catch (e) { console.error('tg order', e && e.message); }
 }
 
@@ -149,6 +151,11 @@ async function tgSendSound(env, chat) { const c = await tgConf(env); if (!c.toke
   await tgCall(c.token, 'sendAudio', { chat_id: chat, audio: SITE + '/sound/pizzaroom-zakaz.mp3', title: 'pizzaroom-zakaz', performer: 'Pizza Room', caption: SOUND_HELP }); }
 async function orderReminders(env) {
   const D = db(env); const c = await tgConf(env); if (!c.token) return;
+  // заказ с сайта, о котором Telegram так и не сообщил (обрыв связи, сбой Telegram) — отправляем полное сообщение всем, один раз
+  const lost = await D.all(`SELECT id, pay_state FROM orders WHERE id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND channel = 'site' AND COALESCE(tg_sent, 0) = 0 AND COALESCE(is_test, 0) = 0
+    AND COALESCE(pay_state, '') NOT IN ('pending', 'failed') AND created_at <= datetime('now', '-1 minutes') AND created_at > datetime('now', '-3 hours')`).catch(() => []);
+  for (const r of lost) { await D.run('UPDATE orders SET tg_sent = 1 WHERE id = ?', r.id); const o = await loadOrder(env, r.id);
+    if (o.status !== 'cancelled') await notifyOrderFull(env, o, `🍕 <b>Pizza Room · новый заказ с сайта №${r.id}</b>${r.pay_state === 'paid' ? ' — 💳 ОПЛАЧЕН ОНЛАЙН' : ''}`, null); }
   const list = await D.all(`SELECT id, created_at, want_at, tg_rem FROM orders WHERE id > (SELECT COALESCE(MAX(id), 0) - 400 FROM orders) AND channel = 'site' AND status = 'open' AND accepted_at IS NULL AND tg_ack_at IS NULL AND COALESCE(pay_state, '') NOT IN ('pending', 'failed')
     AND created_at <= datetime('now', '-2 minutes') AND created_at > datetime('now', '-3 hours') AND COALESCE(tg_rem, 0) < 6 AND (want_at IS NULL OR want_at <= datetime('now', '+40 minutes'))`).catch(() => []);
   for (const r of list) {
@@ -3871,7 +3878,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm144';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm145';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -4788,6 +4795,7 @@ async function migrate(env) {
       await D.run(`INSERT INTO settings (key, value) VALUES ('tg_sub_514', '1') ON CONFLICT(key) DO NOTHING`); } }
   }
   for (const sql of ['ALTER TABLE orders ADD COLUMN tg_rem INTEGER', 'ALTER TABLE orders ADD COLUMN tg_ack_at TEXT', 'ALTER TABLE orders ADD COLUMN tg_ack_by TEXT']) { try { await D.run(sql); } catch (e) {} }
+  try { await D.run('ALTER TABLE orders ADD COLUMN tg_sent INTEGER'); await D.run('UPDATE orders SET tg_sent = 1'); } catch (e) {} // старые заказы считаем отправленными
   { // кнопка «Приняли» в Telegram: веб-хук должен получать нажатия кнопок (один раз)
     const f = await D.one(`SELECT value FROM settings WHERE key = 'tg_cb_v'`).catch(() => null);
     if (!f) { const t = (await secretGet(env, 'tg')) || {}; if (t.token && t.secret) { try { const info = await tgCall(t.token, 'getWebhookInfo', {}); const url = info && info.result && info.result.url;
