@@ -1813,6 +1813,7 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
     await tgSend(env, chat, on ? '⏸ Доставка на паузе. На сайте — только самовывоз. Включить: /delivery_on' : '▶ Доставка снова работает.'); }
   else if (cmd === '/cash') { const cn = await cashNow(env); const cc = await cashConf(env); await tgSend(env, chat, `💵 В кассе сейчас ${(cn.tetri / 100).toFixed(2)} ₾ наличными.${cn.tetri >= cc.alert_tetri ? ' Пора забрать или сдать в банк.' : ''}`); }
   else if (cmd === '/sound') await tgSendSound(env, chat);
+  else if (cmd === '/sound') await tgSendSound(env, chat);
   else if (cmd === '/today') await tgSend(env, chat, await todayText(env));
   else if (cmd === '/report') await tgSend(env, chat, await dailyJob(env, true));
   else if (cmd === '/advice') { const A = await advise(env); const act = A.items.filter((x) => x.kind !== 'info');
