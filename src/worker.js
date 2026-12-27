@@ -207,9 +207,10 @@ async function requireApproval(env, me, approvalPin, action, orderId, details) {
 }
 
 async function loadOrder(env, id) {
-  const o = await db(env).one('SELECT * FROM orders WHERE id = ?', id);
+  const [o, its] = await Promise.all([db(env).one('SELECT * FROM orders WHERE id = ?', id), // заказ и позиции — одновременно
+    db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id`, id)]);
   if (!o) fail(404, 'not_found', 'Заказ не найден');
-  o.items = await db(env).all(`SELECT oi.*, p.name_ru, p.name_ka, p.category_id FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE order_id = ? ORDER BY oi.id`, id);
+  o.items = its;
   for (const it of o.items) it.mods = modsParse(it.mods);
   if (!FREE_FROM.at || Date.now() - FREE_FROM.at > 30000) await getSettings(env);
   const T = withTotals(o);
@@ -341,14 +342,16 @@ async function modsCost(env, m) { m = modsParse(m); if (!m) return 0; let c = 0;
   const cost = Object.fromEntries((await db(env).all(`SELECT id, cost_per_1000_tetri FROM ingredients WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids)).map((r) => [r.id, r.cost_per_1000_tetri]));
   for (const a of m.add) c += a.g * (cost[a.ing] || 0) / 1000; for (const r of m.rm) c -= r.g * (cost[r.ing] || 0) / 1000; return Math.round(c); }
 async function recipeMoves(env, items, kind, orderId, staffId, approvedBy, reason) {
-  const D = db(env); const stmts = []; const parts = await partsMap(env); let cost = null;
+  const D = db(env); const stmts = []; const live = items.filter((it) => it.qty); if (!live.length) return stmts;
+  const pids = [...new Set(live.map((it) => it.product_id))]; // рецепты всех позиций, цены продуктов и полуфабрикаты — одним заходом, одновременно
+  const [parts, recAll, costRows] = await Promise.all([partsMap(env), D.all(`SELECT r.product_id, r.ingredient_id, r.qty FROM recipes r WHERE r.product_id IN (${pids.map(() => '?').join(',')})`, ...pids), D.all('SELECT id, cost_per_1000_tetri FROM ingredients')]);
+  const cost = Object.fromEntries(costRows.map((r) => [r.id, r.cost_per_1000_tetri]));
   for (const it of items) {
     if (!it.qty) continue;
-    let rec = await D.all('SELECT r.ingredient_id, r.qty FROM recipes r WHERE r.product_id = ?', it.product_id);
+    let rec = recAll.filter((r) => r.product_id === it.product_id).map((r) => ({ ingredient_id: r.ingredient_id, qty: r.qty }));
     const md = modsParse(it.mods); // «без лука» — лук не списываем; добавка — списываем её граммы
     if (md) { const rmS = new Set(md.rm.map((r) => r.ing)); rec = rec.filter((r) => !rmS.has(r.ingredient_id)).concat(md.add.filter((a) => a.ing && a.g > 0).map((a) => ({ ingredient_id: a.ing, qty: a.g }))); }
     const raw = {}; for (const r of rec) expandIng(parts, r.ingredient_id, r.qty * it.qty, raw);
-    if (!cost) cost = Object.fromEntries((await D.all('SELECT id, cost_per_1000_tetri FROM ingredients')).map((r) => [r.id, r.cost_per_1000_tetri]));
     for (const [ing, q] of Object.entries(raw)) {
       const used = q2(q); if (!used) continue;
       stmts.push(D.stmt('INSERT INTO stock_moves (ingredient_id, delta, kind, reason, order_id, staff_id, approved_by, cost_tetri) VALUES (?,?,?,?,?,?,?,?)',
@@ -490,22 +493,22 @@ on('POST', '/api/shifts/close', 'shift.close', async ({ env, me, body }) => {
 // Заказы
 on('POST', '/api/orders', 'order.create', async ({ env, me, body }) => {
   const channel = String(body.channel || 'hall');
-  if (!(await db(env).one('SELECT id FROM channels WHERE id = ?', channel))) fail(400, 'bad_channel', 'Неизвестный канал');
-  const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
+  // быстрее для кассы: независимые проверки — одновременно, а не по очереди
+  const [chRow, sh, S, isTest] = await Promise.all([db(env).one('SELECT id FROM channels WHERE id = ?', channel), openShiftOf(env, me.id), getSettings(env), testMode(env)]);
+  if (!chRow) fail(400, 'bad_channel', 'Неизвестный канал');
+  if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
   // номер заказа площадки не проверяем на повтор: у Wolt и Glovo номера повторяются (в другие дни и между площадками)
-  const S = await getSettings(env);
   const platBp = ['wolt', 'glovo'].includes(channel) ? Math.round((Number(S.delivery.aggDisc) || 0) * 100) : 0;
   const fee = channel === 'delivery' ? Math.max(0, int(body.delivery_fee_tetri ?? 0, 'delivery_fee_tetri')) : 0;
   const m = await db(env).run('INSERT INTO orders (channel, external_id, shift_id, created_by, customer_phone, note, platform_disc_bp, delivery_fee_tetri, accepted_at) VALUES (?,?,?,?,?,?,?,?,?)',
     channel, body.external_id ?? null, sh.id, me.id, body.customer_phone ?? null, body.note ?? null, platBp, fee, isoNow());
   const id = m.last_row_id;
-  if (await testMode(env)) await db(env).run('UPDATE orders SET is_test = 1 WHERE id = ?', id);
-  for (const it of body.items || []) {
-    const qty = int(it.qty, 'qty'); if (qty < 1) fail(400, 'bad_qty', 'Количество от 1');
-    const price = await priceFor(env, it.product_id, channel);   // цена — только из базы
-    const md = await buildMods(env, it.product_id, channel, it.add, it.rm);
-    await db(env).run('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by, mods) VALUES (?,?,?,?,?,?)', id, it.product_id, qty, price + modsPrice(md), me.id, md ? JSON.stringify(md) : null);
-  }
+  try { // цены и добавки всех позиций считаем одновременно, позиции записываем одним пакетом
+    const lines = await Promise.all((body.items || []).map(async (it) => { const qty = int(it.qty, 'qty'); if (qty < 1) fail(400, 'bad_qty', 'Количество от 1');
+      const [price, md] = await Promise.all([priceFor(env, it.product_id, channel), buildMods(env, it.product_id, channel, it.add, it.rm)]); // цена — только из базы
+      return db(env).stmt('INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri, added_by, mods) VALUES (?,?,?,?,?,?)', id, it.product_id, qty, price + modsPrice(md), me.id, md ? JSON.stringify(md) : null); }));
+    const st = [...(isTest ? [db(env).stmt('UPDATE orders SET is_test = 1 WHERE id = ?', id)] : []), ...lines]; if (st.length) await db(env).batch(st);
+  } catch (e) { await db(env).run('DELETE FROM orders WHERE id = ? AND NOT EXISTS (SELECT 1 FROM order_items WHERE order_id = ?)', id, id).catch(() => {}); throw e; }
   await audit(env, me.id, 'order.create', 'order', id, { channel, external_id: body.external_id ?? null });
   if (body.platform_total_tetri != null && body.platform_total_tetri !== '') return setPlatTotal(env, me, id, body.platform_total_tetri);
   return loadOrder(env, id);
@@ -687,22 +690,23 @@ on('POST', '/api/orders/:id/pay', 'order.pay', async ({ env, me, params, body, o
   const payer = String(body.payer || '').trim().slice(0, 120);
   if (method === 'online' && payer.length < 2) fail(400, 'no_payer', 'Укажите, кто платит переводом (компания или человек)');
   if (method === 'online' && !pre && ((await getSettings(env)).pay || {}).transfer !== true) fail(403, 'transfer_off', 'Оплата переводом от компаний выключена в настройках');
-  const sh = await openShiftOf(env, me.id); if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
   if (o.meal) fail(409, 'meal', 'Это заказ для сотрудников/тест — он без оплаты');
   // часть наличными, часть картой: method = 'cash', card_tetri — сколько прошло через терминал
   const cardPart = method === 'cash' ? Math.round(Number(body.card_tetri) || 0) : 0;
   if (cardPart < 0 || cardPart >= o.total_tetri) fail(400, 'bad_split', 'Картой должно быть меньше всей суммы');
-  const ch = await db(env).one('SELECT commission_bp FROM channels WHERE id = ?', o.channel);
+  // быстрее для кассы: всё, что только читается, — одновременно
+  const [sh, ch, costs, pack, mcs, rmv] = await Promise.all([openShiftOf(env, me.id), db(env).one('SELECT commission_bp FROM channels WHERE id = ?', o.channel), unitCosts(env, o.items.map((i) => i.product_id)), packMoves(env, o, me.id),
+    Promise.all(o.items.map((i) => modsCost(env, i.mods))), recipeMoves(env, o.items, 'sale', o.id, me.id, null, null)]);
+  if (!sh) fail(409, 'no_shift', 'Сначала откройте смену');
   const commission = Math.round(o.total_tetri * ch.commission_bp / 10000);
-  const costs = await unitCosts(env, o.items.map((i) => i.product_id)); const pack = await packMoves(env, o, me.id);
   const stmts = [
-    ...(await Promise.all(o.items.map(async (i) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ? WHERE id = ?', (costs[i.product_id] || 0) + (pack.extra[i.id] || 0) + (await modsCost(env, i.mods)), i.id)))),
+    ...o.items.map((i, k) => db(env).stmt('UPDATE order_items SET unit_cost_tetri = ? WHERE id = ?', (costs[i.product_id] || 0) + (pack.extra[i.id] || 0) + mcs[k], i.id)),
     ...pack.st,
     db(env).stmt('INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri, commission_tetri, shift_id, staff_id, card_tetri, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
       o.id, method, o.subtotal_tetri, o.discount_tetri, o.total_tetri, commission, sh.id, me.id, cardPart, offAt || isoNow()),
     ...(o.auto_disc_bp ? [db(env).stmt('UPDATE orders SET discount_bp = ? WHERE id = ?', o.auto_disc_bp, o.id)] : []),
     ...(o.free_delivery ? [db(env).stmt('UPDATE orders SET delivery_fee_tetri = 0 WHERE id = ?', o.id)] : []), // бесплатная доставка от порога — фиксируем при оплате
-    ...(await recipeMoves(env, o.items, 'sale', o.id, me.id, null, null)),
+    ...rmv,
     db(env).stmt('UPDATE order_items SET sent = 1 WHERE order_id = ?', o.id),
     ...(method === 'online' && !pre ? [db(env).stmt('INSERT INTO receivables (order_id, payer, payer_tin, amount_tetri) VALUES (?,?,?,?)', o.id, payer, String(body.payer_tin || '').slice(0, 20) || null, o.total_tetri)] : []),
     db(env).stmt(`UPDATE orders SET status = 'paid', paid_at = ?, sent_at = COALESCE(sent_at, ?), delivered_at = CASE WHEN channel = 'site' AND (COALESCE(mode, '') != 'delivery' OR out_at IS NOT NULL) THEN COALESCE(delivered_at, ?) ELSE delivered_at END WHERE id = ?`, offAt || isoNow(), offAt || isoNow(), offAt || isoNow(), o.id),

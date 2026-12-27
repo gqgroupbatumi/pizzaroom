@@ -458,7 +458,7 @@ function logout(silent) {
   S.token = null; S.me = null; store.set('pr_token' + TK, null); store.set('pr_me' + TK, null);
   S.view = 'login'; S.order = null; S.orderId = null; S.draft = []; S.modal = null; render();
 }
-async function loadMenu() { try { [S.menu, S.promoNow] = await Promise.all([api('GET', '/api/menu?channel=' + S.channel), api('GET', '/api/promo/now?channel=' + S.channel).catch(() => null)]); store.set('pr_c_menu_' + S.channel, S.menu); } catch (e) { const c = store.get('pr_c_menu_' + S.channel, null); if (c) S.menu = c; else toast(errText(e, true)); } }
+async function loadMenu() { const ch = S.channel; try { const [mn, pn] = await Promise.all([api('GET', '/api/menu?channel=' + ch), api('GET', '/api/promo/now?channel=' + ch).catch(() => null)]); store.set('pr_c_menu_' + ch, mn); if (S.channel !== ch) return; /* кассир уже переключил канал — не подменяем меню */ S.menu = mn; S.promoNow = pn; } catch (e) { const c = store.get('pr_c_menu_' + S.channel, null); if (c) S.menu = c; else toast(errText(e, true)); } }
 let ordersLoading = null, stageSeq = 0; const GONE = new Map(), KDONE = new Map(); // только что убранные заказы: 20 с не показываем их снова из «старого» ответа
 async function loadOrders() { // один запрос за раз: если уже идёт — ждём его, а не шлём второй
   if (ordersLoading) return ordersLoading;
@@ -500,7 +500,7 @@ function alarms() {
 setInterval(() => { const a = alarms(); if (a.length) ring(a.includes('glovo') ? 'glovo' : a.includes('wolt') ? 'wolt' : 'std'); }, 4000);
 setInterval(() => { if (S.view === 'admin' && isBoss() && S.atab !== 'orders' && !S.modal) loadOrders().then(() => { if (alarms().length) render(); }); }, 10000);
 let kitSig = '';
-setInterval(() => { if (S.token && S.view !== 'login' && !S.modal && !S.busy) loadKitchen().then(() => { const sg = JSON.stringify(S.kitchen); if (S.view === 'kitchen' || (S.view === 'pos' && sg !== kitSig)) { kitSig = sg; render(); } /* кухня — всегда (идут таймеры) */ }); }, 5000);
+setInterval(() => { if (S.token && S.view !== 'login' && !S.modal && !S.busy) loadKitchen().then(() => { const sg = S.view === 'pos' ? String(S.kitchen.filter((o) => !o.later).length) : JSON.stringify(S.kitchen); /* в кассе нужен только счётчик «Кухня · N» — не перерисовываем экран кассира без причины */ if (S.view === 'kitchen' || (S.view === 'pos' && sg !== kitSig)) { kitSig = sg; render(); } /* кухня — всегда (идут таймеры) */ }); }, 5000);
 function viewKitchen() {
   const now = Date.now();
   const later = S.kitchen.filter((o) => o.later);
@@ -753,7 +753,7 @@ const doPay = (method, extra) => act(async () => {
   let o; try { o = await ensureOrder(); } catch (e) { if (isNet(e) && method !== 'online') { queueSale('pay', Object.assign({ method }, extra || {})); return; } throw e; }
   const r = await api('POST', `/api/orders/${o.id}/pay`, Object.assign({ method }, extra || {}));
   const full = Object.assign({}, S.order, { paidMethod: method });
-  S.order = null; S.orderId = null; await loadOrders();
+  S.order = null; S.orderId = null; // список заказов обновится сам сразу после окна «Оплачено» — кассир не ждёт
   full.receipt_no = r.receipt_no; S.modal = { type: 'paid', o: full, no: r.receipt_no };
 });
 const saveFiscal = () => act(async () => { const m = S.modal; if (!m.num.trim()) return; await api('POST', `/api/orders/${m.o.id}/fiscal`, { fiscal_number: m.num.trim() }); m.fiscal = false; m.saved = true; toast('ფისკალური ჩეკი ჩაიწერა'); });
@@ -775,7 +775,10 @@ function stage(o, st) { if (!o || o['_b' + st] || o[{ ready: 'ready_at', out: 'o
     .catch((e) => { o['_b' + st] = false; o[col] = was; GONE.delete(o.id); if (gone && idx >= 0) S.orders.splice(Math.min(idx, S.orders.length), 0, o); toast(errText(e, true)); render(); }); }
 function selectOrder(id) { S.orderId = id; S.order = S.orders.find((o) => o.id === id) || null; S.draft = []; if (S.order && S.order.channel !== S.channel) { S.channel = S.order.channel === 'site' ? 'hall' : S.order.channel; loadMenu().then(render); } render(); }
 function newOrder() { S.order = null; S.orderId = null; S.draft = []; S.ext = ''; S.pamt = ''; render(); }
-async function setChannel(c) { if (S.order) return; S.channel = c; S.draft = []; await loadMenu(); render(); }
+async function setChannel(c) { if (S.order) return; S.channel = c; S.draft = [];
+  const cached = store.get('pr_c_menu_' + c, null); // меню этого канала уже было — показываем сразу, свежие цены подтянутся в фоне
+  if (cached) { S.menu = cached; render(); const sig = JSON.stringify(cached); return loadMenu().then(() => { if (S.channel === c && JSON.stringify(S.menu) !== sig) render(); }); }
+  await loadMenu(); render(); }
 const openShift = (cash) => act(async () => { await api('POST', '/api/shifts/open', { opening_cash_tetri: Math.round(Number(cash || 0) * 100) }); S.shift = await api('GET', '/api/shifts/current'); S.view = 'pos'; await loadMenu(); await loadOrders(); });
 const closeShift = (cash) => act(async () => { await api('POST', '/api/shifts/close', { counted_cash_tetri: Math.round(Number(cash) * 100) }); S.modal = { type: 'closed' }; S.shift = null; });
 
