@@ -589,6 +589,16 @@ on('POST', '/api/orders/:id/items/:itemId/decrease', 'order.edit', async ({ env,
   return loadOrder(env, o.id);
 });
 
+// заказ по телефону, когда заказ уже создан (напр. после «добавить / без»): имя, телефон, время и заметка — потом /send
+on('POST', '/api/orders/:id/phone', 'order.send', async ({ env, me, params, body }) => {
+  const o = await loadOrder(env, int(params.id, 'id')); editable(o);
+  if (!['hall', 'takeaway'].includes(o.channel)) fail(400, 'not_hall', 'Заказ по телефону — только для зала / навынос');
+  let wantAt = null; if (body.want_at) { const t = Date.parse(String(body.want_at)); if (!Number.isFinite(t) || t < Date.now() - 5 * 60e3 || t > Date.now() + 36 * 3600e3) fail(400, 'bad_time', 'Неверное время — выберите время в ближайшие сутки');
+    wantAt = new Date(t).toISOString().slice(0, 19).replace('T', ' '); }
+  await db(env).run(`UPDATE orders SET channel = 'takeaway', customer_name = ?, customer_phone = ?, note = ?, want_at = ? WHERE id = ?`, body.customer_name ? String(body.customer_name).slice(0, 60) : null, body.customer_phone ? String(body.customer_phone).slice(0, 20) : null, body.note ? String(body.note).slice(0, 300) : null, wantAt, o.id);
+  await audit(env, me.id, 'order.phone', 'order', o.id, { want_at: wantAt });
+  return loadOrder(env, o.id);
+});
 on('POST', '/api/orders/:id/send', 'order.send', async ({ env, me, params }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
   if (!o.items.some((i) => i.qty > 0)) fail(400, 'empty', 'Заказ пустой');
@@ -628,9 +638,11 @@ on('POST', '/api/orders/:id/discount', 'order.edit', async ({ env, me, params, b
 on('POST', '/api/orders/:id/cancel', 'order.edit', async ({ env, me, params, body }) => {
   const o = await loadOrder(env, int(params.id, 'id')); editable(o);
   const empty = !o.items.some((i) => i.qty > 0) && !(o.paid_tetri > 0) && o.pay_state !== 'paid'; // пустой заказ (0 ₾, ничего не пробито) — кассир убирает сам, без PIN и без уведомления
-  const reason = String(body.reason || '').trim() || (empty ? 'Пустой заказ' : ''); if (reason.length < 3) fail(400, 'no_reason', 'Укажите причину отмены');
+  // черновик: только набран на кассе — не оплачен, на кухню не ушёл, не с сайта (владелец 27.12): кассир очищает сам, без PIN и причины
+  const draft = !empty && o.status === 'open' && o.channel !== 'site' && !o.items.some((i) => i.sent && i.qty > 0) && !(o.paid_tetri > 0) && !o.pay_state;
+  const reason = String(body.reason || '').trim() || (empty ? 'Пустой заказ' : draft ? 'Очищен до отправки на кухню (не оплачен)' : ''); if (reason.length < 3) fail(400, 'no_reason', 'Укажите причину отмены');
   const incomingSite = o.channel === 'site' && !o.accepted_at;
-  const approver = incomingSite || empty ? me : await requireApproval(env, me, body.approval_pin, 'Отмена заказа', o.id, { reason });
+  const approver = incomingSite || empty || draft ? me : await requireApproval(env, me, body.approval_pin, 'Отмена заказа', o.id, { reason });
   const cooked = o.items.filter((i) => i.sent && i.qty > 0);
   const moves = await recipeMoves(env, cooked, 'writeoff', o.id, me.id, approver.id, 'Отмена после кухни: ' + reason);
   moves.push(db(env).stmt(`UPDATE orders SET status = 'cancelled', cancelled_at = ?, cancel_reason = ?, cancel_approved_by = ? WHERE id = ?`, isoNow(), reason, approver.id, o.id));
@@ -640,7 +652,7 @@ on('POST', '/api/orders/:id/cancel', 'order.edit', async ({ env, me, params, bod
     const p = await db(env).one(`SELECT * FROM online_pays WHERE order_id = ? AND status = 'paid' ORDER BY id DESC LIMIT 1`, o.id);
     try { await payRefund(env, p, me.id, 'Отмена заказа: ' + reason); } catch (e) { await notify(env, `⚠️ Заказ №${o.id} отменён, но вернуть онлайн-оплату автоматически не получилось (${e.message}). Верните вручную: админка → Онлайн-оплата.`); }
   }
-  if (!empty) await notify(env, `Отмена заказа №${o.id} на ${(o.total_tetri / 100).toFixed(2)} ₾. Причина: ${reason}. Кассир ${me.name}, разрешил ${approver.name}`);
+  if (!empty && !draft) await notify(env, `Отмена заказа №${o.id} на ${(o.total_tetri / 100).toFixed(2)} ₾. Причина: ${reason}. Кассир ${me.name}, разрешил ${approver.name}`);
   return { cancelled: true };
 });
 
