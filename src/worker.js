@@ -500,8 +500,11 @@ on('POST', '/api/orders', 'order.create', async ({ env, me, body }) => {
   // номер заказа площадки не проверяем на повтор: у Wolt и Glovo номера повторяются (в другие дни и между площадками)
   const platBp = ['wolt', 'glovo'].includes(channel) ? Math.round((Number(S.delivery.aggDisc) || 0) * 100) : 0;
   const fee = channel === 'delivery' ? Math.max(0, int(body.delivery_fee_tetri ?? 0, 'delivery_fee_tetri')) : 0;
-  const m = await db(env).run('INSERT INTO orders (channel, external_id, shift_id, created_by, customer_phone, note, platform_disc_bp, delivery_fee_tetri, accepted_at) VALUES (?,?,?,?,?,?,?,?,?)',
-    channel, body.external_id ?? null, sh.id, me.id, body.customer_phone ?? null, body.note ?? null, platBp, fee, isoNow());
+  // заказ по телефону на самовывоз ко времени: кухня начнёт заранее сама (как предзаказ с сайта)
+  let wantAt = null; if (body.want_at && ['hall', 'takeaway'].includes(channel)) { const t = Date.parse(String(body.want_at)); if (!Number.isFinite(t) || t < Date.now() - 5 * 60e3 || t > Date.now() + 36 * 3600e3) fail(400, 'bad_time', 'Неверное время — выберите время в ближайшие сутки');
+    wantAt = new Date(t).toISOString().slice(0, 19).replace('T', ' '); }
+  const m = await db(env).run('INSERT INTO orders (channel, external_id, shift_id, created_by, customer_phone, customer_name, note, platform_disc_bp, delivery_fee_tetri, accepted_at, want_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+    channel, body.external_id ?? null, sh.id, me.id, body.customer_phone ?? null, body.customer_name ? String(body.customer_name).slice(0, 60) : null, body.note ?? null, platBp, fee, isoNow(), wantAt);
   const id = m.last_row_id;
   try { // цены и добавки всех позиций считаем одновременно, позиции записываем одним пакетом
     const lines = await Promise.all((body.items || []).map(async (it) => { const qty = int(it.qty, 'qty'); if (qty < 1) fail(400, 'bad_qty', 'Количество от 1');
