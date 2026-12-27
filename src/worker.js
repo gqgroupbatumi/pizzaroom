@@ -1781,7 +1781,7 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
   if (text.startsWith('/start')) {
     const code = text.split(/\s+/)[1] || '';
     if (c.code && code === c.code) { await secretSet(env, 'tg', Object.assign({}, c, { chat, code: null })); await audit(env, null, 'tg.linked', 'settings', 'tg', { chat });
-      await tgSend(env, chat, '✅ Готово! Это бот Pizza Room только для владельца.\n\nКаждое утро в 9:00 — отчёт за вчера и советы. Команды:\n/today — продажи сегодня\n/report — отчёт за вчера\n/advice — что предлагает советник\n/pin — ссылка на новый PIN, если забыли'); return { ok: true }; }
+      await tgSend(env, chat, '✅ Готово! Это бот Pizza Room только для владельца.\n\nКаждое утро в 9:00 — отчёт за вчера и советы. Команды:\n/today — продажи сегодня\n/report — отчёт за вчера\n/advice — что предлагает советник\n/pin — ссылка на новый PIN, если забыли'); await tgSendSound(env, chat).catch(() => {}); return { ok: true }; }
   }
   { // дополнительные получатели уведомлений о заказах
     const code = text.startsWith('/start') ? (text.split(/\s+/)[1] || '') : ''; const subs = c.subs || []; const isSub = subs.some((x) => String(x.chat) === chat);
@@ -1798,6 +1798,10 @@ on('POST', '/api/tg/hook/:secret', null, async ({ env, params, body, request }) 
     }
     if (isSub && chat !== String(c.chat)) {
       if (/^\/sound/.test(text)) { await tgSendSound(env, chat); return { ok: true }; }
+      if (/^\/start/.test(text)) { const me2 = subs.find((x) => String(x.chat) === chat) || {}; // получатель открыл нового бота после замены — всё как раньше
+        if ((me2.role || 'confirm') === 'watch') await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room — для контроля.\nОтписаться: /stop');
+        else { await tgSend(env, chat, '✅ Готово! Сюда будут приходить новые заказы Pizza Room. Под каждым — кнопка «✅ Приняли заказ».\nОтписаться: /stop'); await tgSendSound(env, chat); }
+        if (c.chat) await tgSend(env, c.chat, `🔔 ${me2.name || 'Получатель'} подключился к новому боту.`); return { ok: true }; }
       if (/^\/stop/.test(text)) { await secretSet(env, 'tg', Object.assign({}, c, { subs: subs.filter((x) => String(x.chat) !== chat) })); await tgSend(env, chat, 'Вы отписались от уведомлений о заказах.'); }
       else await tgSend(env, chat, 'Сюда приходят новые заказы Pizza Room. Отписаться: /stop');
       return { ok: true };
