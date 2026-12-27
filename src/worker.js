@@ -1727,7 +1727,10 @@ on('POST', '/api/tg/connect', 'staff.manage', async ({ env, me, body, request })
   if (!wh.ok) fail(502, 'webhook', 'Не удалось подключить бота: ' + (wh.description || 'нет ответа от Telegram'));
   await tgCall(token, 'setMyCommands', { commands: [{ command: 'report', description: 'Отчёт за вчера' }, { command: 'today', description: 'Продажи сегодня' }, { command: 'cash', description: 'Сколько наличных в кассе' }, { command: 'advice', description: 'Советник: что сделать' }, { command: 'pin', description: 'Забыл PIN — ссылка на новый' }, { command: 'delivery_off', description: 'Доставку на паузу (нет курьеров)' }, { command: 'delivery_on', description: 'Включить доставку' }, { command: 'help', description: 'Что умеет бот' }] });
   const old = (await secretGet(env, 'tg')) || {};
-  await secretSet(env, 'tg', { token, username: who.result.username, secret, code, chat: old.token === token ? old.chat : null });
+  // новый бот: chat id в Telegram = id человека, он одинаковый для любого бота — сохраняем владельца и всех получателей;
+  // каждому нужно только открыть нового бота и нажать «Start». Старого бота отключаем от программы.
+  if (old.token && old.token !== token) { try { await tgCall(old.token, 'deleteWebhook', {}); } catch (e) {} }
+  await secretSet(env, 'tg', { token, username: who.result.username, secret, code, chat: old.chat || null, subs: old.subs || [], subcodes: [] });
   await audit(env, me.id, 'tg.connect', 'settings', 'tg', { bot: who.result.username });
   return { username: who.result.username, link: `https://t.me/${who.result.username}?start=${code}` };
 });
