@@ -5816,7 +5816,40 @@ const SEO_PARTY = {
     comboH: 'Group combos', comboNo: 'All combos and prices are on the combo page.',
     delH: 'Delivery and pick-up', del: ['🏙 Delivery in Batumi — %CITY% GEL', '🛵 Airport area — %AIR% GEL', '🏬 Pick-up at Batumi Mall (88 Zurab Gorgiladze St) — free', '🕚 Every day 11:00–23:00 (delivery orders until 22:30)'], tip: 'Need a big order for a set time? Call or WhatsApp us in advance: +995 514 88 88 00.',
     faq: [['What size are the pizzas?', 'All pizzas are 33 cm.'], ['How many pizzas for 10 people?', 'With other food — about 5 pizzas; if pizza is the main dish — 7–8.'], ['How much is delivery?', 'Batumi — %CITY% GEL, airport area — %AIR% GEL.%FREE% Pick-up at Batumi Mall is free.']], nav: 'Pizza for a group' } };
-const BLOG_POSTS = [{ slug: 'party-pizza', X: SEO_PARTY, date: '2026-12-28' }];
+/* Статья 2: «доставка еды в Батуми» — заказ напрямую. Цены сайта ниже, чем в Wolt/Glovo (сверено 28.12.2026); суммы доставки — из настроек */
+const SEO_DIRECT = {
+  ka: { t: 'საჭმლის მიტანა ბათუმში — პირდაპირ შეკვეთა უფრო იაფია | Pizza Room', d: 'როგორ შევუკვეთოთ საჭმელი ბათუმში აპლიკაციის გარეშე: pizzaroom.ge-ზე ფასები Wolt-სა და Glovo-ზე დაბალია. მიტანა %CITY% ₾.%FREE%',
+    h1: 'საჭმლის მიტანა ბათუმში: რატომ ჯობია პირდაპირ შეკვეთა', lead: 'ბათუმში საჭმელს უმეტესად აპლიკაციებით უკვეთავენ. მაგრამ თუ რესტორანს საკუთარი საიტი აქვს, პირდაპირ შეკვეთა ხშირად უფრო იაფი და მარტივია. ასეა Pizza Room-შიც.',
+    secs: [['რატომ პირდაპირ', ['pizzaroom.ge-ზე პიცის ფასები მიტანის აპლიკაციებზე დაბალია', 'Batumi Mall-დან წაღება უფასოა', 'გადახდა ონლაინ ბარათით ან კურიერთან', 'შეკვეთის სტატუსს საიტზე ხედავთ']], ['რისი შეკვეთა შეიძლება', null], ['რა ღირს მიტანა', ['🏙 ბათუმი — %CITY% ₾', '🛵 აეროპორტის რაიონი — %AIR% ₾', '🕚 ყოველდღე 11:00–23:00 (მიტანის შეკვეთები — 22:30-მდე)']], ['როგორ შევუკვეთოთ', ['აირჩიეთ კერძები საიტზე', 'მიუთითეთ მისამართი', 'გადაიხადეთ ონლაინ ან კურიერთან', 'ან დაგვირეკეთ / მოგვწერეთ WhatsApp-ზე: +995 514 88 88 00']]],
+    faq: [['სად ჯობია შეკვეთა — საიტზე თუ აპლიკაციაში?', 'pizzaroom.ge-ზე პიცის ფასები Wolt-სა და Glovo-ზე დაბალია, წაღება კი უფასოა.'], ['რა ღირს მიტანა ბათუმში?', 'ბათუმში — %CITY% ₾, აეროპორტის რაიონში — %AIR% ₾.%FREE%'], ['როდის შეიძლება შეკვეთა?', 'ყოველდღე 11:00–23:00, მიტანის შეკვეთები — 22:30-მდე.']], nav: 'საჭმლის მიტანა პირდაპირ' },
+  ru: { t: 'Доставка еды в Батуми напрямую — дешевле, чем через приложения | Pizza Room', d: 'Как заказать еду в Батуми без приложений: на pizzaroom.ge цены ниже, чем в Wolt и Glovo. Доставка по Батуми %CITY% ₾.%FREE%',
+    h1: 'Доставка еды в Батуми: почему выгоднее заказывать напрямую', lead: 'В Батуми еду чаще всего заказывают через приложения. Но если у ресторана есть свой сайт, заказ напрямую обычно дешевле и проще. В Pizza Room именно так.',
+    secs: [['Почему напрямую', ['На pizzaroom.ge цены на пиццу ниже, чем в приложениях доставки', 'Самовывоз из Batumi Mall — бесплатно', 'Оплата картой онлайн или курьеру', 'Статус заказа видно на сайте']], ['Что можно заказать', null], ['Сколько стоит доставка', ['🏙 По Батуми — %CITY% ₾', '🛵 Район аэропорта — %AIR% ₾', '🕚 Ежедневно 11:00–23:00 (заказы на доставку — до 22:30)']], ['Как заказать', ['Выберите блюда на сайте', 'Укажите адрес', 'Оплатите онлайн или курьеру', 'Или позвоните / напишите в WhatsApp: +995 514 88 88 00']]],
+    faq: [['Где выгоднее заказывать — на сайте или в приложении?', 'На pizzaroom.ge цены на пиццу ниже, чем в Wolt и Glovo, а самовывоз бесплатный.'], ['Сколько стоит доставка по Батуми?', 'По Батуми — %CITY% ₾, район аэропорта — %AIR% ₾.%FREE%'], ['Когда можно заказать?', 'Ежедневно 11:00–23:00, заказы на доставку — до 22:30.']], nav: 'Доставка еды напрямую' },
+  en: { t: 'Food delivery in Batumi — order direct and pay less than in apps | Pizza Room', d: 'How to order food in Batumi without apps: prices on pizzaroom.ge are lower than on Wolt and Glovo. Delivery in Batumi %CITY% GEL.%FREE%',
+    h1: 'Food delivery in Batumi: why ordering direct pays off', lead: 'In Batumi most people order food through delivery apps. But when a restaurant has its own website, ordering direct is usually cheaper and simpler. That is the case at Pizza Room.',
+    secs: [['Why order direct', ['Pizza prices on pizzaroom.ge are lower than in delivery apps', 'Pick-up at Batumi Mall is free', 'Pay online by card or to the courier', 'See your order status on the website']], ['What you can order', null], ['Delivery fee', ['🏙 Batumi — %CITY% GEL', '🛵 Airport area — %AIR% GEL', '🕚 Every day 11:00–23:00 (delivery orders until 22:30)']], ['How to order', ['Pick your food on the website', 'Enter your address', 'Pay online or to the courier', 'Or call / WhatsApp us: +995 514 88 88 00']]],
+    faq: [['Is it cheaper on the website or in an app?', 'Pizza prices on pizzaroom.ge are lower than on Wolt and Glovo, and pick-up is free.'], ['How much is delivery in Batumi?', 'Batumi — %CITY% GEL, airport area — %AIR% GEL.%FREE%'], ['When can I order?', 'Every day 11:00–23:00, delivery orders until 22:30.']], nav: 'Food delivery direct' } };
+async function seoArticle(env, l, post) {
+  const T = SEO_T[l], P = SEO_P[l], X = post.X[l], B = SEO_BLOG[l]; const PATH = '/blog/' + post.slug;
+  const [cat, S] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({}))]);
+  const pz = cat.pizzas.filter((p) => p.price_tetri > 0); if (!pz.length) return seo404(l);
+  const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
+  const sub = (s) => s.split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l));
+  const faq = X.faq.map((qa) => qa.map(sub));
+  const used = new Set(cat.prods.filter((p) => p.price_tetri > 0).map((p) => p.category_id));
+  const cats = cat.cats.filter((c) => used.has(c.id)).map((c) => c['name_' + l] || c.name_ru || c.id);
+  const ld = [{ '@context': 'https://schema.org', '@type': 'Article', headline: X.h1, inLanguage: l, datePublished: post.date, author: { '@type': 'Organization', name: 'Pizza Room' }, publisher: { '@type': 'Organization', name: 'Pizza Room', logo: { '@type': 'ImageObject', url: `${SITE}/favicon-v4-192.png` } }, image: `${SITE}/img/og-1200.jpg`, mainEntityOfPage: `${SITE}${LP[l]}${PATH}` },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: B.nav, item: `${SITE}${LP[l]}/blog` }, { '@type': 'ListItem', position: 3, name: X.nav, item: `${SITE}${LP[l]}${PATH}` }] }];
+  const secs = X.secs.map(([h, list], i) => `<h2>${escH(h)}</h2>` + (list ? (i === 3 ? `<ol>${list.map((x) => `<li>${escH(sub(x))}</li>`).join('')}</ol>` : list.map((x) => `<div class="card">${escH(sub(x))}</div>`).join('')) + (i === 2 && freeTxt(S, l) ? `<p>${escH(freeTxt(S, l).trim())}</p>` : '')
+    : `<ul>${cats.map((x) => `<li>${escH(x)}</li>`).join('')}</ul><div class="grid">${pz.slice(0, 6).map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div><p><a href="${LP[l]}/menu">${escH(T.all)} →</a></p>`)).join('\n');
+  const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › <a href="${LP[l]}/blog">${escH(B.nav)}</a> › ${escH(X.nav)}</nav><h1>${escH(X.h1)}</h1><p>${escH(X.lead)}</p><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p>
+${secs}
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)} →</a> · <a href="${LP[l]}/blog/party-pizza">${escH(SEO_PARTY[l].nav)} →</a></p>`;
+  return htmlRes(seoShell(l, { title: X.t, desc: sub(X.d), path: PATH, body, ld }));
+}
+const BLOG_POSTS = [{ slug: 'order-direct', X: SEO_DIRECT, date: '2026-12-28', fn: seoArticle }, { slug: 'party-pizza', X: SEO_PARTY, date: '2026-12-28' }];
 async function seoBlog(env, l) {
   const B = SEO_BLOG[l];
   const ld = [{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: B.nav, item: `${SITE}${LP[l]}/blog` }] }];
@@ -5940,6 +5973,7 @@ async function seoRoute0(request, env, url) {
   if (rest === '/hotel-delivery' || rest === '/hotel-delivery/') return seoAirport(env, l, 'hotel');
   if (rest === '/blog' || rest === '/blog/') return seoBlog(env, l);
   if (rest === '/blog/party-pizza' || rest === '/blog/party-pizza/') return seoParty(env, l);
+  { const bm = rest.match(/^\/blog\/([a-z0-9-]+)\/?$/); const bp = bm && BLOG_POSTS.find((x) => x.slug === bm[1] && x.fn); if (bp) return bp.fn(env, l, bp); }
   if (/^\/(delivery|about)\/?$/.test(rest)) return rest.startsWith('/delivery') ? seoDelivery(env, l) : seoAbout(env, l);
   const pz = rest.match(/^\/pizza\/([a-z0-9-]+)\/?$/); if (pz) return (await seoPizza(env, l, pz[1])) || seo404(l);
   // старый сайт: товары Ecwid «…-p110725413», страницы WordPress
