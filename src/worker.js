@@ -5380,7 +5380,7 @@ const LP = { ka: '', ru: '/ru', en: '/en' };
 const homeUrl = (l) => SITE + (LP[l] || '') + '/';
 const slugOf = (p) => String(p.name_en || p.id).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || p.id;
 const SEO_T = {
-  ka: { title: 'პიცერია Pizza Room ბათუმში — პიცა მიტანით · Пиццерия в Батуми · Pizzeria Batumi', desc: 'Pizza Room — იტალიური პიცერია ბათუმში 2017 წლიდან: პიცა იტალიური ინგრედიენტებით, შეფასება 9,8 მიტანის სერვისებში. მიტანა ბათუმში 35–40 წუთში: 5 ₾, 50 ₾-დან უფასოდ, ან წაღება Batumi Mall-დან. Пиццерия в Батуми.',
+  ka: { title: 'პიცა ბათუმში — Pizza Room · პიცის მიტანა 35–40 წუთში, 50 ₾-დან უფასოდ', desc: 'იტალიური პიცერია Batumi Mall-ში 2017 წლიდან, შეფასება 9,8 მიტანის სერვისებში. შეუკვეთეთ პიცა გამოძახებით ბათუმში: მიტანა 35–40 წუთში: 5 ₾, 50 ₾-დან უფასოდ, ან წაიღეთ Batumi Mall-დან. ყოველდღე 11:00–23:00.',
     h1: 'პიცა ბათუმში — Pizza Room', lead: 'ცხელი იტალიური პიცა Batumi Mall-ში 2018 წლიდან. შეუკვეთეთ საიტზე: მიტანა ბათუმში 35–40 წუთში ან თავად წაღება Batumi Mall-დან (ზურაბ გორგილაძის ქ. 88).',
     menu: 'მენიუ და ფასები', pizzas: 'პიცები', order: 'შეკვეთა ონლაინ', all: 'მთელი მენიუ', home: 'მთავარი', del: 'მიტანა ბათუმში 35–40 წუთში', pick: 'წაღება Batumi Mall-დან', hours: 'ყოველდღე', phone: 'ტელეფონი', addr: 'მისამართი', addrv: 'ბათუმი, ზურაბ გორგილაძის ქ. 88, Batumi Mall',
     cm: 'სმ', other: 'სხვა პიცები', ptitle: (n, p) => `${n} — ${p} ₾ | პიცის მიტანა ბათუმში | Pizza Room`, pdesc: (n, d) => `${n}: ${d}. 33 სმ. მიტანა ბათუმში 35–40 წუთში ან წაღება Batumi Mall-დან. შეუკვეთეთ pizzaroom.ge-ზე.`,
@@ -5797,6 +5797,7 @@ async function seoRoute(request, env, url) {
       [', free delivery 50+ GEL', ff ? `, free delivery ${ff}+ GEL` : ', pizza delivery'],
       [': 5 ₾, от 50 ₾ — бесплатно', fs ? `: ${fs} ₾${ff ? `, от ${ff} ₾ — бесплатно` : ''}` : ''],
       [': 5 GEL, free from 50 GEL', fs ? `: ${fs} GEL${ff ? `, free from ${ff} GEL` : ''}` : ''],
+      [' წუთში, 50 ₾-დან უფასოდ', ff ? ` წუთში, ${ff} ₾-დან უფასოდ` : ' წუთში'],
       [': 5 ₾, 50 ₾-დან უფასოდ', fs ? `: ${fs} ₾${ff ? `, ${ff} ₾-დან უფასოდ` : ''}` : '']];
     for (const [x, y] of R) html = html.split(x).join(y); }
   const h = new Headers(res.headers); h.delete('content-length'); h.delete('etag');
