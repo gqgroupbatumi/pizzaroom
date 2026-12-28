@@ -5411,7 +5411,7 @@ async function seoCatalog(env) {
     FROM products p JOIN prices pr ON pr.product_id = p.id AND pr.price_list = 'base' JOIN categories c ON c.id = p.category_id WHERE p.active = 1 AND c.active = 1 ORDER BY c.sort, CASE WHEN p.category_id = 'pizza' THEN pr.price_tetri END, p.sort`);
   return { cats, prods, pizzas: prods.filter((p) => p.category_id === 'pizza') };
 }
-const altLinks = (path) => ['ka', 'ru', 'en'].map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${SITE}${path}">`;
+const altLinks = (path) => ['ka', 'ru', 'en'].map((l) => `<link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}">`).join('') + `<link rel="alternate" hreflang="x-default" href="${SITE}${LP.en}${path}">`;
 const ymSnippet = () => `<script>(function(m,e,t,r,i,k,a){m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};m[i].l=1*new Date();for(var j=0;j<e.scripts.length;j++){if(e.scripts[j].src===r)return;}k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)})(window,document,'script','https://mc.yandex.ru/metrika/tag.js','ym');ym(${YM_ID},'init',{clickmap:true,trackLinks:true,accurateTrackBounce:true});</script><noscript><div><img src="https://mc.yandex.ru/watch/${YM_ID}" style="position:absolute;left:-9999px" alt=""></div></noscript>`;
 const SEO_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' https://mc.yandex.ru https://mc.yandex.com https://static.cloudflareinsights.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://mc.yandex.ru https://mc.yandex.com; connect-src 'self' https://mc.yandex.ru https://mc.yandex.com https://cloudflareinsights.com; frame-src https://mc.yandex.ru https://mc.yandex.com; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self'";
 const SEO_GMAP = 'https://www.google.com/maps/search/?api=1&query=Pizza+Room+Batumi&query_place_id=ChIJC_0skNKHZ0ARK-LIGrZubc4';
@@ -5419,7 +5419,7 @@ const SEO_SAME_AS = ['https://www.instagram.com/pizzaroom.batumi/', 'https://yan
 function restaurantLd(S, pizzas, l) {
   const info = (S && S.info) || {}; const T = seoT(l, pizzas);
   return { '@context': 'https://schema.org', '@type': 'Restaurant', '@id': SITE + '/#restaurant', name: 'Pizza Room', alternateName: ['Пицца Рум', 'პიცა რუმი', 'Pizza Room Batumi'], url: homeUrl(l),
-    description: T.desc, image: [SITE + '/img/og-1200.jpg'], logo: SITE + '/favicon-v4-512.png', telephone: '+995514888800', email: 'pizzaroombatumi@gmail.com', priceRange: '₾₾', servesCuisine: ['Pizza', 'Italian'],
+    description: T.desc, image: [SITE + '/img/og-v2-1200.jpg'], logo: SITE + '/favicon-v4-512.png', telephone: '+995514888800', email: 'pizzaroombatumi@gmail.com', priceRange: '₾₾', servesCuisine: ['Pizza', 'Italian'],
     currenciesAccepted: 'GEL', paymentAccepted: 'Cash, Credit Card', acceptsReservations: false,
     address: { '@type': 'PostalAddress', streetAddress: 'Zurab Gorgiladze St 88, Batumi Mall', addressLocality: 'Batumi', addressRegion: 'Adjara', postalCode: '6010', addressCountry: 'GE' },
     geo: { '@type': 'GeoCoordinates', latitude: 41.64326, longitude: 41.61982 }, hasMap: SEO_GMAP, sameAs: SEO_SAME_AS, areaServed: { '@type': 'City', name: 'Batumi' },
@@ -5479,7 +5479,7 @@ function seoShell(l, { title, desc, path, body, ld }) {
   const langs = ['ka', 'ru', 'en'].map((x) => x === l ? `<b>${x.toUpperCase()}</b>` : `<a href="${LP[x]}${path}">${x.toUpperCase()}</a>`).join(' ');
   return `<!DOCTYPE html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escH(title)}</title><meta name="description" content="${escH(desc)}">
 <link rel="canonical" href="${SITE}${LP[l]}${path}">${altLinks(path)}${SEO_VERIFY}<meta name="robots" content="index, follow, max-image-preview:large">
-<meta property="og:type" content="website"><meta property="og:site_name" content="Pizza Room"><meta property="og:title" content="${escH(title)}"><meta property="og:description" content="${escH(desc)}"><meta property="og:url" content="${SITE}${LP[l]}${path}"><meta property="og:image" content="${SITE}/img/og-1200.jpg"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Pizza Room"><meta property="og:title" content="${escH(title)}"><meta property="og:description" content="${escH(desc)}"><meta property="og:url" content="${SITE}${LP[l]}${path}"><meta property="og:image" content="${SITE}/img/og-v2-1200.jpg"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" type="image/png" sizes="96x96" href="/favicon-v4-96.png"><link rel="icon" type="image/png" sizes="192x192" href="/favicon-v4-192.png"><link rel="apple-touch-icon" href="/apple-touch-icon-v4.png"><meta name="theme-color" content="#2A1D13">
 <style>body{margin:0;background:#F3E9D6;color:#2A1D13;font:16px/1.55 Inter,'Noto Sans Georgian',system-ui,sans-serif}a{color:#8A2414}main{max-width:820px;margin:0 auto;padding:14px 16px 60px}
 header{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}header img{height:44px}nav.bc{font-size:13px;color:#7A6450;margin:10px 0}h1{font-size:28px;line-height:1.2;margin:8px 0 12px}h2{font-size:20px;margin:26px 0 10px}
@@ -5809,7 +5809,7 @@ async function seoParty(env, l) {
   const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
   const sub = (s) => s.split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l));
   const faq = X.faq.map((qa) => qa.map(sub));
-  const ld = [{ '@context': 'https://schema.org', '@type': 'Article', headline: X.h1, inLanguage: l, datePublished: '2026-12-28', author: { '@type': 'Organization', name: 'Pizza Room' }, publisher: { '@type': 'Organization', name: 'Pizza Room', logo: { '@type': 'ImageObject', url: `${SITE}/favicon-v4-192.png` } }, image: `${SITE}/img/og-1200.jpg`, mainEntityOfPage: `${SITE}${LP[l]}${PATH}` },
+  const ld = [{ '@context': 'https://schema.org', '@type': 'Article', headline: X.h1, inLanguage: l, datePublished: '2026-12-28', author: { '@type': 'Organization', name: 'Pizza Room' }, publisher: { '@type': 'Organization', name: 'Pizza Room', logo: { '@type': 'ImageObject', url: `${SITE}/favicon-v4-192.png` } }, image: `${SITE}/img/og-v2-1200.jpg`, mainEntityOfPage: `${SITE}${LP[l]}${PATH}` },
     { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
     { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: B.nav, item: `${SITE}${LP[l]}/blog` }, { '@type': 'ListItem', position: 3, name: X.nav, item: `${SITE}${LP[l]}${PATH}` }] }];
   const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › <a href="${LP[l]}/blog">${escH(B.nav)}</a> › ${escH(X.nav)}</nav><h1>${escH(X.h1)}</h1><p>${escH(X.lead)}</p><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p>
@@ -5823,7 +5823,7 @@ async function seoParty(env, l) {
 }
 async function seoSitemap(env) {
   const cat = await seoCatalog(env); const today = isoNow().slice(0, 10);
-  const alt = (path) => ['ka', 'ru', 'en'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}"/>`).join('') + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${path}"/>`;
+  const alt = (path) => ['ka', 'ru', 'en'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}"/>`).join('') + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${LP.en}${path}"/>`;
   const urls = [];
   const add = (path, pr, cf, img) => ['ka', 'ru', 'en'].forEach((l) => urls.push(`<url><loc>${SITE}${LP[l]}${path}</loc><lastmod>${today}</lastmod><changefreq>${cf}</changefreq><priority>${pr}</priority>${alt(path)}${img ? `<image:image><image:loc>${SITE}${escH(img)}</image:loc></image:image>` : ''}</url>`));
   add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); add('/pizzeria', '0.8', 'monthly'); add('/airport-delivery', '0.7', 'monthly'); add('/hotel-delivery', '0.7', 'monthly'); add('/blog', '0.5', 'weekly'); BLOG_POSTS.forEach((p) => add(`/blog/${p.slug}`, '0.6', 'monthly')); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
