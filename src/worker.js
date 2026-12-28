@@ -5627,7 +5627,7 @@ async function seoDeals(env, l) {
 <h2>${escH(X.cheap)}</h2><div class="grid">${cheap.map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div>
 ${combos.length ? `<h2>${escH(X.combo)}</h2><table>${combos.map((c) => `<tr><td><b>${escH(c['name_' + l] || c.name_ru)}</b>${(c['desc_' + l] || c.desc_ru) ? `<br><small>${escH(c['desc_' + l] || c.desc_ru)}</small>` : ''}</td><td class="p">${gelS(c.price_tetri)} ₾${c.old_price_tetri > c.price_tetri ? `<br><small><s>${gelS(c.old_price_tetri)} ₾</s> ${escH(X.was)}</small>` : ''}</td></tr>`).join('')}</table>` : ''}
 <h2>${escH(X.save)}</h2><ul>${tips.map((x) => `<li>${escH(x)}</li>`).join('')}</ul>
-<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/menu">${escH(T.menu)} →</a> · <a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/menu">${escH(T.menu)} →</a> · <a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a> · <a href="${LP[l]}/blog/party-pizza">${escH(SEO_PARTY[l].nav)} →</a></p>`;
   return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/combo', body, ld }));
 }
 /* «Самая вкусная пицца в Батуми / best pizza near me / საუკეთესო პიცა ბათუმში» — только правдивые факты; «популярные» — по реальным продажам за 90 дней */
@@ -5761,12 +5761,70 @@ async function seoBest(env, l) {
 <h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)} →</a> · <a href="${LP[l]}/about">${escH(P.about)} →</a></p>`;
   return htmlRes(seoShell(l, { title: sub(X.t), desc: sub(X.d), path: '/best-pizza', body, ld }));
 }
+/* Блог: статьи под реальные запросы (1 в неделю). Факты — только из меню, комбо и настроек доставки */
+const SEO_BLOG = {
+  ka: { nav: 'ბლოგი', t: 'ბლოგი — რჩევები პიცაზე ბათუმში | Pizza Room', d: 'Pizza Room-ის ბლოგი: რამდენი პიცა შევუკვეთოთ კომპანიისთვის, როგორ დავზოგოთ და როგორ შევუკვეთოთ მიტანა ბათუმში.', h1: 'Pizza Room-ის ბლოგი', more: 'წაკითხვა' },
+  ru: { nav: 'Блог', t: 'Блог — советы о пицце в Батуми | Pizza Room', d: 'Блог Pizza Room: сколько пиццы заказать на компанию, как сэкономить и как заказать доставку пиццы в Батуми.', h1: 'Блог Pizza Room', more: 'Читать' },
+  en: { nav: 'Blog', t: 'Blog — pizza tips in Batumi | Pizza Room', d: 'Pizza Room blog: how much pizza to order for a group, how to save and how to order pizza delivery in Batumi.', h1: 'Pizza Room blog', more: 'Read' } };
+const SEO_PARTY = {
+  ka: { t: 'პიცა კომპანიისთვის და დღესასწაულისთვის ბათუმში — რამდენი შევუკვეთოთ | Pizza Room', d: 'რამდენი პიცა შევუკვეთოთ წვეულებისთვის, დაბადების დღისთვის ან ოფისისთვის: მარტივი ცხრილი, პარტი-კომბოები და მიტანა ბათუმში %CITY% ₾.%FREE%',
+    h1: 'პიცა კომპანიისთვის: რამდენი შევუკვეთოთ და როგორ დავზოგოთ', lead: 'დაბადების დღე, მეგობრები სახლში, ოფისი ან ფეხბურთის საღამო — პიცა ყველაზე მარტივი გამოსავალია. აქ მოკლედ: რამდენი პიცა ავიღოთ, რომელი გემოები ავირჩიოთ და როგორ დავზოგოთ.',
+    howH: 'რამდენი პიცა შევუკვეთოთ', how: 'ჩვენი პიცა 33 სმ-ია. თუ სუფრაზე სხვა საჭმელიც არის, ერთი პიცა ჩვეულებრივ ორ ადამიანზე საკმარისია. თუ პიცა მთავარი კერძია — აიღეთ ცოტა მეტი, ერთი პიცა ერთ-ორ ადამიანზე.',
+    tbl: [['სტუმრები', 'სხვა საჭმელთან ერთად', 'პიცა — მთავარი კერძი'], ['4', '2 პიცა', '3 პიცა'], ['6', '3 პიცა', '4–5 პიცა'], ['10', '5 პიცა', '7–8 პიცა'], ['15', '7–8 პიცა', '10–12 პიცა']],
+    mixH: 'რომელი გემოები ავირჩიოთ', mix: ['ერთი-ორი კლასიკური — ყველას უყვარს', 'ერთი ხორციანი — მშიერი სტუმრებისთვის', 'ერთი თეთრი სოუსით ან ყველით — ვინც ცხარეს არ ჭამს', 'ბავშვებისთვის — მარტივი გემოები, ცხარის გარეშე'], popH: 'ჩვენი პიცები',
+    comboH: 'კომბოები კომპანიისთვის', comboNo: 'კომბოების სრული სია და ფასები — კომბოს გვერდზე.',
+    delH: 'მიტანა და წაღება', del: ['🏙 მიტანა ბათუმში — %CITY% ₾', '🛵 აეროპორტის რაიონი — %AIR% ₾', '🏬 წაღება Batumi Mall-დან (ზურაბ გორგილაძის ქ. 88) — უფასოდ', '🕚 ყოველდღე 11:00–23:00 (მიტანის შეკვეთები — 22:30-მდე)'], tip: 'დიდი შეკვეთა კონკრეტული დროისთვის გჭირდებათ? დაგვირეკეთ ან მოგვწერეთ WhatsApp-ზე წინასწარ: +995 514 88 88 00.',
+    faq: [['რა ზომისაა პიცა?', 'ყველა პიცა 33 სმ-ია.'], ['რამდენი პიცა ავიღო 10 ადამიანზე?', 'თუ სხვა საჭმელიც არის — დაახლოებით 5 პიცა, თუ პიცა მთავარი კერძია — 7–8.'], ['რა ღირს მიტანა?', 'ბათუმში — %CITY% ₾, აეროპორტის რაიონში — %AIR% ₾.%FREE% Batumi Mall-დან წაღება უფასოა.']], nav: 'პიცა კომპანიისთვის' },
+  ru: { t: 'Пицца на компанию и праздник в Батуми — сколько заказать | Pizza Room', d: 'Сколько пиццы заказать на вечеринку, день рождения или в офис: простая таблица, комбо на компанию и доставка по Батуми %CITY% ₾.%FREE%',
+    h1: 'Пицца на компанию: сколько заказать и как сэкономить', lead: 'День рождения, друзья дома, офис или вечер футбола — пицца самый простой выход. Коротко: сколько пиццы брать, какие вкусы выбрать и как сэкономить.',
+    howH: 'Сколько пиццы заказать', how: 'Наша пицца — 33 см. Если на столе есть другая еда, одной пиццы обычно хватает на двоих. Если пицца — главное блюдо, берите с запасом: одна пицца на одного-двух человек.',
+    tbl: [['Гостей', 'Есть другая еда', 'Пицца — главное блюдо'], ['4', '2 пиццы', '3 пиццы'], ['6', '3 пиццы', '4–5 пицц'], ['10', '5 пицц', '7–8 пицц'], ['15', '7–8 пицц', '10–12 пицц']],
+    mixH: 'Какие вкусы выбрать', mix: ['Одну-две классические — их любят все', 'Одну мясную — для самых голодных', 'Одну на белом соусе или сырную — для тех, кто не ест острое', 'Детям — простые вкусы без острого'], popH: 'Наши пиццы',
+    comboH: 'Комбо на компанию', comboNo: 'Все комбо и цены — на странице комбо.',
+    delH: 'Доставка и самовывоз', del: ['🏙 Доставка по Батуми — %CITY% ₾', '🛵 Район аэропорта — %AIR% ₾', '🏬 Самовывоз из Batumi Mall (ул. Зураба Горгиладзе, 88) — бесплатно', '🕚 Ежедневно 11:00–23:00 (заказы на доставку — до 22:30)'], tip: 'Нужен большой заказ к определённому времени? Позвоните или напишите в WhatsApp заранее: +995 514 88 88 00.',
+    faq: [['Какого размера пицца?', 'Все пиццы — 33 см.'], ['Сколько пиццы взять на 10 человек?', 'Если есть другая еда — около 5 пицц, если пицца — главное блюдо — 7–8.'], ['Сколько стоит доставка?', 'По Батуми — %CITY% ₾, район аэропорта — %AIR% ₾.%FREE% Самовывоз из Batumi Mall бесплатно.']], nav: 'Пицца на компанию' },
+  en: { t: 'Pizza for a party or group in Batumi — how much to order | Pizza Room', d: 'How much pizza to order for a party, birthday or office: a simple table, group combos and delivery in Batumi %CITY% GEL.%FREE%',
+    h1: 'Pizza for a group: how much to order and how to save', lead: 'Birthday, friends at home, office lunch or a football night — pizza is the easiest choice. In short: how many pizzas to get, which flavours to pick and how to save.',
+    howH: 'How much pizza to order', how: 'Our pizzas are 33 cm. If there is other food on the table, one pizza usually feeds two people. If pizza is the main dish, order a bit more: one pizza per one or two people.',
+    tbl: [['Guests', 'With other food', 'Pizza is the main dish'], ['4', '2 pizzas', '3 pizzas'], ['6', '3 pizzas', '4–5 pizzas'], ['10', '5 pizzas', '7–8 pizzas'], ['15', '7–8 pizzas', '10–12 pizzas']],
+    mixH: 'Which flavours to choose', mix: ['One or two classics — everyone likes them', 'One meat pizza — for the hungriest', 'One white-sauce or cheese pizza — for those who avoid spicy', 'For kids — simple flavours, nothing spicy'], popH: 'Our pizzas',
+    comboH: 'Group combos', comboNo: 'All combos and prices are on the combo page.',
+    delH: 'Delivery and pick-up', del: ['🏙 Delivery in Batumi — %CITY% GEL', '🛵 Airport area — %AIR% GEL', '🏬 Pick-up at Batumi Mall (88 Zurab Gorgiladze St) — free', '🕚 Every day 11:00–23:00 (delivery orders until 22:30)'], tip: 'Need a big order for a set time? Call or WhatsApp us in advance: +995 514 88 88 00.',
+    faq: [['What size are the pizzas?', 'All pizzas are 33 cm.'], ['How many pizzas for 10 people?', 'With other food — about 5 pizzas; if pizza is the main dish — 7–8.'], ['How much is delivery?', 'Batumi — %CITY% GEL, airport area — %AIR% GEL.%FREE% Pick-up at Batumi Mall is free.']], nav: 'Pizza for a group' } };
+const BLOG_POSTS = [{ slug: 'party-pizza', X: SEO_PARTY, date: '2026-12-28' }];
+async function seoBlog(env, l) {
+  const B = SEO_BLOG[l];
+  const ld = [{ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: B.nav, item: `${SITE}${LP[l]}/blog` }] }];
+  const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › ${escH(B.nav)}</nav><h1>${escH(B.h1)}</h1>${BLOG_POSTS.map((p) => `<div class="card"><b><a href="${LP[l]}/blog/${p.slug}">${escH(p.X[l].h1)}</a></b><br>${escH(p.X[l].lead)}<br><a href="${LP[l]}/blog/${p.slug}">${escH(B.more)} →</a></div>`).join('')}`;
+  return htmlRes(seoShell(l, { title: B.t, desc: B.d, path: '/blog', body, ld }));
+}
+async function seoParty(env, l) {
+  const T = SEO_T[l], P = SEO_P[l], X = SEO_PARTY[l], B = SEO_BLOG[l]; const PATH = '/blog/party-pizza';
+  const [cat, S, cmb] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({})), publicCombos(env).catch(() => [])]);
+  const pz = cat.pizzas.filter((p) => p.price_tetri > 0); if (!pz.length) return seo404(l);
+  const all = cmb.filter((c) => !c.age18 && !c.paused && c.price_tetri > 0);
+  const combos = (all.some((c) => c.grp === 'party') ? all.filter((c) => c.grp === 'party') : all).slice(0, 4);
+  const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
+  const sub = (s) => s.split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l));
+  const faq = X.faq.map((qa) => qa.map(sub));
+  const ld = [{ '@context': 'https://schema.org', '@type': 'Article', headline: X.h1, inLanguage: l, datePublished: '2026-12-28', author: { '@type': 'Organization', name: 'Pizza Room' }, publisher: { '@type': 'Organization', name: 'Pizza Room', logo: { '@type': 'ImageObject', url: `${SITE}/favicon-v4-192.png` } }, image: `${SITE}/img/og-1200.jpg`, mainEntityOfPage: `${SITE}${LP[l]}${PATH}` },
+    { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({ '@type': 'Question', name: q, acceptedAnswer: { '@type': 'Answer', text: a } })) },
+    { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'Pizza Room', item: homeUrl(l) }, { '@type': 'ListItem', position: 2, name: B.nav, item: `${SITE}${LP[l]}/blog` }, { '@type': 'ListItem', position: 3, name: X.nav, item: `${SITE}${LP[l]}${PATH}` }] }];
+  const body = `<nav class="bc"><a href="${LP[l]}/">Pizza Room</a> › <a href="${LP[l]}/blog">${escH(B.nav)}</a> › ${escH(X.nav)}</nav><h1>${escH(X.h1)}</h1><p>${escH(X.lead)}</p><p><a class="btn" href="${LP[l]}/">${escH(T.order)}</a></p>
+<h2>${escH(X.howH)}</h2><p>${escH(X.how)}</p><table>${X.tbl.map((r, i) => `<tr>${r.map((c) => i ? `<td>${escH(c)}</td>` : `<th>${escH(c)}</th>`).join('')}</tr>`).join('')}</table>
+<h2>${escH(X.mixH)}</h2><ul>${X.mix.map((x) => `<li>${escH(x)}</li>`).join('')}</ul>
+<h2>${escH(X.popH)}</h2><div class="grid">${pz.slice(0, 6).map((x) => `<a href="${LP[l]}/pizza/${slugOf(x)}"><img src="${escH(photoOf(x))}" alt="${escH(NM(x, l))}" loading="lazy" width="300" height="300"><b>${escH(NM(x, l))}</b><br>${gelS(x.price_tetri)} ₾</a>`).join('')}</div><p><a href="${LP[l]}/menu">${escH(T.all)} →</a></p>
+<h2>${escH(X.comboH)}</h2>${combos.length ? `<table>${combos.map((c) => `<tr><td><b>${escH(c['name_' + l] || c.name_ru)}</b>${(c['desc_' + l] || c.desc_ru) ? `<br><small>${escH(c['desc_' + l] || c.desc_ru)}</small>` : ''}</td><td class="p">${gelS(c.price_tetri)} ₾</td></tr>`).join('')}</table>` : ''}<p><a href="${LP[l]}/combo">${escH(X.comboNo)}</a></p>
+<h2>${escH(X.delH)}</h2>${X.del.map((x) => `<div class="card">${escH(sub(x))}</div>`).join('')}${freeTxt(S, l) ? `<p>${escH(freeTxt(S, l).trim())}</p>` : ''}<p>${escH(X.tip)}</p>
+<h2>FAQ</h2>${faq.map(([q, a]) => `<div class="card"><b>${escH(q)}</b><br>${escH(a)}</div>`).join('')}<p><a href="${LP[l]}/combo">${escH(SEO_DEAL[l].nav)} →</a> · <a href="${LP[l]}/delivery">${escH(P.del)} →</a> · <a href="${LP[l]}/hotel-delivery">${escH(SEO_HOTEL[l].nav)} →</a></p>`;
+  return htmlRes(seoShell(l, { title: X.t, desc: sub(X.d), path: PATH, body, ld }));
+}
 async function seoSitemap(env) {
   const cat = await seoCatalog(env); const today = isoNow().slice(0, 10);
   const alt = (path) => ['ka', 'ru', 'en'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${SITE}${LP[l]}${path}"/>`).join('') + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}${path}"/>`;
   const urls = [];
   const add = (path, pr, cf, img) => ['ka', 'ru', 'en'].forEach((l) => urls.push(`<url><loc>${SITE}${LP[l]}${path}</loc><lastmod>${today}</lastmod><changefreq>${cf}</changefreq><priority>${pr}</priority>${alt(path)}${img ? `<image:image><image:loc>${SITE}${escH(img)}</image:loc></image:image>` : ''}</url>`));
-  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); add('/pizzeria', '0.8', 'monthly'); add('/airport-delivery', '0.7', 'monthly'); add('/hotel-delivery', '0.7', 'monthly'); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
+  add('/', '1.0', 'daily'); add('/menu', '0.9', 'weekly'); add('/delivery', '0.9', 'monthly'); add('/about', '0.7', 'monthly'); add('/combo', '0.8', 'weekly'); add('/best-pizza', '0.8', 'weekly'); add('/pizzeria', '0.8', 'monthly'); add('/airport-delivery', '0.7', 'monthly'); add('/hotel-delivery', '0.7', 'monthly'); add('/blog', '0.5', 'weekly'); BLOG_POSTS.forEach((p) => add(`/blog/${p.slug}`, '0.6', 'monthly')); cat.pizzas.forEach((p) => add(`/pizza/${slugOf(p)}`, '0.8', 'weekly', photoOf(p)));
   ['terms', 'refund', 'privacy'].forEach((d) => urls.push(`<url><loc>${SITE}/${d}</loc><changefreq>yearly</changefreq><priority>0.2</priority></url>`));
   return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n${urls.join('\n')}\n</urlset>`,
     { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -5855,6 +5913,8 @@ async function seoRoute0(request, env, url) {
   if (rest === '/pizzeria' || rest === '/pizzeria/') return seoMall(env, l);
   if (rest === '/airport-delivery' || rest === '/airport-delivery/') return seoAirport(env, l);
   if (rest === '/hotel-delivery' || rest === '/hotel-delivery/') return seoAirport(env, l, 'hotel');
+  if (rest === '/blog' || rest === '/blog/') return seoBlog(env, l);
+  if (rest === '/blog/party-pizza' || rest === '/blog/party-pizza/') return seoParty(env, l);
   if (/^\/(delivery|about)\/?$/.test(rest)) return rest.startsWith('/delivery') ? seoDelivery(env, l) : seoAbout(env, l);
   const pz = rest.match(/^\/pizza\/([a-z0-9-]+)\/?$/); if (pz) return (await seoPizza(env, l, pz[1])) || seo404(l);
   // старый сайт: товары Ecwid «…-p110725413», страницы WordPress
