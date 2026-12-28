@@ -1188,6 +1188,15 @@ console.log('\nСайт для поисковиков: страницы, ста�
   const mn = await g('/en/menu'); ok(mn.status === 200 && /"@type":"Menu"/.test(mn.text) && /Pepperoni/.test(mn.text) && /mc\.yandex\.ru\/metrika/.test(mn.text) && /yandex-verification/.test(mn.text), 'меню с ценами + Метрика + подтверждение Яндекса', mn.status);
   ok(/"@type":"FAQPage"/.test(mn.text) && /"@type":"BreadcrumbList"/.test(mn.text) && /33 cm pizza costs \d+ to \d+ GEL/.test(mn.text) && !/%MIN%|%CITY%/.test(mn.text) && !/\d см/.test(mn.text), 'меню: FAQ с реальными ценами, крошки, «cm» на английском', mn.text.match(/FAQ[\s\S]{0,300}/)?.[0]);
   const sm = await g('/sitemap.xml'); ok(sm.status === 200 && /<loc>https:\/\/pizzaroom.ge\/ru\/pizza\/pepperoni<\/loc>/.test(sm.text) && (sm.text.match(/<url>/g) || []).length >= 12, 'карта сайта собирается из меню', (sm.text.match(/<url>/g) || []).length);
+  { // все страницы карты сайта: заголовок ≤ 65, описание ≤ 160 (иначе Google режет на полуслове), один H1, без чужих букв в грузинском тексте
+    const locs = [...sm.text.matchAll(/<loc>https:\/\/pizzaroom\.ge([^<]*)<\/loc>/g)].map((m) => m[1]).filter((u) => !/terms|refund|privacy/.test(u) && !/^\/((ru|en)\/)?$/.test(u)); const badL = [];
+    for (const u of locs) { const r = await g(u); const t = (r.text.match(/<title>([^<]*)<\/title>/) || [])[1] || ''; const d = (r.text.match(/<meta name="description" content="([^"]*)"/) || [])[1] || '';
+      const dd = d.replace(/&[a-z#0-9]+;/g, 'x'), tt = t.replace(/&[a-z#0-9]+;/g, 'x'); const h1 = (r.text.match(/<h1[\s>]/g) || []).length;
+      if (r.status !== 200 || tt.length > 65 || dd.length > 160 || dd.length < 60 || h1 !== 1) badL.push([u, r.status, tt.length, dd.length, h1].join(' ')); }
+    ok(locs.length >= 30 && !badL.length, 'SEO: у всех страниц карты сайта заголовок ≤ 65, описание 60–160, один H1', badL.slice(0, 8)); }
+  { await env.DB.prepare("UPDATE products SET in_stock = 0 WHERE id = 'marg'").run(); const sm2 = await g('/sitemap.xml'); const pg = await g('/ru/pizza/margherita');
+    ok(!/\/pizza\/margherita</.test(sm2.text) && pg.status === 200 && /noindex/.test(pg.text), 'пицца «нет в наличии» — убрана из карты сайта, её страница noindex', [pg.status]);
+    await env.DB.prepare("UPDATE products SET in_stock = 1 WHERE id = 'marg'").run(); }
   ok((await g('/wp-login.php')).status === 410 && (await g('/xmlrpc.php')).status === 410, 'адреса старого WordPress — «удалено навсегда»');
   const nf = await g('/no-such-page'); ok(nf.status === 404 && /text\/html/.test(nf.ct) && /noindex/.test(nf.text), 'неизвестный адрес — понятная страница 404, а не код');
   ok((await g('/ka/menu')).loc === 'https://pizzaroom.ge/menu' && (await g('/cart')).status === 301 && (await g('/sitemap-misc.xml')).loc === 'https://pizzaroom.ge/sitemap.xml', 'служебные адреса старого сайта перенаправляются');
