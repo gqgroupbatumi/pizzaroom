@@ -5485,6 +5485,9 @@ async function seoHome(request, env, l) {
   rep(/(<meta property="og:locale" content=")[^"]*(" id="seo-ogl">)/, `$1${{ ka: 'ka_GE', ru: 'ru_RU', en: 'en_US' }[l]}$2`);
   rep(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, () => `<script type="application/ld+json">${ld}</script>`);
   rep(/<div id="seo"[^>]*>[\s\S]*?<\/div>/, () => seoBlock(l, cat));
+  // скорость: первое фото пиццы на телефоне — самый крупный элемент (LCP); подсказываем браузеру загрузить его сразу, с тем же srcset, что у карточки
+  { const f = (cat.pizzas.find((p) => p.photo) || {}).photo || ''; const m = f.match(/^(\/img\/[^"<>]*-w\d+)-(400|600|800|1600)\.webp$/);
+    if (m) rep('<link rel="preload" as="image"', `<link rel="preload" as="image" href="${m[1]}-400.webp" imagesrcset="${m[1]}-400.webp 400w, ${m[1]}-600.webp 600w, ${m[1]}-800.webp 800w, ${m[1]}-1600.webp 1600w" imagesizes="(max-width: 599px) 50vw, (max-width: 899px) 34vw, 240px" fetchpriority="high"><link rel="preload" as="image"`); }
   // заголовки, которые ставит сам сайт при смене языка, — те же, что у сервера (цена «от …» из базы), иначе после загрузки страницы подменялись старыми
   { const TT = {}; for (const x of ['ka', 'ru', 'en']) { const tx = seoT(x, cat.pizzas); TT[x] = { t: tx.title, d: tx.desc, u: homeUrl(x), o: { ka: 'ka_GE', ru: 'ru_RU', en: 'en_US' }[x] }; }
     rep(/(window\.__PR_SEO=\(function\(\)\{var T=)\{[\s\S]*?\}\}(,last=)/, (m, a1, a2) => a1 + JSON.stringify(TT).replace(/</g, '\\u003c') + a2); }
