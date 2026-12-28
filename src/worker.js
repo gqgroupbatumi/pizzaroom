@@ -5803,7 +5803,7 @@ async function seoParty(env, l) {
   const [cat, S, cmb] = await Promise.all([seoCatalog(env), getSettings(env).catch(() => ({})), publicCombos(env).catch(() => [])]);
   const pz = cat.pizzas.filter((p) => p.price_tetri > 0); if (!pz.length) return seo404(l);
   const all = cmb.filter((c) => !c.age18 && !c.paused && c.price_tetri > 0);
-  const combos = (all.some((c) => c.grp === 'party') ? all.filter((c) => c.grp === 'party') : all).slice(0, 4);
+  const combos = (all.some((c) => c.grp === 'party') ? all.filter((c) => c.grp === 'party') : all.slice().sort((a, b) => b.price_tetri - a.price_tetri)).slice(0, 4); // на компанию — самые большие
   const D = (S && S.delivery) || {}; const Z = D.zones || []; const fee = (id, d) => { const z = Z.find((x) => x.id === id); return z ? z.fee : d; };
   const sub = (s) => s.split('%CITY%').join(fee('city', 7)).split('%AIR%').join(fee('airport', 10)).split('%FREE%').join(freeTxt(S, l));
   const faq = X.faq.map((qa) => qa.map(sub));
