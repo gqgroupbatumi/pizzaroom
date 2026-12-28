@@ -4,7 +4,7 @@ const norm = (a) => a.map((v) => (v === undefined ? null : typeof v === 'boolean
 const fix = (row) => { if (!row) return row; for (const k in row) if (typeof row[k] === 'bigint') row[k] = Number(row[k]); return row; };
 class Stmt {
   constructor(db, sql) { this.db = db; this.sql = sql; this.args = []; }
-  bind(...a) { const s = new Stmt(this.db, this.sql); s.args = norm(a); const n = this.db.prepare(this.sql).paramsCount ?? (this.sql.match(/\?/g) || []).length; if (n !== s.args.length) throw new Error('D1_ERROR: Wrong number of parameter bindings for SQL query. ' + n + ' vs ' + s.args.length + ' :: ' + this.sql.slice(0, 120)); return s; }
+  bind(...a) { const s = new Stmt(this.db, this.sql); s.args = norm(a); const n = this.db.prepare(this.sql).paramsCount ?? (this.sql.match(/\?/g) || []).length; if (n !== s.args.length) throw new Error('D1_ERROR: Wrong number of parameter bindings for SQL query. ' + n + ' vs ' + s.args.length + ' :: ' + this.sql.slice(0, 120)); if (s.args.length > 100) throw new Error('D1_ERROR: too many SQL variables (D1 limit 100): ' + s.args.length + ' :: ' + this.sql.slice(0, 120)); return s; }
   async first() { return fix(this.db.prepare(this.sql).get(...this.args)) ?? null; }
   async all() { return { results: this.db.prepare(this.sql).all(...this.args).map(fix) }; }
   async run() { const r = this.db.prepare(this.sql).run(...this.args); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: Number(r.changes) } }; }

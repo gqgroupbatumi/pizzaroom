@@ -1361,5 +1361,13 @@ console.log('\nЧистый лист: удаление пробных прода
   if (all.length) { const ph = all[0].phone; const mgr = await api('POST', '/api/customers/hide', { phone: ph }, manager); const h = await api('POST', '/api/customers/hide', { phone: ph }, ownT);
     const after = (await api('GET', '/api/customers', null, ownT)).data; await api('POST', '/api/customers/hide', { phone: ph, hide: false }, ownT); const back = (await api('GET', '/api/customers', null, ownT)).data;
     ok(mgr.status === 403 && h.status === 200 && !after.some((c) => c.phone === ph) && back.some((c) => c.phone === ph), 'база клиентов: удалить номер может только владелец, вернуть можно', [mgr.status, h.status]); } }
+{ // история дня у кассира при 100+ оплатах за день (у D1 предел 100 параметров в запросе — раньше кассир видел «нет интернета»)
+  const ownT = (await api('POST', '/api/login', { pin: '9999', device: 'office' })).data.token;
+  const ins = DB.db.prepare(`INSERT INTO orders (channel, status) VALUES ('hall', 'open')`); const pay = DB.db.prepare(`INSERT INTO payments (order_id, method, subtotal_tetri, discount_tetri, total_tetri) VALUES (?, 'cash', 2500, 0, 2500)`);
+  const it = DB.db.prepare(`INSERT INTO order_items (order_id, product_id, qty, unit_price_tetri) VALUES (?, 'marg', 1, 2500)`);
+  const ids = []; for (let i = 0; i < 110; i++) { const id = Number(ins.run().lastInsertRowid); it.run(id); pay.run(id); ids.push(id); }
+  const t2 = await api('GET', '/api/pos/today', null, cash2);
+  ok(t2.status === 200 && t2.data.count >= 110 && t2.data.orders.find((o) => o.id === ids[0]).items_ru.includes('Маргарита'), 'история дня работает при 100+ заказах за день', [t2.status, t2.data && (t2.data.message || t2.data.count)]);
+  DB.db.prepare(`UPDATE orders SET status = 'cancelled' WHERE id IN (${ids.map(() => '?').join(',')})`).run(...ids); }
 console.log(`\nИтого: ${passed} проверок прошло, ${failed} не прошло`);
 process.exit(failed ? 1 : 0);

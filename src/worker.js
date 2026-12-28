@@ -3610,8 +3610,10 @@ on('GET', '/api/orders', 'order.create', async ({ env }) => {
 on('GET', '/api/pos/today', 'order.create', async ({ env }) => {
   const rows = await db(env).all(`SELECT p.order_id AS id, p.method, p.total_tetri, p.card_tetri, p.created_at, o.channel, o.mode, o.external_id, f.fiscal_number AS rno
     FROM payments p JOIN orders o ON o.id = p.order_id LEFT JOIN fiscal_receipts f ON f.order_id = p.order_id
-    WHERE date(datetime(p.created_at, '+4 hours')) = date(datetime('now', '+4 hours')) AND o.status != 'cancelled' AND COALESCE(o.is_test, 0) = 0 ORDER BY p.id DESC`);
-  const ids = rows.map((r) => r.id); const items = ids.length ? await db(env).all(`SELECT oi.order_id, oi.qty, p.name_ka, p.name_ru, p.name_en FROM order_items oi JOIN products p ON p.id = oi.product_id WHERE oi.qty > 0 AND oi.order_id IN (${ids.map(() => '?').join(',')})`, ...ids) : [];
+    WHERE p.created_at >= date('now', '-1 day') AND date(datetime(p.created_at, '+4 hours')) = date(datetime('now', '+4 hours')) AND o.status != 'cancelled' AND COALESCE(o.is_test, 0) = 0 ORDER BY p.id DESC`);
+  // позиции — одним запросом по тем же условиям, без списка id: у D1 предел 100 параметров, а за день бывает больше 100 заказов
+  const items = rows.length ? await db(env).all(`SELECT oi.order_id, oi.qty, p.name_ka, p.name_ru, p.name_en FROM order_items oi JOIN products p ON p.id = oi.product_id
+    WHERE oi.qty > 0 AND oi.order_id IN (SELECT y.order_id FROM payments y WHERE y.created_at >= date('now', '-1 day') AND date(datetime(y.created_at, '+4 hours')) = date(datetime('now', '+4 hours')))`) : [];
   const by = {}; let total = 0; for (const r of rows) { if (r.card_tetri) { by.cash = (by.cash || 0) + r.total_tetri - r.card_tetri; by.card = (by.card || 0) + r.card_tetri; r.method = 'mixed'; } else { if (r.method === 'platform' && ['wolt', 'glovo', 'bolt'].includes(r.channel)) r.method = r.channel; by[r.method] = (by[r.method] || 0) + r.total_tetri; } total += r.total_tetri; const its = items.filter((i) => i.order_id === r.id); r.items = its.map((i) => i.qty + '× ' + i.name_ka).join(', '); r.items_ru = its.map((i) => i.qty + '× ' + (i.name_ru || i.name_ka)).join(', '); r.items_en = its.map((i) => i.qty + '× ' + (i.name_en || i.name_ru || i.name_ka)).join(', '); }
   return { day: (await db(env).one(`SELECT date(datetime('now','+4 hours')) AS d`)).d, count: rows.length, total_tetri: total, by_method: by, orders: rows };
 });
