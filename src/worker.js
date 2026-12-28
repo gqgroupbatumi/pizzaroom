@@ -3907,7 +3907,7 @@ const schemaReady = new WeakSet();
 const schemaRun = new WeakMap();
 // Каждый запрос сам доводит обновление базы до конца (миграции повторяемые, шаги помечаются в data_v).
 // Нельзя ждать промис другого запроса: в Cloudflare Workers он может так и не завершиться — тогда сайт «висит».
-const SCHEMA_MARK = 'm145';   // меняйте при добавлении новой миграции
+const SCHEMA_MARK = 'm146';   // меняйте при добавлении новой миграции
 // состав пицц — точно как в печатном меню (PizzaRoom-menu-A4, дек. 2026), на трёх языках
 async function ensureDescV2(D) {
     const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_v2'`).catch(() => null);
@@ -5056,6 +5056,18 @@ async function migrate(env) {
         const slots = ids.map((id) => ({ ka: nm[id].name_ka || nm[id].name_ru, en: nm[id].name_en || nm[id].name_ru, ru: nm[id].name_ru, ids: [id], extra: {} }));
         await D.batch([D.stmt(`UPDATE combos SET slots = ?, price_tetri = ?, photo = ?, desc_ru = ?, desc_ka = ?, desc_en = ?, active = 1 WHERE id = 'prem2'`, JSON.stringify(slots), pr.price, c.photo, setDesc(nm, ids, 'ru'), setDesc(nm, ids, 'ka'), setDesc(nm, ids, 'en')),
           D.stmt(`INSERT INTO settings (key, value) VALUES ('prem_five', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('prem_five', e && e.message)); } }
+  }
+  { // 28.12.2026 аудит: опечатки в составе пицц на сайте (пробелы после запятой, заглавные, «Green olives», «Мята»); меняем только если текст не правили вручную
+    const f = await D.one(`SELECT value FROM settings WHERE key = 'desc_typo1'`).catch(() => null);
+    if (!f) await D.batch([
+      D.stmt(`UPDATE products SET desc_ru = ? WHERE id = ? AND desc_ru = ?`, "тесто, белый соус, моцарелла, пармезан, дор блю, фета, чеддер, мята", 'five', "тесто, белый соус, моцарелла, пармезан, дор блю, фета, чеддер, Мята"),
+      D.stmt(`UPDATE products SET desc_en = ? WHERE id = ? AND desc_en = ?`, "dough, white sauce, mozzarella, parmesan, Dor Blue, feta, cheddar, mint", 'five', "dough, white sauce, mozzarella, parmesan, dor blue, feta, cheddar, Mint"),
+      D.stmt(`UPDATE products SET desc_ru = ? WHERE id = ? AND desc_ru = ?`, "тесто, пицца-соус, моцарелла, красный лук, тунец, зелёные оливки", 'tuna', "тесто, пицца-соус, моцарелла, красный лук, тунец,оливки"),
+      D.stmt(`UPDATE products SET desc_en = ? WHERE id = ? AND desc_en = ?`, "dough, pizza sauce, mozzarella, red onion, tuna, green olives", 'tuna', "dough, pizza sauce, mozzarella, red onion, tuna,Green olives"),
+      D.stmt(`UPDATE products SET desc_ka = ? WHERE id = ? AND desc_ka = ?`, "ცომი, პიცის სოუსი, მოცარელა, წითელი ხახვი, თინუსი, მწვანე ზეთისხილი", 'tuna', "ცომი, პიცის სოუსი, მოცარელა, წითელი ხახვი, თინუსი,მწვანე ზეთისხილი"),
+      D.stmt(`UPDATE products SET desc_ru = ? WHERE id = ? AND desc_ru = ?`, "тесто, пицца-соус, моцарелла, красный лук, огурец, говядина, чеддер, бургерный соус, кунжут", 'burger', "тесто, пицца-соус, моцарелла, красный лук, огурец, говядина, чеддер,Бургерный соус , кунжут"),
+      D.stmt(`UPDATE products SET desc_ka = ? WHERE id = ? AND desc_ka = ?`, "ცომი, პიცის სოუსი, მოცარელა, წითელი ხახვი, კიტრი, საქონლის ხორცი, ჩედარი, ბურგერის სოუსი, სეზამი", 'burger', "ცომი, პიცის სოუსი, მოცარელა, ხახვი, კიტრი, საქონლის ხორცი, ჩედარი, ბურგერის სოუსი, სეზამი"),
+      D.stmt(`INSERT INTO settings (key, value) VALUES ('desc_typo1', '1') ON CONFLICT(key) DO NOTHING`)]).catch((e) => console.log('desc_typo1', e && e.message));
   }
   await D.run(`INSERT INTO settings (key, value) VALUES ('schema_mark', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, SCHEMA_MARK);
   schemaReady.add(env.DB);
