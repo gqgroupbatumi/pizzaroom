@@ -47,7 +47,9 @@
   window.dataLayer = window.dataLayer || [];
   window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
   window.gtag('js', new Date()); window.gtag('config', GA);
-  try { var sc = document.createElement('script'); sc.async = true; sc.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA; document.head.appendChild(sc); } catch (e) {}
+  // скрипт Google грузим после загрузки страницы (+3 с), чтобы не тормозить первую отрисовку на телефоне; события до этого ждут в очереди dataLayer
+  function loadGa() { try { var sc = document.createElement('script'); sc.async = true; sc.src = 'https://www.googletagmanager.com/gtag/js?id=' + GA; document.head.appendChild(sc); } catch (e) {} }
+  if (document.readyState === 'complete') setTimeout(loadGa, 3000); else window.addEventListener('load', function () { setTimeout(loadGa, 3000); });
   function ev(name, p) { try { window.gtag('event', name, p || {}); } catch (e) {} }
   function menu() { return window.__PR_MENU || []; }
   function item(id, q) { var M = menu(), m = null; for (var i = 0; i < M.length; i++) if (M[i].id === id) { m = M[i]; break; }
