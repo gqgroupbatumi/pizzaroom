@@ -483,6 +483,10 @@ const o9 = (await api('POST', '/api/orders', { channel: 'hall', items: [{ produc
 const it9 = DB.db.prepare('SELECT product_id p, unit_price_tetri u FROM order_items WHERE order_id = ?').all(o9);
 const bp = (id) => DB.db.prepare("SELECT price_tetri p FROM prices WHERE product_id = ? AND price_list = 'base'").get(id).p;
 ok(it9.find((x) => x.p === 'marg').u === Math.round(bp('marg') * 0.8) && it9.find((x) => x.p === other.id).u === bp(other.id), 'скидка на одну пиццу действует только на неё (Маргарита −20%, остальное по полной цене)', JSON.stringify(it9));
+{ const ot = (await api('POST', '/api/orders', { channel: 'takeaway', customer_name: 'Гио', customer_phone: '+995555123400', note: 'тел', items: [{ product_id: 'marg', qty: 1 }] }, cash2)).data;
+  const sn = (await api('POST', `/api/orders/${ot.id}/send`, null, cash2)).data; const lst = (await api('GET', '/api/orders', null, cash2)).data.find((x) => x.id === ot.id);
+  ok(ot.items[0].unit_price_tetri === Math.round(bp('marg') * 0.8) && sn.total_tetri === Math.round(bp('marg') * 0.8) && lst && lst.total_tetri === sn.total_tetri, 'заказ по телефону (на вынос): акция зала действует, на кухню и в список уходит цена со скидкой', [ot.items[0], sn.total_tetri, lst && lst.total_tetri]);
+  await api('POST', `/api/orders/${ot.id}/cancel`, { reason: 'тест телефона', approval_pin: '0000' }, cash2); }
 DB.db.prepare('UPDATE promos SET active = 0 WHERE id = ?').run(r.data.id);
 
 console.log('\n15f. Свой PIN, восстановление, Telegram');

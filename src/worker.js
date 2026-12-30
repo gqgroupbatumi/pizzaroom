@@ -262,7 +262,8 @@ async function activePromo(env, channel) {
   const t = tbDate();
   const rows = await db(env).all('SELECT * FROM promos WHERE active = 1 AND date_from <= ? AND date_to >= ? ORDER BY pct DESC', t, t);
   for (const r of rows) {
-    const ch = JSON.parse(r.channels || '[]'); if (!ch.includes(channel) || !wdOk(r, t)) continue;
+    // «на вынос» (в т.ч. заказ по телефону) — тот же прилавок, что и зал: акция зала действует и на него (владелец 30.12: касса показывала со скидкой, а на кухню уходило по полной цене)
+    const ch = JSON.parse(r.channels || '[]'); if (!(ch.includes(channel) || (channel === 'takeaway' && ch.includes('hall'))) || !wdOk(r, t)) continue;
     return Object.assign(r, { cats: JSON.parse(r.cats || '[]'), channels: ch });
   }
   return null;
