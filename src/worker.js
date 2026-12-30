@@ -1129,9 +1129,21 @@ const DEFAULT_SETTINGS = {
   fees: { flitt: 1.8, flittFx: 2.5, terminal: 1.5 }, // комиссии банка: Flitt (грузинские / иностранные карты), терминал TBC; по выписке банка считаем точный %
   tax: { income: 20, pensionEmp: 2, pensionEr: 0, pensionDeductible: true, vatPayer: true, vat: 18, profitTax: 15 },
   info: { phone: '+995514888800', wa: '995514888800', open: '11:00', close: '23:00', lat: 41.64318, lng: 41.61974 },
+  special: { days: { '2026-12-31': { open: '11:00', close: '19:00' } } }, // праздничные часы: { 'ГГГГ-ММ-ДД': { open, close } }
   promo: { on: false, pct: 10, title_ru: '', title_en: '', title_ka: '', from: '', to: '' },
   company: { name_ka: 'შპს პიცარუმი', name_ru: 'ООО «Пиццарум»', name_en: 'LTD Pizzaroom', tin: '445521016', addr_ka: 'ქ. ბათუმი, ზურაბ გორგილაძის ქ. 88', addr_ru: 'г. Батуми, ул. Зураба Горгиладзе, 88', addr_en: '88 Zurab Gorgiladze St, Batumi', phone: '', email: '', updated: '' }
 };
+// Особые дни (праздники): свои часы работы. Сайт, заказ ко времени и доставка берут часы отсюда, в настройки не пишем.
+function hoursOn(S, day = tbDate()) {
+  const x = ((S.special || {}).days || {})[day]; if (x && x.open && x.close) return { open: x.open, close: x.close, special: true };
+  return { open: (S.info && S.info.open) || '11:00', close: (S.info && S.info.close) || '23:00' };
+}
+// Подпись для сайта за 3 дня до особого дня и в сам день: «31.12 — до 19:00»
+function hoursNote(S) {
+  const days = (S.special || {}).days || {}; const t = tbDate(); const d = Object.keys(days).sort().find((k) => k >= t && (Date.parse(k) - Date.parse(t)) <= 3 * 864e5); if (!d) return null;
+  const x = days[d], dd = d.slice(8, 10) + '.' + d.slice(5, 7);
+  return { day: d, ru: `${dd} работаем ${x.open}–${x.close}`, en: `${dd}: open ${x.open}–${x.close}`, ka: `${dd} ვმუშაობთ ${x.open}–${x.close}` };
+}
 async function getSettings(env) {
   const rows = await db(env).all('SELECT key, value FROM settings');
   const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
@@ -1145,7 +1157,7 @@ on('GET', '/api/settings', 'menu.read', async ({ env }) => {
   return S;
 });
 on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
-  const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company', 'site', 'fees'];
+  const allowed = ['delivery', 'info', 'promo', 'combo', 'tax', 'pay', 'company', 'site', 'fees', 'special'];
   // раздел «Настройки» (доставка, часы, реквизиты, комиссии, способы оплаты) — только владелец; администратору — налоги в «Прибыли», фонд бонусов в «Зарплатах», акции и комбо
   if (me.role !== 'owner') { const own = Object.keys(body).filter((k) => !['tax', 'promo', 'combo', 'pay'].includes(k) || (k === 'pay' && Object.keys(body.pay || {}).some((x) => x !== 'poolPct')));
     if (own.length) fail(403, 'owner_only', 'Настройки меняет только владелец'); }
@@ -1160,6 +1172,9 @@ on('PUT', '/api/settings', 'settings.edit', async ({ env, me, body }) => {
     }
     if (!allowed.includes(k)) continue;
     if (k === 'site') body.site = { ny: body.site && body.site.ny !== false };
+    if (k === 'special') { const d0 = (body.special && body.special.days) || {}; const days = {}; const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
+      for (const [d, x] of Object.entries(d0)) { if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !x || !hm.test(x.open) || !hm.test(x.close)) fail(400, 'bad_special', 'Праздничные часы: дата ГГГГ-ММ-ДД и время ЧЧ:ММ'); days[d] = { open: x.open, close: x.close }; }
+      body.special = { days }; }
     if (k === 'delivery' && body.delivery && body.delivery.freeFrom != null) { const v = Number(body.delivery.freeFrom); if (!(v >= 0 && v <= 1000)) fail(400, 'bad_free', 'Бесплатная доставка: сумма от 0 до 1000 ₾'); body.delivery.freeFrom = Math.round(v); }
     if (k === 'fees') { const f0 = body.fees || {}; const f = {}; for (const x of ['flitt', 'flittFx', 'terminal']) { const v = Number(f0[x]); if (!(v >= 0 && v <= 10)) fail(400, 'bad_fee', 'Комиссия банка от 0 до 10%'); f[x] = Math.round(v * 100) / 100; } body.fees = f; }
     if (k === 'company') { // реквизиты компании — для страниц условий и для банка
@@ -1189,7 +1204,7 @@ on('GET', '/api/public/settings', null, async ({ env }) => {
   const ap = await db(env).one(`SELECT value FROM settings WHERE key = 'site_apps'`);
   const gw = await payGw(env); const co = S.company || {};
   const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let closed = null; try { closed = tc ? JSON.parse(tc.value) : null; } catch (e) {} if (closed && !closed.on) closed = null;
-  return { closed, season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null, embed: !!(gw.on && gw.bank === 'flitt' && gw.embed) }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: S.info, branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
+  return { closed, season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null, embed: !!(gw.on && gw.bank === 'flitt' && gw.embed) }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: Object.assign({}, S.info, hoursOn(S), { note: hoursNote(S), reg_open: (S.info && S.info.open) || '11:00', reg_close: (S.info && S.info.close) || '23:00' }), branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
 });
 
 // ссылки на приложение на сайте (приложение принимает только доставку — когда её нет, ссылки прячем)
@@ -1604,10 +1619,10 @@ on('POST', '/api/complaints/:id', 'payroll.manage', async ({ env, me, params, bo
 const DP_REASONS = ['couriers', 'weather', 'busy', 'other', 'late'];
 // Последний заказ на доставку (по умолчанию 22:30); после него и до открытия — только самовывоз
 function deliveryLate(S) {
-  const open0 = (S.info && S.info.open) || '11:00', close0 = (S.info && S.info.close) || '23:00';
+  const H0 = hoursOn(S), open0 = H0.open, close0 = H0.close;
   let last = String((S.delivery && S.delivery.last) || ''); if (!last) { if (open0 === close0) return null; const [h, m] = close0.split(':').map(Number); const t = (h * 60 + m + 1440 - 30) % 1440; last = String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); } // по умолчанию — за 30 минут до закрытия
   if (!/^\d{1,2}:\d{2}$/.test(last)) return null;
-  const hm = new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16); const open = (S.info && S.info.open) || '11:00'; const pad = (x) => x.padStart(5, '0');
+  const hm = new Date(Date.now() + 4 * 3600e3).toISOString().slice(11, 16); const open = open0; const pad = (x) => x.padStart(5, '0');
   const mm = (x) => { const [h, m] = x.split(':').map(Number); return h * 60 + m; }; const n = mm(hm), a = mm(last), b = mm(open);
   const shut = a < b ? (n >= a && n < b) : a > b ? (n >= a || n < b) : false; // окно «доставки нет» с last до открытия, и через полночь тоже
   if (shut) return { reason: 'late', note: '', until: null, until_local: open, since: null, last };
@@ -3433,9 +3448,9 @@ function wantAt(S, raw, delivery) {
   if (utc < Date.now() + (delivery ? 45 : 30) * 60e3 - 60e3) fail(400, 'too_soon', `Ко времени — не раньше чем через ${delivery ? 45 : 30} минут`);
   if (utc > Date.now() + 2 * 864e5) fail(400, 'too_far', 'Заказ ко времени — максимум на завтра');
   const p = (x) => { const a = String(x || '0:0').split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
-  const o = p(S.info.open), c = p(S.info.close), t = (+m[4]) * 60 + (+m[5]);
+  const HW = hoursOn(S, m[1] + '-' + m[2] + '-' + m[3]); const o = p(HW.open), c = p(HW.close), t = (+m[4]) * 60 + (+m[5]);
   const ok = o === c || (c > o ? (t >= o + 15 && t <= c - 15) : (t >= o + 15 || t <= c - 15));
-  if (!ok) fail(400, 'bad_time', `Выберите время в часы работы: ${S.info.open}–${S.info.close}`);
+  if (!ok) fail(400, 'bad_time', `Выберите время в часы работы: ${HW.open}–${HW.close}`);
   return { utc: new Date(utc).toISOString().slice(0, 19).replace('T', ' '), hm: m[4] + ':' + m[5], day: m[1] + '-' + m[2] + '-' + m[3] };
 }
 on('POST', '/api/public/order', null, async ({ env, body, request }) => {
@@ -3453,7 +3468,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   const delivery0 = body.mode === 'delivery';
   const want = body.at ? wantAt(S, body.at, delivery0) : null;
   { const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let c = null; try { c = tc ? JSON.parse(tc.value) : null; } catch (e) {} if (c && c.on) fail(409, 'temp_closed', 'Пиццерия временно закрыта по техническим причинам. Приносим извинения — скоро снова откроемся!'); }
-  if (!want && !isOpenNow(S.info.open, S.info.close)) fail(409, 'closed', `Сейчас закрыто. Работаем ${S.info.open}–${S.info.close}`);
+  { const HN = hoursOn(S); if (!want && !isOpenNow(HN.open, HN.close)) fail(409, 'closed', `Сейчас закрыто. Работаем ${HN.open}–${HN.close}`); }
   const name = String(body.name || '').trim().slice(0, 60); if (!name) fail(400, 'no_name', 'Введите имя');
   const phone = String(body.phone || '').replace(/[^\d+]/g, ''); const digits = phone.replace(/\D/g, '').replace(/^995/, '');
   if (!/^5\d{8}$/.test(digits)) fail(400, 'bad_phone', 'Проверьте номер: 9 цифр, начинается с 5');

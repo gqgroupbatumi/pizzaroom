@@ -184,6 +184,14 @@ ok((await api('GET', '/api/menu?channel=hall', null, cashier)).data.some((p) => 
   ok(r0.status === 403 && (r1.status === 200 || r1.data.error === 'too_much') && r3.data.error === 'no_note', 'расход из кассы пишет только администратор, с комментарием; кассиру нельзя', [r0.data, r1.data, r3.data]);
   if (r1.status === 200) ok(ex && ex.category === 'transport' && ex.amount_tetri === 1500, 'расход из кассы сразу попал в «Расходы за месяц»', ex); }
 console.log('\n13. Заказ с сайта → касса → курьер');
+{ // праздничные часы: особый день перекрывает обычные часы (заказ, подпись на сайте), обычные часы в настройках не меняются
+  const day = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10); const h = new Date(Date.now() + 4 * 3600e3).getUTCHours(); const hh = (x) => String((x + 24) % 24).padStart(2, '0') + ':00';
+  const bad = await api('PUT', '/api/settings', { special: { days: { [day]: { open: '25:00', close: '19:00' } } } }, owner);
+  await api('PUT', '/api/settings', { info: { phone: '+995514888800', wa: '995514888800', lat: 41.64318, lng: 41.61974, open: '00:00', close: '00:00' }, special: { days: { [day]: { open: hh(h + 2), close: hh(h + 3) } } } }, owner);
+  const r = await api('POST', '/api/public/order', { name: 'Гио', phone: '+995 555 12 34 57', mode: 'pickup', items: [{ product_id: 'marg', qty: 1 }] });
+  const pub = (await api('GET', '/api/public/settings')).data; const st = (await api('GET', '/api/settings', null, owner)).data;
+  ok(bad.data.error === 'bad_special' && r.data.error === 'closed' && pub.info.close === hh(h + 3) && pub.info.reg_close === '00:00' && pub.info.note && pub.info.note.ru.includes(hh(h + 3)) && st.info.close === '00:00', 'праздничные часы: в особый день сайт работает по ним, подпись на сайте есть, обычные часы не тронуты', [bad.data, r.data, pub.info]);
+  await api('PUT', '/api/settings', { special: { days: {} } }, owner); }
 { const h = (new Date(Date.now() + 4 * 3600e3).getUTCHours() + 2) % 24, hh = (x) => String(x % 24).padStart(2, '0') + ':00';
   const INFO = { phone: '+995514888800', wa: '995514888800', lat: 41.64318, lng: 41.61974 };
   await api('PUT', '/api/settings', { info: { ...INFO, open: hh(h), close: hh(h + 1) } }, owner);
