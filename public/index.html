@@ -2128,7 +2128,7 @@ class Component extends DCLogic {
     setInterval(function () { window.PRData.load().then(function () { c.setState({ tick: Date.now() }); }).catch(function () {}); }, 120000);
     window.addEventListener('offline', function () { c.props.offline = true; c.setState({}); }); window.addEventListener('online', function () { c.props.offline = false; c.setState({}); }); };
   var tries = 0; var go = function () { window.PRData.load().then(start).catch(function () { if (++tries < 3) return setTimeout(go, 1200); fail(); }); }; go();
-  function fail() { document.getElementById('boot').innerHTML = '<div style="font:600 16px Inter,sans-serif;color:#31221A;text-align:center;padding:20px">Нет связи · No connection · კავშირი არ არის<br><br><a href="tel:+995514888800" style="color:#31221A">+995 514 888 800</a></div>'; }
+  function fail() { document.getElementById('boot').innerHTML = '<div style="font:600 16px Inter,sans-serif;color:#31221A;text-align:center;padding:20px">Нет связи · No connection · კავშირი არ არის<br><br><a href="tel:+995514888800" style="color:#31221A">+995 514 88 88 00</a></div>'; }
 })();
 </script>
 <script src="/ny.js" defer></script>
