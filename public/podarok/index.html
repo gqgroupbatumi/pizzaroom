@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подарок для тебя</title>
+<meta name="robots" content="noindex,nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Golos+Text:wght@400;500;600&family=Noto+Sans+Georgian:wght@400;600&family=Noto+Serif+Georgian:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* Ночной рейс: тёмно-синее небо, кремовый посадочный талон, золото и розовый штамп. Одна колонка под телефон. */
+  --night:#16233f; --deep:#0e182c; --paper:#f6efe2; --ink:#1d2a44; --rose:#c8455a; --gold:#c9a45c; --mist:#9fb0cf;
+  --display:"Cormorant Garamond","Noto Serif Georgian",Georgia,serif;
+  --body:"Golos Text","Noto Sans Georgian",system-ui,sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:radial-gradient(1px 1px at 12% 18%,#fff8 50%,transparent 51%),radial-gradient(1px 1px at 78% 9%,#fff7 50%,transparent 51%),radial-gradient(1.5px 1.5px at 62% 31%,#fff6 50%,transparent 51%),radial-gradient(1px 1px at 30% 44%,#fff5 50%,transparent 51%),radial-gradient(1px 1px at 88% 56%,#fff5 50%,transparent 51%),radial-gradient(1.5px 1.5px at 18% 72%,#fff4 50%,transparent 51%),linear-gradient(180deg,var(--deep),var(--night) 70%,#24345a);background-attachment:fixed;color:var(--paper);font:400 16px/1.5 var(--body);-webkit-tap-highlight-color:transparent}
+.app{max-width:440px;min-height:100%;margin:0 auto;padding:18px 18px 32px;display:flex;flex-direction:column;gap:18px}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+h1,h2{font-family:var(--display);font-weight:600;text-wrap:balance;line-height:1.1}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 28px;border-radius:999px;background:var(--rose);color:#fff;font-weight:600;font-size:17px;text-decoration:none;box-shadow:0 8px 24px #c8455a55}
+.btn:active{transform:scale(.97)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.top{display:flex;justify-content:space-between;align-items:center}
+.brand{font-size:12px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold)}
+.lang{display:flex;border:1px solid #ffffff33;border-radius:999px;overflow:hidden}
+.lang button{padding:6px 12px;font-size:13px;color:var(--mist)}
+.lang button[aria-pressed="true"]{background:var(--paper);color:var(--ink);font-weight:600}
+</style>
+<header class="top">
+  <span class="brand">Europe · Open date</span>
+  <div class="lang" role="group" aria-label="Язык">
+    <button id="lang-ru" type="button" aria-pressed="true">Рус</button>
+    <button id="lang-ka" type="button" aria-pressed="false">ქარ</button>
+  </div>
+</header>
+
+<style>
+.intro{flex:1;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:24px 0}
+.eyebrow{font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.intro h1{font-size:44px}
+.intro p{color:var(--mist);font-size:17px;max-width:34ch}
+.plane{font-size:54px;line-height:1;animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translate(8px,-10px) rotate(-4deg)}}
+</style>
+<section class="intro" id="s-intro">
+  <div class="plane" aria-hidden="true">✈️</div>
+  <div class="eyebrow" data-t="hb">С днём рождения</div>
+  <h1 data-t="introTitle">Любимая, у меня для тебя подарок</h1>
+  <p data-t="introText">Но сначала маленькая игра. Найди шесть пар городов и собери штампы в паспорт.</p>
+  <div><button class="btn" id="start" type="button" data-t="start">Начать</button></div>
+</section>
+
+<style>
+.game{display:flex;flex-direction:column;gap:16px}
+.game h2{font-size:32px}
+.stamps{display:flex;gap:8px;align-items:center}
+.stamps span.lbl{font-size:13px;color:var(--mist);margin-right:4px}
+.stamp{width:38px;height:38px;border-radius:50%;border:1.5px dashed #ffffff44;display:grid;place-items:center;font-size:19px}
+.stamp.on{border:2px solid var(--rose);background:#c8455a22;animation:pop .4s}
+@keyframes pop{0%{transform:scale(.4) rotate(-30deg)}70%{transform:scale(1.15)}}
+.board{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.card{aspect-ratio:3/4;perspective:600px;padding:0}
+.card .in{position:relative;display:block;width:100%;height:100%;transition:transform .45s;transform-style:preserve-3d}
+.card.open .in,.card.done .in{transform:rotateY(180deg)}
+.card .f{position:absolute;inset:0;border-radius:12px;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.card .back{background:linear-gradient(145deg,#2b3d68,#1b2a4d);border:1px solid #c9a45c88;color:var(--gold);font-size:22px}
+.card .face{background:var(--paper);color:var(--ink);transform:rotateY(180deg);font-size:30px;line-height:1}
+.card .face small{font:600 10.5px/1.1 var(--body);letter-spacing:.02em}
+.card.done .face{box-shadow:inset 0 0 0 2px var(--rose)}
+.hint{color:var(--mist);font-size:14px}
+</style>
+<section class="game" id="s-game" hidden>
+  <h2 data-t="gameTitle">Найди пары</h2>
+  <div class="stamps" id="stamps" aria-live="polite"><span class="lbl" data-t="stamps">Штампы</span></div>
+  <div class="board" id="board"></div>
+  <p class="hint" data-t="gameHint">Открывай по две карточки. Одинаковые города остаются открытыми.</p>
+</section>
+
+<style>
+.ticketS{display:flex;flex-direction:column;gap:16px}
+.ticketS h2{font-size:32px}
+.ticketS>p{color:var(--mist)}
+.ticket{position:relative;background:var(--paper);color:var(--ink);border-radius:18px;overflow:hidden;box-shadow:0 18px 40px #0008}
+.ticket .head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;background:var(--rose);color:#fff;font-size:12px;letter-spacing:.18em;text-transform:uppercase}
+.ticket .main{padding:18px 18px 8px;display:flex;flex-direction:column;gap:14px}
+.route{display:flex;align-items:center;justify-content:space-between;gap:10px;font:600 30px/1 var(--display)}
+.route i{flex:1;border-top:2px dashed #1d2a4455;position:relative;font-style:normal}
+.route i::after{content:"✈";position:absolute;left:50%;top:-14px;transform:translateX(-50%);font-size:20px;color:var(--rose);background:var(--paper);padding:0 6px}
+.ticket h3{font:600 28px/1.1 var(--display);text-wrap:balance}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.fields div{display:flex;flex-direction:column;gap:2px}
+.fields dt,.fields .k{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#1d2a4499}
+.fields .v{font-weight:600;font-size:15px;line-height:1.25}
+.tear{margin:6px 0 0;border-top:2px dashed #1d2a4433;padding:12px 18px 16px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#1d2a4499}
+.bars{height:26px;width:120px;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 5px,var(--ink) 5px 6px,transparent 6px 10px)}
+#scratch{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;transition:opacity .7s}
+#scratch.gone{opacity:0;pointer-events:none}
+.skip{align-self:flex-start;color:var(--mist);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.gift{display:flex;flex-direction:column;gap:16px;animation:rise .7s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}}
+.gift .wish{font:500 24px/1.25 var(--display)}
+.gift .q{color:var(--gold);font-size:13px;letter-spacing:.14em;text-transform:uppercase}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{padding:9px 14px;border-radius:999px;border:1px solid #ffffff40;font-size:15px}
+.chip[aria-pressed="true"]{background:var(--paper);color:var(--ink);border-color:var(--paper);font-weight:600}
+.gift .any{color:var(--mist);font-size:14px}
+.sign{font:500 22px/1.2 var(--display);color:var(--gold)}
+#confetti{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+</style>
+<section class="ticketS" id="s-ticket" hidden>
+  <h2 id="tTitle" data-t="ticketTitle">Паспорт готов</h2>
+  <p id="tText" data-t="ticketText">Сотри пальцем золотой слой на билете.</p>
+  <div class="ticket">
+    <div class="head"><span>Boarding pass</span><span>Happy Birthday</span></div>
+    <div class="main">
+      <div class="route"><span>BUS</span><i></i><span>EUROPE</span></div>
+      <h3 data-t="trip">Путешествие по Европе</h3>
+      <div class="fields">
+        <div><span class="k" data-t="kDate">Дата</span><span class="v" data-t="vDate">открытая</span></div>
+        <div><span class="k" data-t="kCountry">Страна</span><span class="v" data-t="vCountry">любая, какую пожелаешь</span></div>
+        <div><span class="k" data-t="kPass">Пассажир</span><span class="v" data-t="vPass">самая любимая</span></div>
+        <div><span class="k" data-t="kClass">Класс</span><span class="v" data-t="vClass">подарок на день рождения</span></div>
+      </div>
+    </div>
+    <div class="tear"><span class="bars" aria-hidden="true"></span><span>№ 0001 · LOVE</span></div>
+    <canvas id="scratch" aria-hidden="true"></canvas>
+  </div>
+  <button class="skip" id="skip" type="button" data-t="skip">Открыть билет без стирания</button>
+  <div class="gift" id="gift" hidden>
+    <p class="wish" data-t="wish">С днём рождения, любимая! Это твой билет в Европу. Когда и куда, решаешь ты.</p>
+    <div class="q" data-t="choose">Выбери страну мечты</div>
+    <div class="chips" id="chips"></div>
+    <p class="any" data-t="any">Или любая другая страна, просто скажи мне.</p>
+    <div><a class="btn" id="wa" target="_blank" rel="noopener" hidden><span data-t="send">Отправить выбор в WhatsApp</span></a></div>
+    <p class="sign" data-t="sign">С любовью, Гиорги</p>
+  </div>
+</section>
+
+</div>
+<canvas id="confetti" aria-hidden="true"></canvas>
+
+<script>
+const T={
+ ru:{hb:'С днём рождения',introTitle:'Любимая, у меня для тебя подарок',introText:'Но сначала маленькая игра. Найди шесть пар городов и собери штампы в паспорт.',start:'Начать',gameTitle:'Найди пары',stamps:'Штампы',gameHint:'Открывай по две карточки. Одинаковые города остаются открытыми.',ticketTitle:'Паспорт готов',ticketText:'Сотри пальцем золотой слой на билете.',giftTitle:'Твой подарок',giftText:'Билет уже твой.',trip:'Путешествие по Европе',kDate:'Дата',vDate:'открытая',kCountry:'Страна',vCountry:'любая, какую пожелаешь',kPass:'Пассажир',vPass:'самая любимая',kClass:'Класс',vClass:'подарок на день рождения',skip:'Открыть билет без стирания',wish:'С днём рождения, любимая! Это твой билет в Европу. Когда и куда, решаешь ты.',choose:'Выбери страну мечты',any:'Или любая другая страна, просто скажи мне.',send:'Отправить выбор в WhatsApp',sign:'С любовью, Гиорги',scratch:'Сотри здесь',msg:'Я выбираю: '},
+ ka:{hb:'გილოცავ დაბადების დღეს',introTitle:'ჩემო სიყვარულო, შენთვის საჩუქარი მაქვს',introText:'ჯერ პატარა თამაში. იპოვე ქალაქების ექვსი წყვილი და შეაგროვე შტამპები პასპორტში.',start:'დაწყება',gameTitle:'იპოვე წყვილები',stamps:'შტამპები',gameHint:'გახსენი ორ-ორი ბარათი. ერთნაირი ქალაქები ღია რჩება.',ticketTitle:'პასპორტი მზადაა',ticketText:'თითით გადაფხიკე ბილეთის ოქროსფერი ფენა.',giftTitle:'შენი საჩუქარი',giftText:'ბილეთი უკვე შენია.',trip:'მოგზაურობა ევროპაში',kDate:'თარიღი',vDate:'ღია',kCountry:'ქვეყანა',vCountry:'რომელსაც ისურვებ',kPass:'მგზავრი',vPass:'ყველაზე საყვარელი',kClass:'კლასი',vClass:'საჩუქარი დაბადების დღეზე',skip:'ბილეთის გახსნა გადაფხეკის გარეშე',wish:'გილოცავ დაბადების დღეს, ჩემო სიყვარულო! ეს შენი ბილეთია ევროპაში. როდის და სად, შენ წყვეტ.',choose:'აირჩიე შენი ოცნების ქვეყანა',any:'ან ნებისმიერი სხვა ქვეყანა, უბრალოდ მითხარი.',send:'არჩევანის გაგზავნა WhatsApp-ზე',sign:'სიყვარულით, გიორგი',scratch:'გადაფხიკე აქ',msg:'მე ვირჩევ: '}
+};
+const CITIES=[['🗼','Париж','პარიზი'],['🏛️','Рим','რომი'],['🌷','Амстердам','ამსტერდამი'],['🏰','Прага','პრაღა'],['🎭','Венеция','ვენეცია'],['☀️','Барселона','ბარსელონა']];
+const COUNTRIES=[['🇫🇷','Франция','საფრანგეთი'],['🇮🇹','Италия','იტალია'],['🇪🇸','Испания','ესპანეთი'],['🇬🇷','Греция','საბერძნეთი'],['🇦🇹','Австрия','ავსტრია'],['🇨🇭','Швейцария','შვეიცარია'],['🇵🇹','Португалия','პორტუგალია'],['🇳🇱','Нидерланды','ნიდერლანდები'],['🇨🇿','Чехия','ჩეხეთი']];
+const PHONE='995557420004';
+const $=id=>document.getElementById(id);
+let S={lang:(navigator.language||'').toLowerCase().startsWith('ka')?'ka':'ru',stage:'intro',country:-1};
+
+function applyLang(){
+  const t=T[S.lang];document.documentElement.lang=S.lang;
+  document.querySelectorAll('[data-t]').forEach(e=>e.textContent=t[e.dataset.t]);
+  document.querySelectorAll('[data-ru]').forEach(e=>e.textContent=e.dataset[S.lang]);
+  $('lang-ru').setAttribute('aria-pressed',S.lang==='ru');$('lang-ka').setAttribute('aria-pressed',S.lang==='ka');
+  if(S.stage==='gift'){$('tTitle').textContent=t.giftTitle;$('tText').textContent=t.giftText}
+  if(S.stage==='ticket')paintScratch();
+  setWa();
+}
+function go(stage){
+  S.stage=stage;
+  $('s-intro').hidden=stage!=='intro';$('s-game').hidden=stage!=='game';$('s-ticket').hidden=stage!=='ticket'&&stage!=='gift';
+  if(stage==='game')newGame();
+  if(stage==='ticket'){$('gift').hidden=true;$('skip').hidden=false;$('scratch').classList.remove('gone');requestAnimationFrame(paintScratch)}
+  if(stage==='gift'){$('scratch').classList.add('gone');$('skip').hidden=true;$('gift').hidden=false}
+  applyLang();window.scrollTo(0,0);
+}
+
+/* игра: пары */
+let open=[],found=0,lock=false;
+function newGame(){
+  open=[];found=0;lock=false;
+  const st=$('stamps');st.querySelectorAll('.stamp').forEach(e=>e.remove());
+  CITIES.forEach(()=>{const s=document.createElement('span');s.className='stamp';st.appendChild(s)});
+  const deck=[...CITIES.keys(),...CITIES.keys()];
+  for(let i=deck.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}
+  const b=$('board');b.innerHTML='';
+  deck.forEach(k=>{const c=CITIES[k],el=document.createElement('button');el.type='button';el.className='card';el.dataset.k=k;
+    el.innerHTML='<span class="in"><span class="f back" aria-hidden="true">✦</span><span class="f face"><span>'+c[0]+'</span><small data-ru="'+c[1]+'" data-ka="'+c[2]+'">'+c[S.lang==='ru'?1:2]+'</small></span></span>';
+    el.addEventListener('click',()=>flip(el));b.appendChild(el)});
+}
+function flip(el){
+  if(lock||el.classList.contains('open')||el.classList.contains('done'))return;
+  el.classList.add('open');open.push(el);
+  if(open.length<2)return;
+  const [a,b]=open;open=[];
+  if(a.dataset.k===b.dataset.k){
+    a.classList.add('done');b.classList.add('done');
+    const s=$('stamps').querySelectorAll('.stamp')[found];s.textContent=CITIES[a.dataset.k][0];s.classList.add('on');
+    if(++found===CITIES.length)setTimeout(()=>go('ticket'),1100);
+  }else{lock=true;setTimeout(()=>{a.classList.remove('open');b.classList.remove('open');lock=false},850)}
+}
+
+/* билет: золотой слой */
+let sctx=null,last=null,moves=0;
+function paintScratch(){
+  const c=$('scratch'),r=c.getBoundingClientRect(),d=window.devicePixelRatio||1;if(!r.width)return;
+  c.width=r.width*d;c.height=r.height*d;sctx=c.getContext('2d');sctx.setTransform(d,0,0,d,0,0);
+  const g=sctx.createLinearGradient(0,0,r.width,r.height);g.addColorStop(0,'#e3c788');g.addColorStop(.45,'#c9a45c');g.addColorStop(.6,'#f0dca8');g.addColorStop(1,'#b08a44');
+  sctx.globalCompositeOperation='source-over';sctx.fillStyle=g;sctx.fillRect(0,0,r.width,r.height);
+  sctx.fillStyle='#1d2a44';sctx.textAlign='center';sctx.font='600 26px Georgia,serif';sctx.fillText('✦  '+T[S.lang].scratch+'  ✦',r.width/2,r.height/2+8);
+  sctx.globalCompositeOperation='destination-out';sctx.lineWidth=48;sctx.lineCap='round';sctx.lineJoin='round';
+}
+function pt(e){const r=$('scratch').getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+function rub(e){if(!last||!sctx)return;const p=pt(e);sctx.beginPath();sctx.moveTo(last.x,last.y);sctx.lineTo(p.x,p.y);sctx.stroke();last=p;if(++moves%12===0)check()}
+function check(){
+  const c=$('scratch'),w=c.width,h=c.height;if(!w)return;
+  const data=sctx.getImageData(0,0,w,h).data;let clear=0,n=0;
+  for(let i=3;i<data.length;i+=4*97){n++;if(data[i]<40)clear++}
+  if(clear/n>.42)reveal();
+}
+function reveal(){if(S.stage==='gift')return;go('gift');confetti()}
+const sc=$('scratch');
+sc.addEventListener('pointerdown',e=>{sc.setPointerCapture(e.pointerId);last=pt(e);rub(e);e.preventDefault()});
+sc.addEventListener('pointermove',rub);
+['pointerup','pointercancel'].forEach(x=>sc.addEventListener(x,()=>{last=null;if(sctx)check()}));
+
+/* выбор страны */
+COUNTRIES.forEach((c,i)=>{const b=document.createElement('button');b.type='button';b.className='chip';b.setAttribute('aria-pressed','false');
+  b.innerHTML=c[0]+' <span data-ru="'+c[1]+'" data-ka="'+c[2]+'">'+c[1]+'</span>';
+  b.addEventListener('click',()=>{S.country=i;setWa()});$('chips').appendChild(b)});
+function setWa(){
+  document.querySelectorAll('.chip').forEach((b,i)=>b.setAttribute('aria-pressed',i===S.country));
+  const a=$('wa');a.hidden=S.country<0;if(S.country<0)return;
+  const c=COUNTRIES[S.country];
+  a.href='https://wa.me/'+PHONE+'?text='+encodeURIComponent(T[S.lang].msg+c[S.lang==='ru'?1:2]+' '+c[0]+' ❤️');
+}
+
+/* конфетти */
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const c=$('confetti'),x=c.getContext('2d'),W=c.width=innerWidth,H=c.height=innerHeight,col=['#c9a45c','#c8455a','#f6efe2','#f0dca8'];
+  const P=Array.from({length:110},()=>({x:Math.random()*W,y:-Math.random()*H,r:4+Math.random()*5,v:2+Math.random()*3,s:Math.random()*6,c:col[Math.floor(Math.random()*4)]}));
+  const t0=performance.now();
+  (function f(t){x.clearRect(0,0,W,H);const k=t-t0;
+    P.forEach(p=>{p.y+=p.v;p.x+=Math.sin((k/300)+p.s);x.fillStyle=p.c;x.globalAlpha=Math.max(0,1-k/5200);x.fillRect(p.x,p.y,p.r,p.r*1.6)});
+    if(k<5200)requestAnimationFrame(f);else x.clearRect(0,0,W,H)})(t0);
+}
+
+$('start').addEventListener('click',()=>go('game'));
+$('skip').addEventListener('click',reveal);
+$('lang-ru').addEventListener('click',()=>{S.lang='ru';applyLang()});
+$('lang-ka').addEventListener('click',()=>{S.lang='ka';applyLang()});
+function boot(d){if(d&&d.stage){S={...S,...d}}go(S.stage==='game'||S.stage==='ticket'||S.stage==='gift'?S.stage:'intro')}
+boot({});
+</script>
+</body>
+</html>
