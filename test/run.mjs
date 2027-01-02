@@ -1337,6 +1337,13 @@ console.log('\nПоставщики (долги) и банк (выписка)');
   ok(c1.status === 200 && st.closed && st.closed.on && o.status === 409 && o.data.error === 'temp_closed', 'временно закрыто: заказ с сайта не принимается', [st.closed, o.data]);
   ok((await api('POST', '/api/site/closed', { on: true }, cash2)).status === 403, 'кассир не может закрыть сайт');
   await api('POST', '/api/site/closed', { on: false }, ownX); ok((await api('GET', '/api/public/settings')).data.closed == null, 'сайт снова открыт'); }
+{ // праздничное закрытие до даты: заказы не принимаются, после даты сайт открывается сам
+  const setC = (v) => DB.db.prepare(`INSERT INTO settings (key, value) VALUES ('site_closed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(JSON.stringify(v));
+  setC({ on: true, reason: 'holiday', until: new Date(Date.now() + 3600e3).toISOString() });
+  const st = (await api('GET', '/api/public/settings')).data; const o = await api('POST', '/api/public/order', { name: 'Тест', phone: '555123456', mode: 'pickup', items: [{ id: 'margherita', qty: 1 }], el: 9000 });
+  setC({ on: true, reason: 'holiday', until: new Date(Date.now() - 60e3).toISOString() }); const st2 = (await api('GET', '/api/public/settings')).data;
+  ok(st.closed && st.closed.reason === 'holiday' && o.status === 409 && o.data.error === 'temp_closed' && /3 января/.test(o.data.message) && st2.closed == null, 'праздники: до даты заказ не принимается (сообщение про 3 января), после даты сайт открыт сам', [st.closed, o.data, st2.closed]);
+  setC({ on: false, since: null }); }
 console.log('\nАннулирование оплаченного заказа');
 { const t = new Date(Date.now() + 4 * 3600e3).toISOString().slice(0, 10);
   const r0 = (await api('GET', `/api/reports/insights?from=${t}&to=${t}`, null, ownX)).data.pnl.cur.revenue_tetri;

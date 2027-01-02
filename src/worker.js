@@ -1145,6 +1145,11 @@ function hoursNote(S) {
   const x = days[d], dd = d.slice(8, 10) + '.' + d.slice(5, 7);
   return { day: d, ru: `${dd} работаем ${x.open}–${x.close}`, en: `${dd}: open ${x.open}–${x.close}`, ka: `${dd} ვმუშაობთ ${x.open}–${x.close}` };
 }
+// Сайт закрыт (владелец): { on, since, reason?: 'holiday', until?: ISO } — после until заказы снова принимаются сами
+async function siteClosed(env) {
+  const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let c = null; try { c = tc ? JSON.parse(tc.value) : null; } catch (e) {}
+  if (!c || !c.on) return null; if (c.until && Date.now() >= Date.parse(c.until)) return null; return c;
+}
 async function getSettings(env) {
   const rows = await db(env).all('SELECT key, value FROM settings');
   const S = JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
@@ -1204,7 +1209,7 @@ on('GET', '/api/public/settings', null, async ({ env }) => {
   const S = await getSettings(env); const p = await activePromo(env, 'site');
   const ap = await db(env).one(`SELECT value FROM settings WHERE key = 'site_apps'`);
   const gw = await payGw(env); const co = S.company || {};
-  const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let closed = null; try { closed = tc ? JSON.parse(tc.value) : null; } catch (e) {} if (closed && !closed.on) closed = null;
+  const closed = await siteClosed(env);
   return { closed, season: { ny: !(S.site && S.site.ny === false) }, online: { on: !!gw.on && gwReady(gw), bank: gw.on ? gw.bank : null, embed: !!(gw.on && gw.bank === 'flitt' && gw.embed) }, company: { name_ka: co.name_ka, name_ru: co.name_ru, name_en: co.name_en, tin: co.tin, addr_ka: co.addr_ka, addr_ru: co.addr_ru, addr_en: co.addr_en, phone: co.phone || (S.info && S.info.phone) || '', email: co.email || '' }, apps: ap ? ap.value === '1' : false, dpause: dpauseNow(S), delivery: S.delivery, info: Object.assign({}, S.info, hoursOn(S), { note: hoursNote(S), reg_open: (S.info && S.info.open) || '11:00', reg_close: (S.info && S.info.close) || '23:00' }), branch: S.branch, promo: p ? { on: true, id: p.id, pct: p.pct, cats: p.cats, from: p.date_from, to: p.date_to, title_ru: p.title_ru, title_ka: p.title_ka, title_en: p.title_en, banner: !!p.banner } : { on: false } };
 });
 
@@ -3468,7 +3473,7 @@ on('POST', '/api/public/order', null, async ({ env, body, request }) => {
   if (online) { const gw = await payGw(env); if (!gw.on || !gwReady(gw)) fail(409, 'no_online', 'Онлайн-оплата сейчас недоступна — выберите оплату при получении'); }
   const delivery0 = body.mode === 'delivery';
   const want = body.at ? wantAt(S, body.at, delivery0) : null;
-  { const tc = await db(env).one(`SELECT value FROM settings WHERE key = 'site_closed'`).catch(() => null); let c = null; try { c = tc ? JSON.parse(tc.value) : null; } catch (e) {} if (c && c.on) fail(409, 'temp_closed', 'Пиццерия временно закрыта по техническим причинам. Приносим извинения — скоро снова откроемся!'); }
+  { const c = await siteClosed(env); if (c) fail(409, 'temp_closed', c.reason === 'holiday' ? 'Pizza Room отдыхает — заказы принимаем с 3 января с 11:00. С Новым годом!' : 'Пиццерия временно закрыта по техническим причинам. Приносим извинения — скоро снова откроемся!'); }
   { const HN = hoursOn(S); if (!want && !isOpenNow(HN.open, HN.close)) fail(409, 'closed', `Сейчас закрыто. Работаем ${HN.open}–${HN.close}`); }
   const name = String(body.name || '').trim().slice(0, 60); if (!name) fail(400, 'no_name', 'Введите имя');
   const phone = String(body.phone || '').replace(/[^\d+]/g, ''); const digits = phone.replace(/\D/g, '').replace(/^995/, '');
@@ -5058,6 +5063,10 @@ async function migrate(env) {
     await D.run(`INSERT INTO settings (key, value) VALUES ('site_closed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify({ on: false, since: null }));
     await D.run(`INSERT INTO settings (key, value) VALUES ('site_reopen_v1', '1') ON CONFLICT(key) DO NOTHING`);
     await audit(env, null, 'site.reopened', 'settings', 'site_closed', { by: 'owner request 09.12 18:00' }).catch(() => {});
+  }
+  if (!(await D.one(`SELECT value FROM settings WHERE key = 'site_hol_0102'`))) { // 02.01.2027 08:15 — владелец: 1–2 января не работаем, заказы с сайта не принимать до 3 января (откроемся сами в 11:00)
+    if ((await D.one('SELECT COUNT(*) AS n FROM orders')).n > 50) await D.run(`INSERT INTO settings (key, value) VALUES ('site_closed', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`, JSON.stringify({ on: true, since: new Date().toISOString(), reason: 'holiday', until: '2027-01-03T07:00:00Z' }));
+    await D.run(`INSERT INTO settings (key, value) VALUES ('site_hol_0102', '1') ON CONFLICT(key) DO NOTHING`);
   }
   { // 19.12.2026 владелец: цены добавок Wolt и Glovo = цена сайта + 1 ₾ (каждая добавка)
     const f = await D.one(`SELECT value FROM settings WHERE key = 'plat_add1'`).catch(() => null);
